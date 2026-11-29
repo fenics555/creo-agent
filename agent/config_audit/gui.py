@@ -223,4 +223,11 @@ class App:
 if __name__ == "__main__":
     r = U.make_root("V1 — ПУТИ CONFIG.PRO — что есть, чего нет", "1020x620", minsize=(900, 560))
     App(r)
+    # V2 (28.11.2026): API-поток — управление config_audit без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import config_audit_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("config_audit API: не поднялся (%s)" % _e)
     r.mainloop()

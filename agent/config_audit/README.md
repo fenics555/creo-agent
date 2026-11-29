@@ -159,7 +159,15 @@ config_audit.bat <путь\config.pro>  # любой другой (наприм�
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (V2, 28.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — config_audit исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `config_audit_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `config_audit_api_adapter.py` — **8 команд** (только чтение): `status`, `settings_get`,
+  `vars_get`, `install_get`, `audit`, `audit_protk`, `report_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** все команды read-only; Creo не требуется; чужие файлы не меняются.
+- **Пример:** `{"cmd": "audit"}` → аудит config.pro из настроек; `{"cmd": "audit", "path": "Z:\\...\\config.pro"}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_ca_live.py` → `PROBE_CA_LIVE OK (10/10)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
