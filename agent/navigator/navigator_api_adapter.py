@@ -93,17 +93,8 @@ def h_settings_set(cmd, api):
     if key not in st:
         raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(st)), code='not_found')
     st[key] = cmd.get('value')
+    # Штатная запись движка (save_settings, indent=1, без финального \n — как в исходном файле).
     d.save_settings(st)
-    # save_settings пишет indent=1 без финального \n — приводим к стилю файла.
-    p = _settings_path()
-    try:
-        with open(p, encoding='utf-8') as fh:
-            txt = fh.read()
-        if not txt.endswith('\n'):
-            with open(p, 'a', encoding='utf-8', newline='') as fh:
-                fh.write('\n')
-    except OSError:
-        pass
     return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
 
 
