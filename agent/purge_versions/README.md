@@ -95,7 +95,15 @@
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — purge_versions исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `purge_versions_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `purge_versions_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `preview` (план очистки, read-only), `execute` (**write**: нужен `apply`; файлы переносятся в `backup_dir`), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** `preview` — read; `execute` — только с `apply:true`; файлы НЕ удаляются, а переносятся в `backup_dir` (`_trash_versions`).
+- **Пример:** `{"cmd": "preview", "root": "D:\\work", "keep": 2}` → план; `{"cmd": "execute", "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_pv_live.py` → `PROBE_PV_LIVE OK (12/12)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.

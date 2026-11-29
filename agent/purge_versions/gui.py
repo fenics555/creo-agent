@@ -219,5 +219,13 @@ class PurgeGUI:
 
 if __name__ == "__main__":
     # Окно создаёт САМ каркас (make_root) — раньше здесь создавался tk.Tk() вручную.
-    PurgeGUI().root.mainloop()
+    _app = PurgeGUI()
+    # v1 (29.11.2026): API-поток — управление purge_versions без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import purge_versions_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("purge_versions API: не поднялся (%s)" % _e)
+    _app.root.mainloop()
 
