@@ -263,4 +263,12 @@ class App:
 if __name__ == "__main__":
     # Окно создаёт САМ каркас (make_root) — раньше здесь создавался tk.Tk() вручную,
     # из-за чего окно не получало title с версией, geometry и minsize от каркаса.
-    App().root.mainloop()
+    _app = App()
+    # v1 (29.11.2026): API-поток — управление cmnm_scan без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import cmnm_scan_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("cmnm_scan API: не поднялся (%s)" % _e)
+    _app.root.mainloop()
