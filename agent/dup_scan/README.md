@@ -116,7 +116,15 @@ python dup_scan.py <папка> [ещё папки] [--min-mb N] [--ext prt,asm,
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — dup_scan исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `dup_scan_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `dup_scan_api_adapter.py` — **6 команд**: `status`, `settings_get`, `settings_set` (write),
+  `run` (поиск; `mode=move`+`apply` — перенос в `_trash_dup`), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** поиск read-only; перенос — только `mode=move` **и** `apply:true` (в `_trash_dup`, ничего не удаляется).
+- **Пример:** `{"cmd": "run", "roots": "D:\\work", "ext": "prt,asm"}` → отчёт; `{"cmd": "run", "mode": "move", "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_dup_live.py` → `PROBE_DUP_LIVE OK (12/12)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.

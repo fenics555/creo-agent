@@ -250,4 +250,11 @@ class App:
 if __name__ == "__main__":
     r = U.make_root("V1 — ДВОЙНИКИ (одинаковые файлы)", "1020x660", minsize=(900, 580))
     App(r)
+    # v1 (29.11.2026): API-поток — управление dup_scan без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import dup_scan_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("dup_scan API: не поднялся (%s)" % _e)
     r.mainloop()

@@ -83,7 +83,8 @@ def h_settings_set(cmd, api):
     if key not in st:
         raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(st)), code='not_found')
     st[key] = cmd.get('value')
-    with open(_settings_path(), 'w', encoding='utf-8') as fh:
+    # newline='' — сохраняем LF-стиль файла (иначе Windows-режим даёт CRLF и шум в git).
+    with open(_settings_path(), 'w', encoding='utf-8', newline='') as fh:
         json.dump(st, fh, ensure_ascii=False, indent=1)
     return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
 
@@ -108,16 +109,27 @@ def h_run(cmd, api):
         exts = [x.strip() for x in exts.split(',') if x.strip()]
     min_mb = float(cmd.get('min_mb', st.get('min_mb') or 0))
     min_bytes = int(min_mb * 1024 * 1024)
-    groups = d.find_dups(roots, exts=exts, min_bytes=min_bytes)
-    summary = []
-    for items in groups:
-        summary.append([os.path.basename(p) for p in items])
+    res = d.find_dups(roots, exts=exts, min_bytes=min_bytes)
+    # find_dups возвращает СЛОВАРЬ: {'files','size_groups','groups','waste','errors'};
+    # groups = [{'size':b,'keep':(path,mtime),'extra':[(path,mtime),...]}, ...]
+    dups, extras = [], []
+    for g in res['groups']:
+        names = [os.path.basename(g['keep'][0])]
+        for p, _mt in g['extra']:
+            names.append(os.path.basename(p))
+            extras.append((p, _mt))
+        dups.append(names)
     mode = cmd.get('mode') or st.get('mode') or 'report'
-    moved = None
-    if mode == 'move' and cmd.get('apply'):
-        moved = d.move_extras(groups)
-    return {'ok': True, 'groups': len(groups), 'dups': summary[:200],
-            'mode': mode, 'moved': moved, 'moved_note': 'apply не задан — только отчёт' if mode == 'move' and not cmd.get('apply') else ''}
+    moved, move_errs, moved_note = None, [], ''
+    if mode == 'move':
+        if cmd.get('apply'):
+            moved, move_errs = d.move_extras(extras)
+        else:
+            moved_note = 'apply не задан — только отчёт'
+    return {'ok': True, 'files': res.get('files'), 'groups': len(res['groups']),
+            'waste_bytes': res.get('waste'), 'dups': dups[:200],
+            'errors': res.get('errors', [])[:50], 'mode': mode,
+            'moved': moved, 'move_errors': move_errs[:20], 'moved_note': moved_note}
 
 
 # ---------- D: логи ----------
@@ -159,9 +171,11 @@ def build_api(base_dir=None, log=None):
     api.add('settings_get', h_settings_get, doc='настройки dup_scan')
     api.add('settings_set', h_settings_set, doc='записать настройку (apply)',
             read=False, meta={'key': 'строка', 'value': 'значение', 'apply': 'true'})
+    # run — READ по умолчанию (поиск ничего не меняет); перенос возможен ТОЛЬКО
+    # при mode=move И apply=true — эта защита живёт ВНУТРИ h_run, не в каркасе.
     api.add('run', h_run, doc='поиск двойников (mode=move + apply = перенос в _trash_dup)',
-            read=False, meta={'roots': 'список|из настроек', 'ext': 'через запятую',
-                              'min_mb': 'число', 'mode': 'report|move', 'apply': 'true'})
+            read=True, meta={'roots': 'список|из настроек', 'ext': 'через запятую',
+                             'min_mb': 'число', 'mode': 'report|move', 'apply': 'true'})
     api.add('log_list', h_log_list, doc='журналы прогонов')
     api.add('log_tail', h_log_tail, doc='последние строки журнала',
             meta={'name': 'файл|свежий', 'lines': 'число'})
