@@ -1,8 +1,8 @@
 {
  "version": "V221",
  "version_num": 221,
- "date": "28.11.2026",
- "notes": "V221: API-слой PLM (plm_api + plm_api_adapter + README_API_SECTION, вкладка API)",
+ "date": "29.11.2026",
+ "notes": "V221: AGENTS путь _smoke в debug",
  "schema_version": 4,
  "remove": [
   "_probe_scan137.py",
@@ -32,7 +32,7 @@
   "plm_reader_gui.bat": "9f695898d5db6431e840784b9587c75304ca9e526b06f79d4b44ab026663bd20",
   "make_version_json.py": "f82a90fe7172fa261249a952cb69373125c9c278bd0262831386da5f4a2ee8c7",
   ".gitignore": "4df6ab2bcedf4097b99655acc00584ec817b2282faf13a4f83291f2c93bfde0a",
-  "AGENTS.md": "d83305272fabbc07cb502da92c65a3c7996806e2523c3537461aee67804f8b39",
+  "AGENTS.md": "9ca78184a442dc00748f0d46e33a85d606fc817b176cf145833d0bdf9a782d33",
   "plm_graph.py": "50be7dade517efb2fd2983a5d953b3d7af7acb82ae5e6668c0a3beb810f7e1a0",
   "plm_graph_page.html": "7d4851a2e75613e38e03ba391a8feeab9088408905fe829dc4b9b639f3712b3f",
   "plm_queries.py": "b4851b31d4d2c0d49fb17bc8f04a4ca3c06e27c62d1e1af71185724f3058910c",
