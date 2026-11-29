@@ -88,10 +88,19 @@ def h_settings_set(cmd, api):
     if key not in st:
         raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(st)), code='not_found')
     st[key] = cmd.get('value')
-    # newline='' — сохраняем LF-стиль файла (иначе Windows-режим даёт CRLF и шум в git);
-    # indent=2 — как в исходном settings.json cmnm_scan (без шума в git).
-    with open(_settings_path(), 'w', encoding='utf-8', newline='') as fh:
+    # Сохраняем СТИЛЬ исходного файла: newline='' (LF, не CRLF) и наличие финального \n,
+    # как было в файле до записи — иначе шум в git (у cmnm_scan исходник с \n, у dup_scan без).
+    p = _settings_path()
+    tail_nl = False
+    try:
+        with open(p, 'rb') as fh:
+            tail_nl = fh.read()[-1:] == b'\n'
+    except OSError:
+        tail_nl = True
+    with open(p, 'w', encoding='utf-8', newline='') as fh:
         json.dump(st, fh, ensure_ascii=False, indent=2)
+        if tail_nl:
+            fh.write('\n')
     return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
 
 
