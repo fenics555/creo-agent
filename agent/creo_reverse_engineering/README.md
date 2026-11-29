@@ -85,3 +85,11 @@ builder = CreoTreeBuilder("model.prt.1")
 
 Этот инструментарий является частью **Creo Agent Engineering Tools**. 
 Любые изменения должны соответствовать протоколу `D:\AI\.clinerules`.
+
+
+---
+
+## 🔌 API
+
+**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
+агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
