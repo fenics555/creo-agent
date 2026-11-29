@@ -209,4 +209,11 @@ if __name__ == "__main__":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     r = U.make_root("V1 — АУДИТ ЧЕРТЕЖА (проверка)", "1150x700", minsize=(980, 620))
     App(r)
+    # v1 (29.11.2026): API-поток — управление drawing_audit без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import drawing_audit_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("drawing_audit API: не поднялся (%s)" % _e)
     r.mainloop()
