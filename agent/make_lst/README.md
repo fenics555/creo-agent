@@ -102,7 +102,15 @@ make_lst.bat --target <путь>  # другой файл (для пробы)
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — make_lst исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `make_lst_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `make_lst_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `build` (собрать текст list.lst, read-only), `write` (**write**: нужен `apply`; бэкап в `_pre`), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** `build` — read (ничего не пишет); `write` — только с `apply:true`; прежний файл уходит в `_pre` (бэкап).
+- **Пример:** `{"cmd": "build", "preview": true}` → текст; `{"cmd": "write", "target": "D:\\list.lst", "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_ml_live.py` → `PROBE_ML_LIVE OK (13/13)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
