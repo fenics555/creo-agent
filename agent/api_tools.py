@@ -81,17 +81,25 @@ def api_call(program="", cmd="", params=None, timeout=120, **kw):
         return "не создать папки api: %s" % e
 
     _SEQ[0] += 1
-    fn = "agent%06d.json" % _SEQ[0]
+    # Имя с префиксом процесса — снимает коллизию при параллельных клиентах (у каждого свой PID).
+    fn = "agent_p%d_%06d.json" % (os.getpid(), _SEQ[0])
     payload = {"cmd": cmd}
     if isinstance(params, dict):
         payload.update(params)
     elif params:
         return "params должен быть словарём (dict), а не %s" % type(params).__name__
+    # АТОМАРНАЯ ЗАПИСЬ (гонка в обе стороны): пишем во временное имя .tmp (вне маски *.json),
+    # затем os.replace с повтором. Читатель видит ЛИБО старый, ЛИБО целый новый файл — не полу-записанный.
+    tmp = str(din / (fn + ".tmp"))
     try:
-        with open(din / fn, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, ensure_ascii=False)
     except OSError as e:
         return "не записать команду: %s" % e
+    ok, err = _replace_retry(tmp, str(din / fn))
+    if not ok:
+        _safe_unlink(tmp)
+        return "не поставить команду (os.replace): %s" % err
 
     out = dout / fn
     t0 = time.time()
@@ -146,6 +154,21 @@ def _safe_unlink(path):
         os.remove(str(path))
     except OSError:
         pass
+
+
+def _replace_retry(src, dst, tries=8, pause=0.05):
+    """os.replace с коротким повтором. На Windows замена может отказать (файл открыт,
+    антивирус, SMB) — отказ из-за совместного доступа проходит за десятки мс, повторяем.
+    Возвращает (True, '') или (False, ошибка). При исчерпании попыток src НЕ удаляем."""
+    last = ''
+    for i in range(int(tries)):
+        try:
+            os.replace(src, dst)
+            return True, ''
+        except OSError as e:
+            last = str(e)
+            time.sleep(pause)
+    return False, last
 
 
 TOOLS = [

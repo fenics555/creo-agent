@@ -126,7 +126,12 @@ class AgentApi:
 
     # ---------------- транспорт ----------------
     def poll_once(self):
-        """Обработать все JSON-команды из in. Возвращает список ответов."""
+        """Обработать JSON-команды из in. Возвращает список ответов.
+
+        ЗАХВАТ ДО ИСПОЛНЕНИЯ: файл уводится переименованием в `<имя>.busy` (вне маски *.json) —
+        исполняет только тот, кому переименование удалось. Это снимает ДВОЙНОЕ исполнение при
+        параллельных процессах на одной папке (штатный режим дома: несколько ног на проверку).
+        Терпимое чтение: битый JSON -> карантин (переименование в `<имя>.bad`), не зацикливаем опрос."""
         results = []
         try:
             files = sorted(f for f in os.listdir(self.din) if f.endswith('.json'))
@@ -134,17 +139,20 @@ class AgentApi:
             return results
         for f in files:
             src = os.path.join(self.din, f)
+            busy = src + '.busy'
+            if not self._replace_retry(src, busy)[0]:
+                continue                       # захватить не удалось — попробуем на след. цикле
             try:
-                with open(src, encoding='utf-8') as fh:
+                with open(busy, encoding='utf-8') as fh:
                     cmd = json.load(fh)
             except Exception as exc:  # noqa: BLE001
                 self._answer(f, {'ok': False, 'cmd': None, 'error': 'json: %s' % exc})
-                self._unlink(src)
+                self._replace_retry(busy, src + '.bad')   # карантин: вне маски, не зациклит
                 continue
             res = self.exec(cmd)
             self._answer(f, res)
             results.append(res)
-            self._unlink(src)
+            self._unlink(busy)                 # команда отработана — убрать захваченный файл
         return results
 
     def exec(self, cmd):
@@ -182,11 +190,11 @@ class AgentApi:
     def _answer(self, name, res):
         """Записать ответ в out и журнал. Никогда не бросать наружу."""
         path = os.path.join(self.dout, name)
+        tmp = path + '.tmp'
         try:
-            tmp = path + '.tmp'
             with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(res, fh, ensure_ascii=False, indent=2)
-            os.replace(tmp, path)
+            self._replace_retry(tmp, path)
         except OSError:
             pass
         ok = res.get('ok')
@@ -207,12 +215,16 @@ class AgentApi:
             pass
 
     def _purge_stale_in(self, max_age=600):
-        """Убирает «осиротевшие» команды в in старше max_age секунд (клиент упал, не дочитав)."""
+        """Убирает «осиротевшие» файлы в in старше max_age секунд: команды клиента,
+        упавшего до чтения (`.json`), остатки захвата (`.busy`), карантин (`.bad`),
+        недописанные `.tmp`. Всё это — следы мёртвого запуска, не работа."""
         try:
             now = time.time()
             for f in os.listdir(self.din):
                 p = os.path.join(self.din, f)
-                if f.endswith('.json') and now - os.path.getmtime(p) > max_age:
+                if not f.endswith(('.json', '.busy', '.bad', '.tmp')):
+                    continue
+                if now - os.path.getmtime(p) > max_age:
                     self._unlink(p)
         except OSError:
             pass
@@ -222,6 +234,21 @@ class AgentApi:
             os.remove(path)
         except OSError:
             pass
+
+    def _replace_retry(self, src, dst, tries=8, pause=0.05):
+        """os.replace с коротким повтором. На Windows замена может отказать (файл открыт,
+        антивирус, SMB) — отказ из-за совместного доступа проходит за десятки мс, повторяем.
+        ОДИН примитив на три нужды: запись ответа, захват команды, карантин.
+        Возвращает (True, '') или (False, ошибка). При исчерпании попыток src НЕ удаляем."""
+        last = ''
+        for _ in range(int(tries)):
+            try:
+                os.replace(src, dst)
+                return True, ''
+            except OSError as e:
+                last = str(e)
+                time.sleep(pause)
+        return False, last
 
     # ---------------- удобство (клиент) ----------------
     def send(self, cmd, **params):
