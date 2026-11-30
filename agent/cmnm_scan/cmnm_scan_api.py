@@ -39,7 +39,7 @@ class AgentApi:
     """
 
     def __init__(self, name='program', version='0.0', base_dir=None,
-                 poll=1.5, log=None):
+                 poll=1.5, log=None, keep_out=200):
         self.name = name
         self.version = version
         self.base = base_dir or DEFAULT_BASE
@@ -53,6 +53,8 @@ class AgentApi:
         self._seq = 0
         self._lock = threading.Lock()
         self._journal = os.path.join(self.dout, '_api_journal.log')
+        # РОТОР ОТВЕТОВ: out не растёт — держим последние keep_out.
+        self.keep_out = int(keep_out) if keep_out else 200
         self._ensure_dirs()
 
     def _ensure_dirs(self):
@@ -178,6 +180,30 @@ class AgentApi:
         ok = res.get('ok')
         self._log('[API] %-14s -> %s' % (res.get('cmd'),
                   'OK' if ok else res.get('error')), 'ok' if ok else 'err')
+        self._rotate_out()
+
+    def _rotate_out(self):
+        """Держим в out только последние keep_out ответов (*.json), журнал не трогаем.
+        Пишущий инструмент (каркас) сам следит за чистотой — работает на любой машине."""
+        try:
+            files = sorted((f for f in os.listdir(self.dout) if f.endswith('.json')),
+                           key=lambda f: os.path.getmtime(os.path.join(self.dout, f)),
+                           reverse=True)
+            for old in files[self.keep_out:]:
+                self._unlink(os.path.join(self.dout, old))
+        except OSError:
+            pass
+
+    def _purge_stale_in(self, max_age=600):
+        """Убирает «осиротевшие» команды в in старше max_age секунд (клиент упал, не дочитав)."""
+        try:
+            now = time.time()
+            for f in os.listdir(self.din):
+                p = os.path.join(self.din, f)
+                if f.endswith('.json') and now - os.path.getmtime(p) > max_age:
+                    self._unlink(p)
+        except OSError:
+            pass
 
     def _unlink(self, path):
         try:
