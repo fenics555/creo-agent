@@ -160,6 +160,54 @@ RC 4 `wrong_active_model`, запись прервана. Проба: `python de
 - у каждой автономной программы **свой `README.md`** в её папке (образец — `creo_pdf\README.md`).
 Автономная = запускается без агента, всё своё в своей папке, логи в `D:\AI\log\<имя>\`.
 
+## API-слой подпрограмм (управление без вспомогательных скриптов)
+
+**Механизм:** ИИ (или внешний вызов) кладёт JSON-команду в `<программа>\api\in\<имя>.json` — программа
+исполняет её **своим методом** (как нажатие кнопки) и кладёт ответ в `<программа>\api\out\<имя>.json`.
+**Внешних скриптов-обёрток нет.** Единственный исполнитель — сама программа.
+
+- **Каркас:** `<программа>_api.py` (транспорт `in|out`, поток, реестр команд, `schema`) — **СВОЙ у каждой
+  программы** (НЕ выносить в общий модуль: при переносе папки общий модуль потеряется).
+- **Адаптер:** `<программа>_api_adapter.py` — тонкий, регистрирует команды и зовёт методы движка.
+- **Классы:** Р и Ж — API-поток поднимается в `gui.py` (`__main__`); **класс B (нет окна)** — батником-сервером
+  `<программа>_api.bat` + `<программа>_api_server.py`.
+- **Безопасность:** `read` — свободно; `write` — только с флагом `"apply": true`; настройки — через реестр
+  программы; `Z:`/UNC — только чтение.
+- **Самодокумент:** команда `{"cmd": "schema"}` отдаёт список всех команд с параметрами.
+- **Скилл темы:** `D:\AI\repo\CORE\SKILL_api.md` (порядок подключения, грабли, шаблоны проб).
+- **Проверка всех носителей сразу:** `python D:\AI\PROBA\agent_api_probe\_probe_all_tools.py` →
+  `ALL_PROBES OK (19/19)` (запускать фоном — проба PLM ~48 с > лимит консоли 30 с).
+
+### Носители API (19) — ключи и команды
+
+| # | Программа | Файлы API | Команд | Ключевые команды | Тест |
+|---|---|---|---|---|---|
+| 1 | `plm_reader` | `plm_api.py` + `_adapter` | 21 | status/settings/db_*/log_*/op_*/scan_* (+write) | 28/28 |
+| 2 | `config_audit` | `config_audit_api.py` + `_adapter` | 8 | status/settings_get/vars_get/install_get/audit/audit_protk/report_list/log_tail | 10/10 |
+| 3 | `dup_scan` | `dup_scan_api.py` + `_adapter` | 6 | status/settings_get/settings_set/run/log_list/log_tail | 12/12 |
+| 4 | `cmnm_scan` | `cmnm_scan_api.py` + `_adapter` | 6 | …/run (сверка CMNM)/… | 11/11 |
+| 5 | `orphan_scan` | `orphan_scan_api.py` + `_adapter` | 6 | …/run (поиск сирот)/… | 13/13 |
+| 6 | `hol_check` | `hol_check_api.py` + `_adapter` | 6 | …/run (проверка .hol)/… | 12/12 |
+| 7 | `drawing_audit` | `drawing_audit_api.py` + `_adapter` | 6 | …/run (аудит PDF)/… | 11/11 |
+| 8 | `log_clean` | `log_clean_api.py` + `_adapter` | 7 | scan (read) / clean (write+apply, корзина) | 13/13 |
+| 9 | `make_lst` | `make_lst_api.py` + `_adapter` | 7 | build (read) / write (write+apply+бэкап) | 13/13 |
+| 10 | `purge_versions` | `purge_versions_api.py` + `_adapter` | 7 | preview (read) / execute (write+apply+бэкап) | 12/12 |
+| 11 | `navigator` | `navigator_api.py` + `_adapter` | 9 | find/find_words/bom/path (read) | 13/13 |
+| 12 | `rules` | `rules_api.py` + `_adapter` | 9 | rules_get/rules_stats/rules_text/rules_check (read) | 11/11 |
+| 13 | `checks` | `checks_api.py` + `_adapter` | 5 | registry/run (единый прогон проверок дома) | 8/8 |
+| 14 | `excel` | `excel_api.py` + `_adapter` | 7 | read (XLSX, read) / build (write+apply) | 9/9 |
+| 15 | `db_profile` | `db_profile_api.py` + `_adapter` | 7 | profile/run (профиль баз, read) · **класс B** | 9/9 |
+| 16 | `services_live` | `services_live_api.py` + `_adapter` | 6 | check (проверка портов, read) · **класс B** | 8/8 |
+| 17 | `batch_params` | `batch_params_api.py` + `_adapter` | 7 | plan (read) / apply (write+Creo) | 8/8 |
+| 18 | `plan_run` | `plan_run_api.py` + `_adapter` | 6 | validate/from_bp (read) / run (write+Creo) | 8/8 |
+| 19 | `postregen_clean` | `postregen_clean_api.py` + `_adapter` | 7 | plan / apply (write+Creo) | 7/7 |
+
+**Примеры команд** (файл `api\in\c1.json`):
+- `{"cmd": "schema"}` — все команды программы.
+- `{"cmd": "run", "roots": "D:\\work", "ext": "prt,asm"}` — поиск двойников (dup_scan).
+- `{"cmd": "find", "query": "prt", "limit": 20}` — поиск по базам (navigator).
+- `{"cmd": "clean", "apply": true, "mode": "trash"}` — уборка логов (log_clean, write — только с `apply`).
+
 ## Принципы
 - **Руки без ИИ.** Детерминированные операции (скан и индекс, пары PDF/чертёж, чистка версий,
   уборка логов) работают скриптами, планировщиком и кнопками витрины — без обращения к модели.
@@ -265,6 +313,8 @@ python -X utf8 skills_index.py status
 ## Ссылки
 - Паспорт дома: `D:\AI\repo\CORE\PASSPORT.md` · Карта скиллов: `D:\AI\repo\SKILL_index.md`
 - Правила: `D:\AI\repo\MANIFEST.md` и `D:\AI\.clinerules`
+- **API-слой подпрограмм:** скилл `D:\AI\repo\CORE\SKILL_api.md` · реестр `dev\PROGRAM_REGISTRY.md` (§API-СЛОЙ) ·
+  эстафета `D:\AI\ЭСТАФЕТЫ\ESTAFETA_AGENT_API.md` · автотест `D:\AI\PROBA\agent_api_probe\_probe_all_tools.py`
 
 
 ## Лицензия
