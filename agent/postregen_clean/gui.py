@@ -259,4 +259,11 @@ if __name__ == "__main__":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     r = U.make_root("V1 — ОЧИСТКА ПОСТ-РЕГЕНЕРАЦИИ", "1200x740", minsize=(1020, 640))
     App(r)
+    # v1 (29.11.2026): API-поток — управление postregen_clean без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import postregen_clean_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("postregen_clean API: не поднялся (%s)" % _e)
     r.mainloop()

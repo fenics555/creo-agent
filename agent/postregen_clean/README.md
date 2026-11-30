@@ -106,7 +106,15 @@
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — postregen_clean исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `postregen_clean_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `postregen_clean_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `plan` (план очистки, требует Creoson при наличии моделей), `apply` (**write**: нужен `apply`; требует CREOSON/Creo), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Ж, оконная ручка одна).
+- **Безопасность:** `apply` — только с `apply:true`; планирование/применение требуют живого Creo (Creoson).
+- **Пример:** `{"cmd": "plan", "root": "D:\\work", "mask": "*.asm"}`; `{"cmd": "apply", "dry_run": true, "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_prc_live.py` → `PROBE_PRC_LIVE OK (7/7)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
