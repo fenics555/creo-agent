@@ -287,6 +287,11 @@ RC 4 `wrong_active_model`, запись прервана. Проба: `python de
   Правка каркаса `ui_common.py`: три `LabelFrame` шли с заголовком без пробелов
   (`"ЖУРНАЛ"`, `"НАСТРОЙКИ"`, `"ПРАВИЛА …"`), хотя канон требует `" НАСТРОЙКИ "` —
   расхождение было сразу во всех 8 окнах волны 1, потому что они зовут каркас.
+- 29–30.11.2026 — **API-слой подпрограмм: 19 носителей** (PLM Reader, config_audit, dup_scan, cmnm_scan,
+  orphan_scan, hol_check, drawing_audit, log_clean, make_lst, purge_versions, navigator, rules, checks,
+  excel, db_profile, services_live, batch_params, plan_run, postregen_clean). Механизм — файловый
+  `api\in|out` без внешних скриптов-обёрток; каркас свой у каждой программы. Класс B (без окна) —
+  батник-сервер. Автотест `_probe_all_tools.py` → `ALL_PROBES OK (19/19)`. Скилл `repo\CORE\SKILL_api.md`.
 ## ИНДЕКС СКИЛЛОВ (поиск по смыслу) — `skills_index\`
 
 **Индексируем ТОЛЬКО `D:\AI\repo`** (решение владельца, 15.10.2026).
