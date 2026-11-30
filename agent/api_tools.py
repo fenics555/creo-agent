@@ -101,11 +101,11 @@ def api_call(program="", cmd="", params=None, timeout=120, **kw):
                 with open(out, encoding="utf-8") as fh:
                     res = json.load(fh)
             except (OSError, ValueError):
-                time.sleep(0.1)
+                time.sleep(0.01)
                 continue
             _safe_unlink(out)          # ЧИСТКА: ответ прочитан -> файл не нужен
             return res
-        time.sleep(0.1)
+        time.sleep(0.01)              # турбо-ожидание: каркас ловит команду за ~20 мс
 
     # Таймаут: подсказка по классу B и по запущенному окну/серверу.
     hint = ""

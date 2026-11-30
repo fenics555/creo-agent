@@ -2,7 +2,7 @@
  "version": "V222",
  "version_num": 222,
  "date": "30.11.2026",
- "notes": "V222: чистота API — plm_api чистит САМ (закон писаря: ротор out последние 200 + чистка in >10мин)",
+ "notes": "V222: чистота API (ротор out + чистка in) + ТУРБО-режим (poll 0.02, адаптивный _loop, ~22 мс/вызов)",
  "schema_version": 4,
  "remove": [
   "_probe_scan137.py",
@@ -42,7 +42,7 @@
   "plm_graph_build.py": "bf05e9d9f8057b0f8e78758a4ac345409849905b83b2c6903a43ad2352e358d7",
   "plm_scanner.py": "e622d872a640c8df3915567bdbe26770ba56653e6e909ca5b7f205c3193aa022",
   "plm_db_admin_win.py": "e781b728d218bb196aeb8fc5359fc30b4455b7334870daca0ef66947d98961a2",
-  "plm_api.py": "9d0b2ce0f3bee7fd2dfb665b7ff5f758b8a546a3dbd0cfadd912da4dc6d81663",
+  "plm_api.py": "58b63a0257b3eede0337a19f2fab02ddc8f91b59ffe59881c575492ebf67ff86",
   "plm_api_adapter.py": "97b78efd080fc9ebd8bed178f99c34f307250de3d606691f7fde40229278a869",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
   "STATE.md": "62ecb7a5154b8239d1539bff2e8613c9dbb3a22dd01032038ddc5630be5a467a",

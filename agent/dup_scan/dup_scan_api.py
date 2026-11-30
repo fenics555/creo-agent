@@ -39,13 +39,14 @@ class AgentApi:
     """
 
     def __init__(self, name='program', version='0.0', base_dir=None,
-                 poll=1.5, log=None, keep_out=200):
+                 poll=0.02, log=None, keep_out=200, idle_max=0.5):
         self.name = name
         self.version = version
         self.base = base_dir or DEFAULT_BASE
         self.din = os.path.join(self.base, 'in')
         self.dout = os.path.join(self.base, 'out')
         self.poll = float(poll)
+        self.idle_max = float(idle_max)
         self._log_fn = log
         self._cmds = {}
         self._stop = False
@@ -106,12 +107,20 @@ class AgentApi:
         self._log('api stop: %s' % self.name)
 
     def _loop(self):
+        """АДАПТИВНЫЙ ОПРОС: после работы — короткая пауза (poll), в простое — до idle_max.
+        Так первый файл ловится за ~22 мс, а простаивающий поток не жжёт CPU."""
+        idle = self.poll
         while not self._stop:
             try:
-                self.poll_once()
+                got = self.poll_once()
             except Exception as exc:  # noqa: BLE001  (цикл не падает)
                 self._log('LOOP ERR %s: %s' % (type(exc).__name__, exc), 'err')
-            time.sleep(self.poll)
+                got = []
+            if got:
+                idle = self.poll
+            else:
+                idle = min(self.idle_max, idle * 1.5) if idle > self.poll else self.poll
+            time.sleep(idle)
 
     # ---------------- транспорт ----------------
     def poll_once(self):
