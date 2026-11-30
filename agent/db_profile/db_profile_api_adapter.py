@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""db_profile_api_adapter.py — АДАПТЕР API для db_profile (боевой, переносимый).
+
+Команды (5) — класс Р: профиль баз дома (только чтение mode=ro):
+  A: status                  — состояние (список баз)
+  B: settings_get/settings_set (write, apply)
+  E: profile                 — профиль одной базы (read-only)
+  E: run                     — профиль всех баз из настроек (read-only)
+  D: log_list/log_tail       — журналы (у db_profile журнала нет — честный no_logs)
+
+СИГНАТУРЫ ДВИЖКА (сверены 29.11.2026 по db_profile.py — НЕ угаданы):
+  profile(path) -> {'path','exists','bytes','tables':[...],'error'};
+  default_dbs() -> список Path; settings() -> dict; human(n) -> строка.
+ОСОБЕННОСТЬ: у db_profile НЕТ окна (класс B) — API-поток поднимается через батник db_profile_api.bat.
+ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; только чтение баз (mode=ro).
+"""
+import importlib.util
+import json
+import os
+import sys
+
+from db_profile_api import AgentApi, CommandError
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load(name):
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    path = os.path.join(HERE, name + '.py')
+    spec = importlib.util.spec_from_file_location(name + '_api', path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name + '_api'] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _mods(api):
+    if not hasattr(api, '_mods'):
+        api._mods = {}
+    return api._mods
+
+
+def _mod(api, name):
+    m = _mods(api)
+    if name not in m:
+        m[name] = _load(name)
+    return m[name]
+
+
+def _settings_path():
+    return os.path.join(HERE, 'settings', 'settings.json')
+
+
+def _load_settings():
+    p = _settings_path()
+    if not os.path.isfile(p):
+        return {}
+    with open(p, encoding='utf-8') as fh:
+        return json.load(fh)
+
+
+def _log_dir():
+    return os.path.join(HERE, 'log')
+
+
+# ---------- A: состояние ----------
+def h_status(cmd, api):
+    d = _mod(api, 'db_profile')
+    return {'ok': True, 'name': 'db_profile', 'settings_file': _settings_path(),
+            'dbs': [str(p) for p in d.default_dbs()], 'log_dir': _log_dir()}
+
+
+# ---------- B: настройки ----------
+def h_settings_get(cmd, api):
+    return {'ok': True, 'settings': _load_settings()}
+
+
+def h_settings_set(cmd, api):
+    key = cmd.get('key')
+    if not key:
+        raise CommandError('нет key')
+    st = _load_settings()
+    if key not in st:
+        raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(st)), code='not_found')
+    st[key] = cmd.get('value')
+    p = _settings_path()
+    tail_nl = True
+    try:
+        with open(p, 'rb') as fh:
+            tail_nl = fh.read()[-1:] == b'\n'
+    except OSError:
+        tail_nl = True
+    with open(p, 'w', encoding='utf-8', newline='') as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=1)
+        if tail_nl:
+            fh.write('\n')
+    return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
+
+
+# ---------- E: профиль (read) ----------
+def _info(d, path):
+    from pathlib import Path
+    info = d.profile(Path(path))
+    info['human'] = d.human(info.get('bytes', 0))
+    return info
+
+
+def h_profile(cmd, api):
+    d = _mod(api, 'db_profile')
+    path = cmd.get('path')
+    if not path:
+        raise CommandError('нет path', code='bad_request')
+    return {'ok': True, 'info': _info(d, path)}
+
+
+def h_run(cmd, api):
+    d = _mod(api, 'db_profile')
+    paths = cmd.get('dbs')
+    if paths:
+        if not isinstance(paths, list):
+            paths = [x.strip() for x in str(paths).split(';') if x.strip()]
+    else:
+        paths = [str(p) for p in d.default_dbs()]
+    infos = [_info(d, p) for p in paths]
+    return {'ok': True, 'count': len(infos), 'infos': infos}
+
+
+# ---------- D: логи ----------
+def h_log_list(cmd, api):
+    d = _log_dir()
+    out = []
+    if os.path.isdir(d):
+        for f in os.listdir(d):
+            if f.lower().endswith(('.txt', '.log')):
+                p = os.path.join(d, f)
+                out.append({'name': f, 'dir': d, 'size': os.path.getsize(p),
+                            'mtime': os.path.getmtime(p)})
+    out.sort(key=lambda x: x['mtime'], reverse=True)
+    return {'ok': True, 'count': len(out), 'logs': out[:50]}
+
+
+def h_log_tail(cmd, api):
+    n = max(1, min(int(cmd.get('lines') or 50), 2000))
+    d = _log_dir()
+    name = cmd.get('name')
+    if not name:
+        r = h_log_list({}, api)
+        if not r['logs']:
+            raise CommandError('логов не найдено в %s' % d, code='no_logs')
+        name = r['logs'][0]['name']
+    path = os.path.join(d, name)
+    if not os.path.isfile(path):
+        raise CommandError('лог не найден: %s' % path, code='no_log')
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        lines = fh.readlines()
+    return {'ok': True, 'file': path, 'total_lines': len(lines),
+            'returned': min(n, len(lines)), 'lines': [x.rstrip('\n') for x in lines[-n:]]}
+
+
+def build_api(base_dir=None, log=None):
+    """Собрать API db_profile (класс Р: профиль баз read-only)."""
+    api = AgentApi(name='db_profile', version='v1', base_dir=base_dir, log=log)
+    api.add('status', h_status, doc='состояние: список баз')
+    api.add('settings_get', h_settings_get, doc='настройки db_profile')
+    api.add('settings_set', h_settings_set, doc='записать настройку (apply)',
+            read=False, meta={'key': 'строка', 'value': 'значение', 'apply': 'true'})
+    api.add('profile', h_profile, doc='профиль одной базы (read-only)', meta={'path': 'файл базы'})
+    api.add('run', h_run, doc='профиль всех баз (read-only)', meta={'dbs': 'список|из настроек'})
+    api.add('log_list', h_log_list, doc='журналы')
+    api.add('log_tail', h_log_tail, doc='последние строки журнала',
+            meta={'name': 'файл|свежий', 'lines': 'число'})
+    return api
+
+
+if __name__ == '__main__':
+    a = build_api()
+    print('db_profile API: команд →', len(a.schema()))
+    for c in a.schema():
+        print('  %-14s %s%s' % (c['cmd'], c['doc'], '  [WRITE]' if c['write'] else ''))

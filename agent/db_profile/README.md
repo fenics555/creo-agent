@@ -35,7 +35,15 @@ python db_profile.py --json           # машиночитаемо
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — db_profile исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `db_profile_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `db_profile_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `profile` (профиль одной базы, read-only), `run` (все базы, read-only), `log_list`, `log_tail`.
+- **Окно:** у программы НЕТ окна (класс B) — API-поток поднимается **батником `db_profile_api.bat`** (консоль-сервер, `db_profile_api_server.py`).
+- **Безопасность:** только чтение баз (`mode=ro`); `settings_set` — только с `apply:true`.
+- **Пример:** `{"cmd": "run"}` → профиль всех баз; `{"cmd": "profile", "path": "D:\\AI\\tools\\agent\\data\\agent.sqlite"}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_dbp_live.py` → `PROBE_DBP_LIVE OK (9/9)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
