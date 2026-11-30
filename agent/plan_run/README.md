@@ -79,7 +79,15 @@
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — plan_run исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `plan_run_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `plan_run_api_adapter.py` — **6 команд**: `status`, `validate` (проверка плана, read),
+  `from_bp` (план из batch_params, read), `run` (**write**: нужен `apply`; требует CREOSON/Creo), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Ж, оконная ручка одна).
+- **Безопасность:** `validate`/`from_bp` — read (Creo не нужен); `run` — только с `apply:true` и при живом Creo.
+- **Пример:** `{"cmd": "validate", "plan": {...}}`; `{"cmd": "run", "plan": {...}, "dry_run": true, "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_pr_live.py` → `PROBE_PR_LIVE OK (8/8)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.

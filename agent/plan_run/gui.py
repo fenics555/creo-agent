@@ -187,4 +187,11 @@ if __name__ == "__main__":
     r = U.make_root("Ж — ПЛАНЫ ЗАДАЧ %s" % APP_VERSION, "1180x720",
                     minsize=(1000, 640), tool_dir=_HERE)
     App(r)
+    # v1 (29.11.2026): API-поток — управление plan_run без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import plan_run_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("plan_run API: не поднялся (%s)" % _e)
     r.mainloop()
