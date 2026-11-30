@@ -32,7 +32,15 @@ python services_live.py --json   # машиночитаемо (для встра
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — services_live исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `services_live_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `services_live_api_adapter.py` — **6 команд**: `status`, `settings_get`, `settings_set` (write),
+  `check` (проверка живых сервисов, read-only; `text` — человекочитаемый вид), `log_list`, `log_tail`.
+- **Окно:** у программы НЕТ окна (класс B) — API-поток поднимается **батником `services_live_api.bat`** (консоль-сервер).
+- **Безопасность:** только чтение (проверка портов); `settings_set` — только с `apply:true`.
+- **Пример:** `{"cmd": "check"}` → все сервисы; `{"cmd": "check", "text": true}` → текстом.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_svc_live.py` → `PROBE_SVC_LIVE OK (8/8)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
