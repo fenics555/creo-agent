@@ -50,7 +50,15 @@ excel_gui.bat
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — excel исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `excel_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `excel_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `read` (чтение XLSX-спецификации, read-only), `build` (**write**: нужен `apply`; `kind=spec|report`), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** `read` — read-only; `build` — только с `apply:true`; данные для сборки передаются в JSON-команде.
+- **Пример:** `{"cmd": "read", "path": "D:\\spec.xlsx"}`; `{"cmd": "build", "directory": "...", "designation": "АБВГ.123.001", "rows": [...], "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_ex_live.py` → `PROBE_EX_LIVE OK (9/9)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
