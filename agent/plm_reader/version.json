@@ -1,8 +1,8 @@
 {
- "version": "V221",
- "version_num": 221,
+ "version": "V222",
+ "version_num": 222,
  "date": "30.11.2026",
- "notes": "V221 (чистота API): ротор out + чистка in в plm_api; устранено разрастание out",
+ "notes": "V222: чистота API — plm_api чистит САМ (закон писаря: ротор out последние 200 + чистка in >10мин)",
  "schema_version": 4,
  "remove": [
   "_probe_scan137.py",
@@ -17,7 +17,7 @@
   "plm_schema.py": "43b5b5da006b36dc6d35ab0dbc0a8fa3397568c726e76da7e0163e2f0f60142a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "ae37396089cbcfb2842b690a178e979c4078d9205c546ab3baacabf0be19a180",
-  "plm_reader.py": "58e16d4460b6413d4ecbb8ac65b6b2315a5110a578d347aceca39fcca1ee4a91",
+  "plm_reader.py": "44b510b1e557648a1e5309ce1fcde7e3e578f13196674dd684e886cf5feff428",
   "plm_toolwin.py": "a91168c4a5cfc777f4059c16f2733ee5e216903bbb3f10ec64a37f6230002a19",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
