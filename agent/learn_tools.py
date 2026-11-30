@@ -59,3 +59,9 @@ TOOLS = [
     {"name": "model_learn", "desc": "Обучиться на эталонной модели: параметры+отношения+масса → правила → скилл в базу", "params": {"name": "модель (пусто = активная)"}, "approval": True, "fn": tool_learn},
     {"name": "model_rules", "desc": "Показать выученные конструкторские правила объекта", "params": {"q": "шифр или слово"}, "approval": False, "fn": tool_rules},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")
+

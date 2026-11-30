@@ -1,5 +1,12 @@
 # -*- coding: utf-8 -*-
 """АГЕНТ v15 — PURGE TOOLS (purge_tools.py)"""
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import subprocess
 import sys
 import json
@@ -46,3 +53,9 @@ TOOLS = [
         "fn": purge_execute
     }
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")
+

@@ -4,6 +4,13 @@
 ПРАВИЛО (из грабли волны 3): модуль блока НЕ переназначает sys.stdout — проба может
 его импортировать, и вторая обёртка TextIOWrapper закроет первый поток.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import sys
 from pathlib import Path
 
@@ -44,3 +51,8 @@ TOOLS = [
      "params": {}, "fn": tool_checks_report, "kind": "read", "group": "справочник",
      "source": "checks_tools"},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")

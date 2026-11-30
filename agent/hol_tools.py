@@ -4,6 +4,13 @@
 `hol_check` подключается автоматически (файл *_tools.py в папке агента) и даёт
 агенту ту же проверку, что и окно, из того же движка — одна база, один код.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import sys
 from pathlib import Path
 
@@ -56,3 +63,8 @@ TOOLS = [
      "params": {"tail": "сколько отчётов"}, "fn": tool_hol_report,
      "kind": "report", "group": "Creo", "source": "hol_tools"},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")

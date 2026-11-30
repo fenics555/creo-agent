@@ -5,6 +5,13 @@ r"""plan_run_tools.py - инструменты агента по планам з
 `plan_run` исполняет его (требует согласия), `plan_report` отдаёт журнал шагов.
 По умолчанию НИЧЕГО не пишет: без approve=1 шаги не начинаются.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import sys
 from pathlib import Path
 
@@ -101,3 +108,9 @@ TOOLS = [
      "fn": tool_plan_report, "kind": "check", "group": "Creo",
      "source": "plan_run_tools", "needs_creo": False},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")
+

@@ -13,6 +13,13 @@ sys.modules. Здесь `importlib` с явным файлом — гонки и
 ПЕСОЧНИЦА: `PLM_SETTINGS` и `PLM_DB_DIR` уводят настройки и базу; `plm_scan` в агенте по
 умолчанию НЕ пишет (apply=0) — запись только под щитом согласования.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import importlib.util
 import io
 import os
@@ -217,6 +224,12 @@ TOOLS = [
     {"name": "plm_status", "desc": "Статус и ревизия изделия",
      "params": {"q": "обозначение"}, "approval": False, "fn": tool_plm_status},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")
+
 
 
 def _where_db():

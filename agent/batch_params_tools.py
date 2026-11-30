@@ -5,6 +5,13 @@
 план (чтение файлов, Creo не нужен), `batch_params_apply` требует approve=1 и честно
 отказывает RC 2, если CREOSON мёртв.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import sys
 from pathlib import Path
 
@@ -114,3 +121,8 @@ TOOLS = [
      "fn": tool_feature_rename_plan, "kind": "check", "group": "Creo",
      "source": "batch_params_tools", "needs_creo": False},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")

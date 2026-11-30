@@ -3,6 +3,13 @@
 
 Движок — `rules_engine.py` (общий с окном-редактором). Данные правил — `data\rules.json`.
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import json
 import sys
 from pathlib import Path
@@ -110,3 +117,8 @@ TOOLS = [
                 "model": "код изделия для живых фактов"},
      "fn": tool_rules_check, "kind": "check", "group": "диагностика", "source": "rules_tools"},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")

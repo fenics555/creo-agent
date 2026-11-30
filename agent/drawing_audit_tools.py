@@ -4,6 +4,13 @@
 Подключается автоматически (файл *_tools.py в папке агента) и даёт агенту тот же
 аудит, что и CLI, и окно, - из одного движка (одна база, один код, закон трёх рук).
 """
+
+# ─── ОБЕРТКА (устарела): готовится на удаление ────────────────────────────────
+# Этот блок дублирует API-слой программы. Управление — через api_call (см. api_tools.py):
+#   api_call(program="<id>", cmd="<команда>", params={...})
+# Список команд: api_schema("<id>"). Регламент: repo\CORE\SKILL_api.md.
+# ──────────────────────────────────────────────────────────────────────────────
+
 import sys
 from pathlib import Path
 
@@ -71,3 +78,8 @@ TOOLS = [
      "params": {"tail": "сколько отчётов"}, "fn": tool_drawing_report,
      "kind": "report", "group": "Creo", "source": "drawing_audit_tools"},
 ]
+
+# ОБЕРТКА: помечаем инструменты как устаревшие (замена — api_call).
+for _t in TOOLS:
+    _t.setdefault("deprecated", True)
+    _t.setdefault("note", "обёртка; заменяется на api_call (api_tools.py)")
