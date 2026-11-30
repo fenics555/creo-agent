@@ -195,4 +195,11 @@ if __name__ == "__main__":
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
     r = U.make_root("V1 — ПАКЕТНЫЕ ПАРАМЕТРЫ", "1180x720", minsize=(1000, 640))
     App(r)
+    # v1 (29.11.2026): API-поток — управление batch_params без вспомогательных скриптов (SKILL_api.md).
+    try:
+        import batch_params_api_adapter as _api_mod
+        _API = _api_mod.build_api()
+        _API.start()
+    except Exception as _e:                        # API не должен ронять окно
+        print("batch_params API: не поднялся (%s)" % _e)
     r.mainloop()

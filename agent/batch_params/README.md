@@ -50,7 +50,16 @@
 
 ---
 
-## 🔌 API
+## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
 
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — batch_params исполняет её
+**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
+
+- **Каркас:** `batch_params_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
+- **Адаптер:** `batch_params_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
+  `plan` (план правки, read-only, без Creo), `apply` (**write**: нужен `apply`; требует CREOSON/Creo), `log_list`, `log_tail`.
+- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
+- **Безопасность:** `plan` — read (Creo не нужен); `apply` — только с `apply:true` и при живом Creo.
+- **Особенность:** адаптер даёт движку путь к `creo_read` (в `plm_reader`) — сам `plan.py` без него падает.
+- **Пример:** `{"cmd": "plan", "params": ["PARAM=1"]}`; `{"cmd": "apply", "params": ["PARAM=1"], "dry_run": true, "apply": true}`.
+- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_bp_live.py` → `PROBE_BP_LIVE OK (8/8)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
