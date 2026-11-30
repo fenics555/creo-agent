@@ -1,8 +1,8 @@
 {
  "version": "V221",
  "version_num": 221,
- "date": "29.11.2026",
- "notes": "V221: AGENTS путь _smoke в debug",
+ "date": "30.11.2026",
+ "notes": "V221 (синхронизация): пересборка манифеста под README (блок API) — устранено SHA-расхождение",
  "schema_version": 4,
  "remove": [
   "_probe_scan137.py",
@@ -26,7 +26,7 @@
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
   "creo_read.py": "7ef0b3efa1bfed1e578da3622add44e332bcf05d1c0041686d6cd7fe2b62e08d",
-  "README.md": "df49c5d7a3b0bb8b60d968f5437244eb0fa426b1cefe8cd9f0f34e0c6dab7f3f",
+  "README.md": "74db2d1d1725519778e289b51c71dd3a788f65a5fdf3b0a8643451ed831c303a",
   "SHARE_copy.bat": "4eccb549a17251392337aeabbc3ef76233dfa3072beadff9d158cd6e932622ee",
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",
   "plm_reader_gui.bat": "9f695898d5db6431e840784b9587c75304ca9e526b06f79d4b44ab026663bd20",
