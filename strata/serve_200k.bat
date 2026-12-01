@@ -17,5 +17,5 @@ set "MODEL=%~1"
 if "%MODEL%"=="" set "MODEL=D:\AI\ollama\models\blobs\sha256-df27a780435b7b45c2597536112ea3cb091f8544c3d0c3318d9f4258b31f7adf"
 echo [strata] serve model=%MODEL%
 echo [strata] limits: vram-margin=1000 threads=20 ram-margin=4096 kv=q8 auto-unload=3600
-"D:\AI\tools\strata\rustingstrata.exe" serve --gpu --model "%MODEL%" --addr 127.0.0.1:8080 --ctx 200000 --kv q8 --vram-margin 1000 --threads 20 --ram-margin 4096 --auto-unload 3600
+"D:\AI\tools\strata\rustingstrata.exe" serve --gpu --model "%MODEL%" --alias qwen3.6-35b-a3b --addr 127.0.0.1:8080 --ctx 200000 --kv q8 --vram-margin 1000 --threads 20 --ram-margin 4096 --auto-unload 3600
 endlocal
