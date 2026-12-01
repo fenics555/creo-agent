@@ -224,12 +224,14 @@ def schema_snapshot(db_path=None):
         print("база не найдена:", p)
         return None
     con = connect_safe(p)
-    cur = con.cursor()
-    cur.execute("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL")
-    snapshot = {}
-    for typ, name, sql in cur.fetchall():
-        snapshot.setdefault(typ, []).append({"name": name, "sql": sql})
-    con.close()
+    try:
+        cur = con.cursor()
+        cur.execute("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL")
+        snapshot = {}
+        for typ, name, sql in cur.fetchall():
+            snapshot.setdefault(typ, []).append({"name": name, "sql": sql})
+    finally:
+        con.close()
     snap_path = p + ".schema_snapshot.json"
     with open(snap_path, "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
@@ -551,34 +553,36 @@ def validate(draft):
         res["errors"].append("черновик не найден: %s" % draft)
         return res
     con = sqlite3.connect(draft)
-    cur = con.cursor()
-    tabs = [r[0] for r in cur.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
-    for t in tabs:
-        res["stats"][t] = cur.execute("SELECT COUNT(*) FROM [%s]" % t).fetchone()[0]
-    # ПРОВЕРКИ (ошибки = блокируют публикацию)
-    if res["stats"].get("items", 0) == 0:
-        res["errors"].append("items = 0 (ни одного изделия!)")
-    if res["stats"].get("bodies", 0) == 0:
-        res["warnings"].append("bodies = 0 (нет тел — возможно, все заготовки)")
     try:
-        empty = cur.execute("SELECT COUNT(*) FROM items WHERE model IS NULL OR model=''").fetchone()[0]
-        if empty:
-            res["errors"].append("items с пустым model: %d" % empty)
-    except sqlite3.Error:
-        pass
-    # 🔴 V191: ГЕЙТ КАЧЕСТВА `links` — само-связи в черновике БЛОКИРУЮТ публикацию
-    # (модель не может состоять сама из себя; такие строки портят входимость и граф).
-    try:
-        if "links" in tabs:
-            self_links = cur.execute(
-                "SELECT COUNT(*) FROM links WHERE lower(parent) = lower(child)").fetchone()[0]
-            if self_links:
-                res["errors"].append(
-                    "links: %d само-связей (parent == child) — публикация запрещена" % self_links)
-    except sqlite3.Error:
-        pass
-    con.close()
+        cur = con.cursor()
+        tabs = [r[0] for r in cur.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        for t in tabs:
+            res["stats"][t] = cur.execute("SELECT COUNT(*) FROM [%s]" % t).fetchone()[0]
+        # ПРОВЕРКИ (ошибки = блокируют публикацию)
+        if res["stats"].get("items", 0) == 0:
+            res["errors"].append("items = 0 (ни одного изделия!)")
+        if res["stats"].get("bodies", 0) == 0:
+            res["warnings"].append("bodies = 0 (нет тел — возможно, все заготовки)")
+        try:
+            empty = cur.execute("SELECT COUNT(*) FROM items WHERE model IS NULL OR model=''").fetchone()[0]
+            if empty:
+                res["errors"].append("items с пустым model: %d" % empty)
+        except sqlite3.Error:
+            pass
+        # 🔴 V191: ГЕЙТ КАЧЕСТВА `links` — само-связи в черновике БЛОКИРУЮТ публикацию
+        # (модель не может состоять сама из себя; такие строки портят входимость и граф).
+        try:
+            if "links" in tabs:
+                self_links = cur.execute(
+                    "SELECT COUNT(*) FROM links WHERE lower(parent) = lower(child)").fetchone()[0]
+                if self_links:
+                    res["errors"].append(
+                        "links: %d само-связей (parent == child) — публикация запрещена" % self_links)
+        except sqlite3.Error:
+            pass
+    finally:
+        con.close()
     res["ok"] = not res["errors"]
     return res
 
@@ -2547,7 +2551,7 @@ if __name__ == "__main__":
     elif cmd == "publish":
         publish(arg)
     elif cmd == "indexes":
-        indexes()
+        ensure_indexes(arg if (arg and not arg.startswith("--")) else None)
     elif cmd == "ensure-indexes":
         ensure_indexes(arg if (arg and not arg.startswith("--")) else None)
     elif cmd == "vacuum":

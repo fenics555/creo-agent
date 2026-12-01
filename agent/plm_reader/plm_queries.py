@@ -64,11 +64,13 @@ def model_info(model):
     """
     try:
         con = connect()
-        rows = con.execute("SELECT designation,name,material,volume,rev,role,mtime FROM snapshots "
-                           "WHERE model=? ORDER BY path", (model,)).fetchall()
-        files = con.execute("SELECT COUNT(*) FROM snapshots WHERE model=?", (model,)).fetchone()[0]
-        pars = con.execute("SELECT COUNT(*) FROM links WHERE child=?", (model,)).fetchone()[0]
-        con.close()
+        try:
+            rows = con.execute("SELECT designation,name,material,volume,rev,role,mtime FROM snapshots "
+                               "WHERE model=? ORDER BY path", (model,)).fetchall()
+            files = con.execute("SELECT COUNT(*) FROM snapshots WHERE model=?", (model,)).fetchone()[0]
+            pars = con.execute("SELECT COUNT(*) FROM links WHERE child=?", (model,)).fetchone()[0]
+        finally:
+            con.close()
     except Exception:
         return ("", "", "", 0, "", ""), 0, 0
     best, best_mt = ("", "", "", 0, "", ""), 0
@@ -88,18 +90,20 @@ def mfg_models(model, limit=60):
     out = []
     try:
         con = connect()
-        for (p,) in con.execute("SELECT l.parent FROM links l JOIN snapshots s ON s.model=l.parent "
-                                "WHERE l.child=? AND s.role='MFG' GROUP BY l.parent", (m,)):
-            out.append((p, "связь"))
-        if "-" in m:
-            prefix = m.rsplit("-", 1)[0] + "-"
-            if len(prefix) >= 6:
-                for (s,) in con.execute(
-                        "SELECT DISTINCT model FROM snapshots WHERE role='MFG' AND model LIKE ? "
-                        "AND model<>? ORDER BY model LIMIT ?", (prefix + "%", m, limit)):
-                    if all(s != o[0] for o in out):
-                        out.append((s, "по имени"))
-        con.close()
+        try:
+            for (p,) in con.execute("SELECT l.parent FROM links l JOIN snapshots s ON s.model=l.parent "
+                                    "WHERE l.child=? AND s.role='MFG' GROUP BY l.parent", (m,)):
+                out.append((p, "связь"))
+            if "-" in m:
+                prefix = m.rsplit("-", 1)[0] + "-"
+                if len(prefix) >= 6:
+                    for (s,) in con.execute(
+                            "SELECT DISTINCT model FROM snapshots WHERE role='MFG' AND model LIKE ? "
+                            "AND model<>? ORDER BY model LIMIT ?", (prefix + "%", m, limit)):
+                        if all(s != o[0] for o in out):
+                            out.append((s, "по имени"))
+        finally:
+            con.close()
     except Exception:
         return out
     return out
@@ -112,17 +116,19 @@ def derived_bases(model):
     out = []
     try:
         con = connect()
-        for b, k in con.execute("SELECT base, kind FROM derived WHERE child=?", (m,)):
-            if not b:
-                continue
-            bs = stem(b)
-            if bs == m or bs.upper() in svc:            # «копия от себя» и шаблоны — не родословная
-                continue
-            if not _hash_like(b):
-                out.append((b, k or ""))
-            else:
-                out.append(("", "hash"))               # имя не найдено (в файле только код)
-        con.close()
+        try:
+            for b, k in con.execute("SELECT base, kind FROM derived WHERE child=?", (m,)):
+                if not b:
+                    continue
+                bs = stem(b)
+                if bs == m or bs.upper() in svc:            # «копия от себя» и шаблоны — не родословная
+                    continue
+                if not _hash_like(b):
+                    out.append((b, k or ""))
+                else:
+                    out.append(("", "hash"))               # имя не найдено (в файле только код)
+        finally:
+            con.close()
     except Exception:
         return []
     for b, k in role_bases(model):
@@ -155,10 +161,12 @@ def derived_children(base, limit=500):
     svc = service_stems()
     try:
         con = connect()
-        rows = con.execute(
-            "SELECT child, kind FROM derived WHERE base=? ORDER BY child LIMIT ?",
-            (m, limit)).fetchall()
-        con.close()
+        try:
+            rows = con.execute(
+                "SELECT child, kind FROM derived WHERE base=? ORDER BY child LIMIT ?",
+                (m, limit)).fetchall()
+        finally:
+            con.close()
         return [(r[0], r[1] or "") for r in rows if (r[0] or "").upper() not in svc]
     except Exception:
         return []
@@ -169,9 +177,11 @@ def derived_map():
     out = {}
     try:
         con = connect()
-        for c, b, k in con.execute("SELECT child, base, kind FROM derived"):
-            out.setdefault(c, []).append((b, k or ""))
-        con.close()
+        try:
+            for c, b, k in con.execute("SELECT child, base, kind FROM derived"):
+                out.setdefault(c, []).append((b, k or ""))
+        finally:
+            con.close()
     except Exception:
         return {}
     return out
@@ -182,29 +192,31 @@ def plm_tree_data():
     tops, children, info, derived = [], {}, {}, {}
     try:
         con = connect()
-        # V134: СОСТАВ = физические связи. `mentions` (упоминание имени в байтах детали/чертежа)
-        # и `family` (исполнения — виртуальные варианты генерика, НЕ детали состава) сюда не идут.
-        # Иначе дерево производства мусорилось: 1375 исполнений DIN912 выглядели деталями.
-        rows = con.execute("SELECT parent, child, SUM(qty) FROM links "
-                           "WHERE source IS NULL OR source NOT IN ('mentions','family') "
-                           "GROUP BY parent, child").fetchall()
-        kids = set()
-        for p, c, q in rows:
-            children.setdefault(p, []).append((c, q or 1))
-            kids.add(c)
-        tops = sorted(set(children) - kids)
-        for c, b, k in con.execute("SELECT child, base, kind FROM derived"):
-            derived.setdefault(c, []).append((b, k or ""))
-        agg, agmt = {}, {}
-        for m, d, n, mat, v, rev, r, mt in con.execute(
-                "SELECT model,designation,name,material,volume,rev,role,mtime FROM snapshots"):
-            cand = (d or "", n or "", mat or "", v or 0, rev or "", r or "")
-            if m not in agg or _passport_better(cand, mt, agg[m], agmt.get(m, 0)):
-                agg[m] = cand            # паспорт строки изделия — САМЫЙ ПОЛНЫЙ файл (не первый)
-                agmt[m] = mt
-        fcnt = dict(con.execute("SELECT model,COUNT(*) FROM snapshots GROUP BY model"))
-        pcnt = dict(con.execute("SELECT child,COUNT(*) FROM links GROUP BY child"))
-        con.close()
+        try:
+            # V134: СОСТАВ = физические связи. `mentions` (упоминание имени в байтах детали/чертежа)
+            # и `family` (исполнения — виртуальные варианты генерика, НЕ детали состава) сюда не идут.
+            # Иначе дерево производства мусорилось: 1375 исполнений DIN912 выглядели деталями.
+            rows = con.execute("SELECT parent, child, SUM(qty) FROM links "
+                               "WHERE source IS NULL OR source NOT IN ('mentions','family') "
+                               "GROUP BY parent, child").fetchall()
+            kids = set()
+            for p, c, q in rows:
+                children.setdefault(p, []).append((c, q or 1))
+                kids.add(c)
+            tops = sorted(set(children) - kids)
+            for c, b, k in con.execute("SELECT child, base, kind FROM derived"):
+                derived.setdefault(c, []).append((b, k or ""))
+            agg, agmt = {}, {}
+            for m, d, n, mat, v, rev, r, mt in con.execute(
+                    "SELECT model,designation,name,material,volume,rev,role,mtime FROM snapshots"):
+                cand = (d or "", n or "", mat or "", v or 0, rev or "", r or "")
+                if m not in agg or _passport_better(cand, mt, agg[m], agmt.get(m, 0)):
+                    agg[m] = cand            # паспорт строки изделия — САМЫЙ ПОЛНЫЙ файл (не первый)
+                    agmt[m] = mt
+            fcnt = dict(con.execute("SELECT model,COUNT(*) FROM snapshots GROUP BY model"))
+            pcnt = dict(con.execute("SELECT child,COUNT(*) FROM links GROUP BY child"))
+        finally:
+            con.close()
     except Exception:
         return tops, children, info, derived
     for m in set(agg) | set(children) | set(derived):
@@ -216,9 +228,11 @@ def plm_tree_data():
 def count_tops():
     try:
         con = connect()
-        n = con.execute("SELECT COUNT(*) FROM (SELECT DISTINCT parent FROM links WHERE parent NOT IN "
-                        "(SELECT DISTINCT child FROM links))").fetchone()[0]
-        con.close()
+        try:
+            n = con.execute("SELECT COUNT(*) FROM (SELECT DISTINCT parent FROM links WHERE parent NOT IN "
+                            "(SELECT DISTINCT child FROM links))").fetchone()[0]
+        finally:
+            con.close()
         return n
     except Exception:
         return 0
@@ -236,17 +250,19 @@ def models_info(models):
     q = ",".join("?" * len(models))
     try:
         con = connect()
-        agg = {}
-        for m, d, n, mat, v, rev, r in con.execute(
-                "SELECT model,designation,name,material,volume,rev,role FROM snapshots "
-                "WHERE model IN (%s)" % q, models):
-            if m not in agg:
-                agg[m] = (d or "", n or "", mat or "", v or 0, rev or "", r or "")
-        fcnt = dict(con.execute("SELECT model,COUNT(*) FROM snapshots WHERE model IN (%s) "
-                                "GROUP BY model" % q, models))
-        pcnt = dict(con.execute("SELECT child,COUNT(*) FROM links WHERE child IN (%s) "
-                                "GROUP BY child" % q, models))
-        con.close()
+        try:
+            agg = {}
+            for m, d, n, mat, v, rev, r in con.execute(
+                    "SELECT model,designation,name,material,volume,rev,role FROM snapshots "
+                    "WHERE model IN (%s)" % q, models):
+                if m not in agg:
+                    agg[m] = (d or "", n or "", mat or "", v or 0, rev or "", r or "")
+            fcnt = dict(con.execute("SELECT model,COUNT(*) FROM snapshots WHERE model IN (%s) "
+                                    "GROUP BY model" % q, models))
+            pcnt = dict(con.execute("SELECT child,COUNT(*) FROM links WHERE child IN (%s) "
+                                    "GROUP BY child" % q, models))
+        finally:
+            con.close()
     except Exception:
         return out
     for m in models:
@@ -259,10 +275,12 @@ def plm_tops(limit=500):
     """Верхние СБОРКИ: модели с составом, которые сами ни в одну сборку не входят."""
     try:
         con = connect()
-        rows = con.execute("SELECT DISTINCT parent FROM links WHERE parent NOT IN "
-                           "(SELECT DISTINCT child FROM links) ORDER BY parent LIMIT ?",
-                           (limit,)).fetchall()
-        con.close()
+        try:
+            rows = con.execute("SELECT DISTINCT parent FROM links WHERE parent NOT IN "
+                               "(SELECT DISTINCT child FROM links) ORDER BY parent LIMIT ?",
+                               (limit,)).fetchall()
+        finally:
+            con.close()
         return [r[0] for r in rows]
     except Exception:
         return []
@@ -283,18 +301,20 @@ def plm_children(model, sources=None):
     svc = service_stems()
     try:
         con = connect()
-        if sources:
-            q = ",".join("?" * len(sources))
-            rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
-                               "AND source IN (%s) GROUP BY child ORDER BY child" % q,
-                               (m,) + tuple(sources)).fetchall()
-        else:
-            # БЕЗ `family` и БЕЗ `mentions`: исполнения — НЕ состав (они отдельным разделом),
-            # а `mentions` — просто УПОМИНАНИЕ имени в байтах детали/чертежа, тоже не состав.
-            rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
-                               "AND (source IS NULL OR source NOT IN ('family','mentions')) "
-                               "GROUP BY child ORDER BY child", (m,)).fetchall()
-        con.close()
+        try:
+            if sources:
+                q = ",".join("?" * len(sources))
+                rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                                   "AND source IN (%s) GROUP BY child ORDER BY child" % q,
+                                   (m,) + tuple(sources)).fetchall()
+            else:
+                # БЕЗ `family` и БЕЗ `mentions`: исполнения — НЕ состав (они отдельным разделом),
+                # а `mentions` — просто УПОМИНАНИЕ имени в байтах детали/чертежа, тоже не состав.
+                rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                                   "AND (source IS NULL OR source NOT IN ('family','mentions')) "
+                                   "GROUP BY child ORDER BY child", (m,)).fetchall()
+        finally:
+            con.close()
         return [(c, q or 1) for c, q in rows if (c or "").upper() not in svc]
     except Exception:
         return []
@@ -313,22 +333,24 @@ def plm_instances(model, limit=5000):
     try:
         con = connect(ro=True)
         try:
-            for inst, in con.execute("SELECT instance FROM family WHERE generic=? ORDER BY instance",
-                                     (m,)):
-                if inst and inst not in seen:
-                    seen.add(inst)
-                    out.append((inst, 1))
-        except Exception:                          # таблицы family может не быть — не беда
-            pass
-        try:
-            for inst, q in con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
-                                       "AND source='family' GROUP BY child ORDER BY child", (m,)):
-                if inst and inst not in seen:
-                    seen.add(inst)
-                    out.append((inst, q or 1))
-        except Exception:                          # noqa: BLE001
-            pass
-        con.close()
+            try:
+                for inst, in con.execute("SELECT instance FROM family WHERE generic=? ORDER BY instance",
+                                         (m,)):
+                    if inst and inst not in seen:
+                        seen.add(inst)
+                        out.append((inst, 1))
+            except Exception:                          # таблицы family может не быть — не беда
+                pass
+            try:
+                for inst, q in con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                                           "AND source='family' GROUP BY child ORDER BY child", (m,)):
+                    if inst and inst not in seen:
+                        seen.add(inst)
+                        out.append((inst, q or 1))
+            except Exception:                          # noqa: BLE001
+                pass
+        finally:
+            con.close()
     except Exception:                              # noqa: BLE001
         return []
     return out[:int(limit)]
@@ -348,10 +370,12 @@ def plm_parents(model):
     svc = service_stems()
     try:
         con = connect()
-        rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
-                           "AND (source IS NULL OR source<>'mentions') "
-                           "GROUP BY parent ORDER BY parent", (m,)).fetchall()
-        con.close()
+        try:
+            rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
+                               "AND (source IS NULL OR source<>'mentions') "
+                               "GROUP BY parent ORDER BY parent", (m,)).fetchall()
+        finally:
+            con.close()
         return [(p, q or 1) for p, q in rows if (p or "").upper() not in svc]
     except Exception:
         return []
@@ -368,26 +392,28 @@ def plm_up_data(model, depth=8):
     svc = service_stems()
     try:
         con = connect(ro=True)
-        frontier = [stem(model)]
-        seen = set(frontier)
-        for _ in range(depth):
-            if not frontier:
-                break
-            q = ",".join("?" * len(frontier))
-            # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
-            rows = con.execute("SELECT child,parent,SUM(qty) FROM links WHERE child IN (%s) "
-                               "AND (source IS NULL OR source<>'mentions') "
-                               "GROUP BY child,parent" % q, frontier).fetchall()
-            nxt = []
-            for ch, par, qty in rows:
-                if (par or "").upper() in svc:
-                    continue
-                out.setdefault(ch, []).append((par, qty or 1))
-                if par not in seen:
-                    seen.add(par)
-                    nxt.append(par)
-            frontier = nxt
-        con.close()
+        try:
+            frontier = [stem(model)]
+            seen = set(frontier)
+            for _ in range(depth):
+                if not frontier:
+                    break
+                q = ",".join("?" * len(frontier))
+                # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
+                rows = con.execute("SELECT child,parent,SUM(qty) FROM links WHERE child IN (%s) "
+                                   "AND (source IS NULL OR source<>'mentions') "
+                                   "GROUP BY child,parent" % q, frontier).fetchall()
+                nxt = []
+                for ch, par, qty in rows:
+                    if (par or "").upper() in svc:
+                        continue
+                    out.setdefault(ch, []).append((par, qty or 1))
+                    if par not in seen:
+                        seen.add(par)
+                        nxt.append(par)
+                frontier = nxt
+        finally:
+            con.close()
     except Exception:
         return {}
     return out
@@ -403,24 +429,26 @@ def plm_down_data(model, depth=2):
     svc = service_stems()
     try:
         con = connect(ro=True)
-        frontier = [stem(model)]
-        seen = set(frontier)
-        for _ in range(depth):
-            if not frontier:
-                break
-            q = ",".join("?" * len(frontier))
-            rows = con.execute("SELECT parent,child,SUM(qty) FROM links WHERE parent IN (%s) "
-                               "GROUP BY parent,child" % q, frontier).fetchall()
-            nxt = []
-            for par, ch, qty in rows:
-                if (ch or "").upper() in svc:
-                    continue
-                out.setdefault(par, []).append((ch, qty or 1))
-                if ch not in seen:
-                    seen.add(ch)
-                    nxt.append(ch)
-            frontier = nxt
-        con.close()
+        try:
+            frontier = [stem(model)]
+            seen = set(frontier)
+            for _ in range(depth):
+                if not frontier:
+                    break
+                q = ",".join("?" * len(frontier))
+                rows = con.execute("SELECT parent,child,SUM(qty) FROM links WHERE parent IN (%s) "
+                                   "GROUP BY parent,child" % q, frontier).fetchall()
+                nxt = []
+                for par, ch, qty in rows:
+                    if (ch or "").upper() in svc:
+                        continue
+                    out.setdefault(par, []).append((ch, qty or 1))
+                    if ch not in seen:
+                        seen.add(ch)
+                        nxt.append(ch)
+                frontier = nxt
+        finally:
+            con.close()
     except Exception:
         return {}
     return out
@@ -435,35 +463,37 @@ def full_tree_lines(model, depth=6, show_internal=False):
     """
     m = stem(model)
     con = connect()
-    svc = service_stems()      # 07.10.2026: служебные шаблоны (SBORKA_MFG/SBORKA_MM/MM_PART…) — НЕ связи изделия
-    kids, parents = defaultdict(list), defaultdict(list)
-    # V134: `mentions` (упоминание имени в байтах детали/чертежа) и `family` (исполнения —
-    # виртуальные варианты генерика) в ДЕРЕВО не идут: иначе 1375 исполнений DIN912
-    # показывались как детали состава, а ложные «связи по параметру» мусорили входимость.
-    for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
-                                    "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
-        if (par or "").upper() in svc or (ch or "").upper() in svc:
-            continue
-        kids[par].append((ch, qty or 1))
-        parents[ch].append((par, qty or 1))
-    base_of, made_of, selfref = defaultdict(list), defaultdict(list), defaultdict(list)
-    for ch, base, kind in con.execute("SELECT child, base, kind FROM derived"):
-        if not base:
-            continue
-        if (ch or "").upper() in svc or (base or "").upper() in svc:
-            continue
-        if base == ch:                      # имя совпало (мастер-модель) — не путать со связью
-            selfref[ch].append(kind or "")
-            continue
-        base_of[ch].append((base, kind or ""))
-        made_of[base].append((ch, kind or ""))
-    snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev, role FROM snapshots")}
-    fpath = {}                       # 07.10.2026: пути файлов изделий — чтобы добрать «КОПИЮ ОТ»
-    for _m, _p in con.execute("SELECT model, path FROM snapshots "   # из САМОГО файла, не дожидаясь
-                              "WHERE path LIKE '%.prt.%' OR path LIKE '%.asm.%'"):  # полного скана
-        if _m not in fpath or (".prt" in _p.lower() and ".prt" not in fpath[_m].lower()):
-            fpath[_m] = _p           # деталь предпочитаем сборке (у детали запись «от … .PRT»)
-    con.close()
+    try:
+        svc = service_stems()      # 07.10.2026: служебные шаблоны (SBORKA_MFG/SBORKA_MM/MM_PART…) — НЕ связи изделия
+        kids, parents = defaultdict(list), defaultdict(list)
+        # V134: `mentions` (упоминание имени в байтах детали/чертежа) и `family` (исполнения —
+        # виртуальные варианты генерика) в ДЕРЕВО не идут: иначе 1375 исполнений DIN912
+        # показывались как детали состава, а ложные «связи по параметру» мусорили входимость.
+        for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
+                                        "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
+            if (par or "").upper() in svc or (ch or "").upper() in svc:
+                continue
+            kids[par].append((ch, qty or 1))
+            parents[ch].append((par, qty or 1))
+        base_of, made_of, selfref = defaultdict(list), defaultdict(list), defaultdict(list)
+        for ch, base, kind in con.execute("SELECT child, base, kind FROM derived"):
+            if not base:
+                continue
+            if (ch or "").upper() in svc or (base or "").upper() in svc:
+                continue
+            if base == ch:                      # имя совпало (мастер-модель) — не путать со связью
+                selfref[ch].append(kind or "")
+                continue
+            base_of[ch].append((base, kind or ""))
+            made_of[base].append((ch, kind or ""))
+        snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev, role FROM snapshots")}
+        fpath = {}                       # 07.10.2026: пути файлов изделий — чтобы добрать «КОПИЮ ОТ»
+        for _m, _p in con.execute("SELECT model, path FROM snapshots "   # из САМОГО файла, не дожидаясь
+                                  "WHERE path LIKE '%.prt.%' OR path LIKE '%.asm.%'"):  # полного скана
+            if _m not in fpath or (".prt" in _p.lower() and ".prt" not in fpath[_m].lower()):
+                fpath[_m] = _p           # деталь предпочитаем сборке (у детали запись «от … .PRT»)
+    finally:
+        con.close()
 
     def clean(x):
         return "".join(c for c in str(x) if c.isprintable())   # в базе бывают управляющие байты
@@ -581,9 +611,11 @@ def made_of_list(model, limit=0):
         return []          # у служебного шаблона списка «сделано из» для человека нет
     try:
         con = connect()
-        snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev FROM snapshots")}
-        rows = con.execute("SELECT child, kind FROM derived WHERE base=?", (m,)).fetchall()
-        con.close()
+        try:
+            snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev FROM snapshots")}
+            rows = con.execute("SELECT child, kind FROM derived WHERE base=?", (m,)).fetchall()
+        finally:
+            con.close()
     except Exception:
         return []
     out = []
@@ -601,12 +633,14 @@ def made_of_list(model, limit=0):
 # ------------------------------------------------------------------------------------------------
 def do_where(model):
     con = connect()
-    # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
-    rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
-                       "AND (source IS NULL OR source<>'mentions') "
-                       "GROUP BY parent ORDER BY SUM(qty) DESC",
-                       (stem(model),)).fetchall()
-    con.close()
+    try:
+        # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
+        rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
+                           "AND (source IS NULL OR source<>'mentions') "
+                           "GROUP BY parent ORDER BY SUM(qty) DESC",
+                           (stem(model),)).fetchall()
+    finally:
+        con.close()
     print("«%s» входит в %d сборок:" % (stem(model), len(rows)))
     for par, qty in rows:
         print("   %-42s x%d" % (par, qty))
@@ -614,14 +648,16 @@ def do_where(model):
 # ------------------------------------------------------------------------------------------------
 def do_tree(model, depth):
     con = connect()
-    kids, parents = defaultdict(list), set()
-    # V134: без `mentions` (упоминания в байтах) и `family` (исполнения) — это не состав
-    for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
-                                    "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
-        kids[par].append((ch, qty))
-        parents.add(ch)
-    snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev FROM snapshots")}
-    con.close()
+    try:
+        kids, parents = defaultdict(list), set()
+        # V134: без `mentions` (упоминания в байтах) и `family` (исполнения) — это не состав
+        for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
+                                        "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
+            kids[par].append((ch, qty))
+            parents.add(ch)
+        snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev FROM snapshots")}
+    finally:
+        con.close()
 
     def lab(m):
         r = snap.get(m)
@@ -661,14 +697,16 @@ def do_rename_plan(old, new):
     o = stem(old)
     n = stem(new) if new else ""
     con = connect()
-    snap = {r[0] for r in con.execute("SELECT model FROM snapshots")}
-    parents = defaultdict(set)
-    # V134: `mentions` не считаем владельцем (иначе в план переименования попадали бы
-    # детали/чертежи, где имя просто УПОМЯНУТО в параметрах — не настоящие владельцы)
-    for par, ch in con.execute("SELECT parent, child FROM links "
-                               "WHERE source IS NULL OR source<>'mentions'"):
-        parents[ch].add(par)
-    con.close()
+    try:
+        snap = {r[0] for r in con.execute("SELECT model FROM snapshots")}
+        parents = defaultdict(set)
+        # V134: `mentions` не считаем владельцем (иначе в план переименования попадали бы
+        # детали/чертежи, где имя просто УПОМЯНУТО в параметрах — не настоящие владельцы)
+        for par, ch in con.execute("SELECT parent, child FROM links "
+                                   "WHERE source IS NULL OR source<>'mentions'"):
+            parents[ch].add(par)
+    finally:
+        con.close()
     if not n:
         print("нужно: rename-plan СТАРОЕ_ИМЯ НОВОЕ_ИМЯ")
         return

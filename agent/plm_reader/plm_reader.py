@@ -34,7 +34,7 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V223"      # 🔴 V223: АТОМАРНОСТЬ + ЗАХВАТ API (файловый обмен; общее — SKILL_python_fileexchange):
+APP_VERSION = "V224"      # 🔴 V224: закрытие аудита P0/P1 (try/finally SQLite/open, path traversal+Lock+UTF8 в API, kind/origin в links, пакетная транзакция сканера, дубли индексов) — отчёт: log\urn\cline\bench_plm\AUDIT_PLM_READER.md:
                           #    запись ответа out — tmp + os.replace С ПОВТОРОМ; команда in захватывается
                           #    ДО исполнения (src -> src.busy, вне маски) + карантин битых (.bad) + чистка остатков.
                           # V222: ЧИСТОТА API — plm_api.py чистит САМ (закон писаря):

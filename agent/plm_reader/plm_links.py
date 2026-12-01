@@ -279,14 +279,16 @@ def instances(model, engine_mod=None):
     try:
         con = engine_mod.connect(ro=True)
         try:
-            for (inst,) in con.execute("SELECT instance FROM family WHERE generic=? "
-                                       "ORDER BY instance", (m,)):
-                if inst and inst not in seen:
-                    seen.add(inst)
-                    out.append((inst, 1))
-        except Exception:                       # noqa: BLE001  (таблицы family может не быть)
-            pass
-        con.close()
+            try:
+                for (inst,) in con.execute("SELECT instance FROM family WHERE generic=? "
+                                           "ORDER BY instance", (m,)):
+                    if inst and inst not in seen:
+                        seen.add(inst)
+                        out.append((inst, 1))
+            except Exception:                       # noqa: BLE001  (таблицы family может не быть)
+                pass
+        finally:
+            con.close()
     except Exception:                           # noqa: BLE001
         pass
     for e in load(engine_mod, channels=("family",)):

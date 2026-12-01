@@ -453,7 +453,8 @@ def load_settings():
         try:
             p = os.path.join(HERE, "settings", "settings.json")
             if os.path.isfile(p):
-                raw = json.load(open(p, encoding="utf-8"))
+                with open(p, encoding="utf-8") as fh:
+                    raw = json.load(fh)
                 cfg.update({k: v for k, v in raw.items() if k in cfg})
         except Exception:              # noqa: BLE001
             pass
@@ -870,7 +871,8 @@ def load_page_template():
     """
     for p in (os.environ.get("PLM_GRAPH_TEMPLATE", ""), TEMPLATE):
         if p and os.path.isfile(p):
-            raw = open(p, encoding="utf-8").read()
+            with open(p, encoding="utf-8") as fh:
+                raw = fh.read()
             i, j = raw.find("<!DOCTYPE"), raw.rfind("</html>")
             if i >= 0 and j > i:
                 return raw[i:j + 7]

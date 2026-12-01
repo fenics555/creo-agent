@@ -20,11 +20,13 @@ import importlib.util
 import os
 import shutil
 import sys
+import threading
 import time
 
 from plm_api import AgentApi, CommandError
 
 HERE = os.path.dirname(os.path.abspath(__file__))   # папка PLM Reader
+_SCAN_LOCK = threading.Lock()                        # гонка h_scan_start (аудит P0)
 
 
 def _load(name):
@@ -393,8 +395,10 @@ def h_scan_start(cmd, api):
         finally:
             state['running'] = False
 
-    if state['running']:
-        return {'ok': False, 'cmd': 'scan_start', 'error': 'скан уже идёт'}
+    with _SCAN_LOCK:
+        if state['running']:
+            return {'ok': False, 'cmd': 'scan_start', 'error': 'скан уже идёт'}
+        state['running'] = True
     threading.Thread(target=_run, name='plm_scan', daemon=True).start()
     return {'ok': True, 'started': True, 'roots': roots, 'max_mb': max_mb}
 
@@ -445,6 +449,10 @@ def build_api(base_dir=None, log=None):
 
 
 if __name__ == '__main__':
+    try:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:  # noqa: BLE001
+        pass
     a = build_api()
     print('PLM API: команд →', len(a.schema()))
     for c in a.schema():

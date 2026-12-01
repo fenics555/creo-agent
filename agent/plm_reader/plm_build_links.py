@@ -132,7 +132,8 @@ def build(check_only=False, engine_mod=None):
         # ── 2. СОСТАВ: пары parent->child (кроме `built`, `mentions` — это не связь состава).
         asm = {}          # (parent_low, child_low) -> source
         for par, ch, src in con.execute(
-                "SELECT parent, child, source FROM links WHERE parent!='' AND child!=''"):
+                "SELECT parent, child, source FROM links WHERE parent!='' AND child!='' "
+    "AND (origin IS NULL OR origin='real')"):
             a, b = (par or "").strip(), (ch or "").strip()
             s = (src or "").strip().lower()
             if s in ("mentions",) or s.startswith("built"):
@@ -199,8 +200,8 @@ def build(check_only=False, engine_mod=None):
                 continue
             if _ca == _cb:
                 continue                    # V195: САМО-СВЯЗЬ (a == b) не достраиваем
-            con.execute("INSERT INTO links (parent,child,qty,source,origin) VALUES (?,?,?,?,?)",
-                        (_cb, _ca, 1, back, BUILT))
+            con.execute("INSERT INTO links (parent,child,qty,source,kind,origin) VALUES (?,?,?,?,?,?)",
+                        (_cb, _ca, 1, back, back, BUILT))
             res["by_kind"][back] = res["by_kind"].get(back, 0) + 1
         con.commit()
         res["built_total"] = con.execute(

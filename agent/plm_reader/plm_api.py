@@ -189,7 +189,12 @@ class AgentApi:
 
     def _answer(self, name, res):
         """Записать ответ в out и журнал. Никогда не бросать наружу."""
+        name = os.path.basename(name)
         path = os.path.join(self.dout, name)
+        root = os.path.normcase(os.path.normpath(self.dout))
+        if not os.path.normcase(os.path.normpath(path)).startswith(root + os.sep):
+            self._log('[API] traversal blocked: %s' % name, 'err')
+            return
         tmp = path + '.tmp'
         try:
             with open(tmp, 'w', encoding='utf-8') as fh:

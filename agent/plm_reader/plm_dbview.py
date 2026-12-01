@@ -66,20 +66,22 @@ def db_conn(ro=True):
     if ro:
         try:
             c.execute("PRAGMA query_only=ON")
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            log_line("PRAGMA query_only: %s" % exc)
     return c
 def db_summary():
     """Сколько чего в базе: файлов, моделей, связей, папок, изменений."""
     try:
         c = db_conn()
-        q = lambda s: c.execute(s).fetchone()[0]            # noqa: E731
-        out = {"files": q("SELECT COUNT(*) FROM snapshots"),
-               "models": q("SELECT COUNT(DISTINCT model) FROM snapshots"),
-               "links": q("SELECT COUNT(*) FROM links"),
-               "folders": q("SELECT COUNT(*) FROM folders"),
-               "changes": q("SELECT COUNT(*) FROM changes")}
-        c.close()
+        try:
+            q = lambda s: c.execute(s).fetchone()[0]            # noqa: E731
+            out = {"files": q("SELECT COUNT(*) FROM snapshots"),
+                   "models": q("SELECT COUNT(DISTINCT model) FROM snapshots"),
+                   "links": q("SELECT COUNT(*) FROM links"),
+                   "folders": q("SELECT COUNT(*) FROM folders"),
+                   "changes": q("SELECT COUNT(*) FROM changes")}
+        finally:
+            c.close()
         return out
     except Exception:
         return {}
@@ -88,16 +90,18 @@ def db_total(folder=None):
     roots = [f for f in ([folder] if isinstance(folder, str) else list(folder or [])) if f]
     try:
         c = db_conn()
-        if roots:
-            n = c.execute("SELECT COUNT(*) FROM snapshots WHERE "
-                          + " OR ".join(["folder LIKE ?"] * len(roots)),
-                          tuple(r.rstrip("\\") + "%" for r in roots)).fetchone()[0]
-            if not n:                        # регистр/слэши не совпали — считаем в питоне
-                n = sum(1 for (p,) in c.execute("SELECT path FROM snapshots")
-                        if path_under(p, roots))
-        else:
-            n = c.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
-        c.close()
+        try:
+            if roots:
+                n = c.execute("SELECT COUNT(*) FROM snapshots WHERE "
+                              + " OR ".join(["folder LIKE ?"] * len(roots)),
+                              tuple(r.rstrip("\\") + "%" for r in roots)).fetchone()[0]
+                if not n:                        # регистр/слэши не совпали — считаем в питоне
+                    n = sum(1 for (p,) in c.execute("SELECT path FROM snapshots")
+                            if path_under(p, roots))
+            else:
+                n = c.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
+        finally:
+            c.close()
         return n
     except Exception:
         return 0
@@ -124,12 +128,14 @@ def orphan_models(limit=5000):
     """
     try:
         c = db_conn()
-        rows = c.execute("""SELECT s.model, s.path, s.volume, s.rev
-                            FROM snapshots s
-                            WHERE NOT EXISTS (SELECT 1 FROM links l WHERE l.child=s.model)
-                              AND NOT EXISTS (SELECT 1 FROM links l WHERE l.parent=s.model)
-                            ORDER BY s.model LIMIT ?""", (int(limit),)).fetchall()
-        c.close()
+        try:
+            rows = c.execute("""SELECT s.model, s.path, s.volume, s.rev
+                                FROM snapshots s
+                                WHERE NOT EXISTS (SELECT 1 FROM links l WHERE l.child=s.model)
+                                  AND NOT EXISTS (SELECT 1 FROM links l WHERE l.parent=s.model)
+                                ORDER BY s.model LIMIT ?""", (int(limit),)).fetchall()
+        finally:
+            c.close()
         return [tuple(r) for r in rows]
     except Exception:
         return []
@@ -149,126 +155,128 @@ def db_facts():
         size = os.path.getsize(p)
         lines.append(("Файл базы", "%s  ·  %.1f МБ" % (os.path.basename(p), size / 1e6)))
         c = db_conn()
-
-        def one(q):
-            try:
-                return c.execute(q).fetchone()
-            except Exception:
-                return None
-
-        def qrows(q):
-            """V114: несколько строк (для «интересных фактов»: топы, распределения)."""
-            try:
-                return c.execute(q).fetchall()
-            except Exception:
-                return []
-
-        r = one("SELECT COUNT(*), COUNT(DISTINCT model) FROM snapshots")
-        lines.append(("Паспортов (строк)", "%s  ·  изделий: %s" % (r[0], r[1]) if r else "—"))
-        lines.append(("Связей (состав)", str((one("SELECT COUNT(*) FROM links") or (0,))[0])))
-        lines.append(("Происхождений", str((one("SELECT COUNT(*) FROM derived") or (0,))[0])))
-        dn = one("SELECT COUNT(DISTINCT child) FROM derived") or (0,)
-        lines.append(("Пересохранено из других", "%d изделий (заготовка/отливка)" % dn[0]))
-        ch = one("SELECT COUNT(*) FROM changes") or (0,)
-        ar = one("SELECT COUNT(*) FROM changes WHERE kind='архив'") or (0,)
-        lines.append(("Изменений (журнал)", "%d  ·  архивных: %d" % (ch[0], ar[0])))
-        au = one("SELECT author, COUNT(*) FROM snapshots WHERE COALESCE(author,'')<>'' "
-                 "GROUP BY author ORDER BY COUNT(*) DESC LIMIT 1")
-        if au:
-            lines.append(("Самый активный автор", "%s — %d файлов" % (au[0], au[1])))
-        f = one("SELECT parent, COUNT(*) FROM links GROUP BY parent ORDER BY COUNT(*) DESC LIMIT 1")
-        if f:
-            lines.append(("Самая большая сборка", "%s — %d деталей" % (f[0], f[1])))
-        f = one("SELECT child, COUNT(*) FROM links GROUP BY child ORDER BY COUNT(*) DESC LIMIT 1")
-        if f:
-            lines.append(("Самая ходовая деталь", "%s — входит в %d сборок" % (f[0], f[1])))
-        f = one("SELECT model, volume FROM snapshots WHERE volume>0 AND volume<=1e9 "
-                "ORDER BY volume DESC LIMIT 1")
-        if f:
-            lines.append(("Самый большой объём", "%s — %s" % (f[0], _vol_str(f[1]))))
-        f = one("SELECT model, size FROM snapshots ORDER BY size DESC LIMIT 1")
-        if f:
-            lines.append(("Самый крупный файл", "%s — %.1f МБ" % (f[0], (f[1] or 0) / 1e6)))
-        f = one("SELECT model, created FROM snapshots WHERE created IS NOT NULL ORDER BY created ASC LIMIT 1")
-        if f and f[1]:
-            lines.append(("Старейший файл", "%s — %s" % (f[0], _fs_date(f[1]))))
-        f = one("SELECT model, created FROM snapshots WHERE created IS NOT NULL ORDER BY created DESC LIMIT 1")
-        if f and f[1]:
-            lines.append(("Новейший файл", "%s — %s" % (f[0], _fs_date(f[1]))))
-        f = one("SELECT MIN(ts), MAX(ts) FROM changes")
-        if f:
-            lines.append(("История изменений", "%s  …  %s" % (f[0] or "?", f[1] or "?")))
-        heavy = []
-        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'"):
-            if t == "sqlite_sequence":
-                continue
-            rr = one("SELECT COUNT(*) FROM %s" % t)
-            heavy.append((rr[0] if rr else 0, t))
-        heavy.sort(reverse=True)
-        lines.append(("Что ест место (строк)", ", ".join("%s: %s" % (t, n) for n, t in heavy[:6])))
-
-        # ═══════════════ V114: ИНТЕРЕСНЫЕ ФАКТЫ, КОТОРЫЕ ПОМОГАЮТ В РАБОТЕ ═══════════════
-        # Владелец: «нужно каждый раз что-то интересное добавить». Здесь не «цифры ради цифр»,
-        # а то, что реально подсказывает действие: что можно убрать, что надо привести в порядок.
         try:
-            # 1. ДЕТАЛИ-ОДИНОЧКИ: файл есть, но НИ в одной сборке не участвует (ни как родитель,
-            #    ни как ребёнок). Это готовый список «кандидатов на архив/чистку склада».
-            #
-            # 🔴 V159 (03.11.2026) — ЗАМЕР: этот счёт занимал **106 секунд из 110**, из-за чего окно
-            #    «Дополнительно» «очень долго строится» (жалоба владельца). Причина: ДВА
-            #    коррелированных `NOT EXISTS` — для КАЖДОЙ из 47 394 строк `snapshots` SQLite
-            #    проверяла `links` дважды (индекс `ix_links_child` покрывал только `child`).
-            #    РЕШЕНИЕ: собрать ОДИН раз множество всех участвующих моделей (`UNION` родитель+ребёнок,
-            #    дедупликация встроена) и вычесть левым соединением по индексированному `model`.
-            #    Тот же ответ (18 209), время — доли секунды.
-            orph = one("""WITH used AS (
-                              SELECT parent AS m FROM links WHERE parent IS NOT NULL
-                              UNION
-                              SELECT child  AS m FROM links WHERE child  IS NOT NULL
-                          )
-                          SELECT COUNT(*) FROM snapshots s
-                          LEFT JOIN used u ON u.m = s.model
-                          WHERE u.m IS NULL""")
-            if orph:
-                lines.append(("🔍 Детали-одиночки (нигде не используются)",
-                              "%d моделей — кандидаты на архив (кнопка «Проверить» → фильтр)" % orph[0]))
-            # 2. МАТЕРИАЛ без нормы: пусто или системное значение PTC_* — паспорт не заполнен.
-            mbad = one("""SELECT COUNT(*) FROM snapshots
-                          WHERE COALESCE(material,'')='' OR material LIKE 'PTC_%'""")
-            if mbad:
-                lines.append(("⚠ Материал без нормы (пусто/PTC_*)",
-                              "%d моделей — паспорт не заполнен" % mbad[0]))
-            # 3. ДУБЛИ МАТЕРИАЛОВ по смыслу: одно и то же записано по-разному
-            #    (STEEL_40X / «Сталь 45 ГОСТ…» / STEEL_45) — повод договориться о едином виде.
-            mat = qrows("""SELECT COALESCE(NULLIF(material,''),'(пусто)') m, COUNT(*) n
-                       FROM snapshots GROUP BY m ORDER BY n DESC LIMIT 12""")
-            if mat:
-                lines.append(("📋 Материалы (топ-6)",
-                              ", ".join("%s: %s" % (m, n) for m, n in mat[:6])))
-            # 4. ГОДЫ СОЗДАНИЯ — сразу видно «свежесть» склада.
-            yr = qrows("""SELECT strftime('%Y', datetime(created,'unixepoch','localtime')) y, COUNT(*) n
-                      FROM snapshots WHERE created>0 GROUP BY y ORDER BY y DESC LIMIT 4""")
-            if yr:
-                lines.append(("🗓 По годам создания",
-                              ", ".join("%s: %s" % (y, n) for y, n in yr)))
-            # 5. ТОП АВТОРОВ (кто наполнял склад).
-            # 🔴 V159 (03.11.2026): было `ORDER BY n` при выражении-агрегате — SQLite отвечал
-            #    `no such column: n`, факт МОЛЧА пропадал (в окне нет строки «Авторы»).
-            #    Порядок по выражению-агрегату (как в соседних запросах — так и впредь).
-            au2 = qrows("""SELECT COALESCE(NULLIF(author,''),'(пусто)') a, COUNT(*) n
-                       FROM snapshots GROUP BY a ORDER BY COUNT(*) DESC LIMIT 5""")
-            if au2:
-                lines.append(("👤 Авторы (топ-5)",
-                              ", ".join("%s: %s" % (a, n) for a, n in au2)))
-            # 6. ВЕРСИИ CREO — видно, на чём работают (и где «зоопарк» версий).
-            cr = qrows("""SELECT COALESCE(NULLIF(creo,''),'(нет)') c, COUNT(*) n
-                      FROM snapshots GROUP BY c ORDER BY n DESC LIMIT 6""")
-            if cr:
-                lines.append(("🧩 Версии Creo (топ-6)",
-                              ", ".join("%s: %s" % (c, n) for c, n in cr)))
-        except Exception:
-            pass
-        c.close()
+
+            def one(q):
+                try:
+                    return c.execute(q).fetchone()
+                except Exception:
+                    return None
+
+            def qrows(q):
+                """V114: несколько строк (для «интересных фактов»: топы, распределения)."""
+                try:
+                    return c.execute(q).fetchall()
+                except Exception:
+                    return []
+
+            r = one("SELECT COUNT(*), COUNT(DISTINCT model) FROM snapshots")
+            lines.append(("Паспортов (строк)", "%s  ·  изделий: %s" % (r[0], r[1]) if r else "—"))
+            lines.append(("Связей (состав)", str((one("SELECT COUNT(*) FROM links") or (0,))[0])))
+            lines.append(("Происхождений", str((one("SELECT COUNT(*) FROM derived") or (0,))[0])))
+            dn = one("SELECT COUNT(DISTINCT child) FROM derived") or (0,)
+            lines.append(("Пересохранено из других", "%d изделий (заготовка/отливка)" % dn[0]))
+            ch = one("SELECT COUNT(*) FROM changes") or (0,)
+            ar = one("SELECT COUNT(*) FROM changes WHERE kind='архив'") or (0,)
+            lines.append(("Изменений (журнал)", "%d  ·  архивных: %d" % (ch[0], ar[0])))
+            au = one("SELECT author, COUNT(*) FROM snapshots WHERE COALESCE(author,'')<>'' "
+                     "GROUP BY author ORDER BY COUNT(*) DESC LIMIT 1")
+            if au:
+                lines.append(("Самый активный автор", "%s — %d файлов" % (au[0], au[1])))
+            f = one("SELECT parent, COUNT(*) FROM links GROUP BY parent ORDER BY COUNT(*) DESC LIMIT 1")
+            if f:
+                lines.append(("Самая большая сборка", "%s — %d деталей" % (f[0], f[1])))
+            f = one("SELECT child, COUNT(*) FROM links GROUP BY child ORDER BY COUNT(*) DESC LIMIT 1")
+            if f:
+                lines.append(("Самая ходовая деталь", "%s — входит в %d сборок" % (f[0], f[1])))
+            f = one("SELECT model, volume FROM snapshots WHERE volume>0 AND volume<=1e9 "
+                    "ORDER BY volume DESC LIMIT 1")
+            if f:
+                lines.append(("Самый большой объём", "%s — %s" % (f[0], _vol_str(f[1]))))
+            f = one("SELECT model, size FROM snapshots ORDER BY size DESC LIMIT 1")
+            if f:
+                lines.append(("Самый крупный файл", "%s — %.1f МБ" % (f[0], (f[1] or 0) / 1e6)))
+            f = one("SELECT model, created FROM snapshots WHERE created IS NOT NULL ORDER BY created ASC LIMIT 1")
+            if f and f[1]:
+                lines.append(("Старейший файл", "%s — %s" % (f[0], _fs_date(f[1]))))
+            f = one("SELECT model, created FROM snapshots WHERE created IS NOT NULL ORDER BY created DESC LIMIT 1")
+            if f and f[1]:
+                lines.append(("Новейший файл", "%s — %s" % (f[0], _fs_date(f[1]))))
+            f = one("SELECT MIN(ts), MAX(ts) FROM changes")
+            if f:
+                lines.append(("История изменений", "%s  …  %s" % (f[0] or "?", f[1] or "?")))
+            heavy = []
+            for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+                if t == "sqlite_sequence":
+                    continue
+                rr = one("SELECT COUNT(*) FROM %s" % t)
+                heavy.append((rr[0] if rr else 0, t))
+            heavy.sort(reverse=True)
+            lines.append(("Что ест место (строк)", ", ".join("%s: %s" % (t, n) for n, t in heavy[:6])))
+
+            # ═══════════════ V114: ИНТЕРЕСНЫЕ ФАКТЫ, КОТОРЫЕ ПОМОГАЮТ В РАБОТЕ ═══════════════
+            # Владелец: «нужно каждый раз что-то интересное добавить». Здесь не «цифры ради цифр»,
+            # а то, что реально подсказывает действие: что можно убрать, что надо привести в порядок.
+            try:
+                # 1. ДЕТАЛИ-ОДИНОЧКИ: файл есть, но НИ в одной сборке не участвует (ни как родитель,
+                #    ни как ребёнок). Это готовый список «кандидатов на архив/чистку склада».
+                #
+                # 🔴 V159 (03.11.2026) — ЗАМЕР: этот счёт занимал **106 секунд из 110**, из-за чего окно
+                #    «Дополнительно» «очень долго строится» (жалоба владельца). Причина: ДВА
+                #    коррелированных `NOT EXISTS` — для КАЖДОЙ из 47 394 строк `snapshots` SQLite
+                #    проверяла `links` дважды (индекс `ix_links_child` покрывал только `child`).
+                #    РЕШЕНИЕ: собрать ОДИН раз множество всех участвующих моделей (`UNION` родитель+ребёнок,
+                #    дедупликация встроена) и вычесть левым соединением по индексированному `model`.
+                #    Тот же ответ (18 209), время — доли секунды.
+                orph = one("""WITH used AS (
+                                  SELECT parent AS m FROM links WHERE parent IS NOT NULL
+                                  UNION
+                                  SELECT child  AS m FROM links WHERE child  IS NOT NULL
+                              )
+                              SELECT COUNT(*) FROM snapshots s
+                              LEFT JOIN used u ON u.m = s.model
+                              WHERE u.m IS NULL""")
+                if orph:
+                    lines.append(("🔍 Детали-одиночки (нигде не используются)",
+                                  "%d моделей — кандидаты на архив (кнопка «Проверить» → фильтр)" % orph[0]))
+                # 2. МАТЕРИАЛ без нормы: пусто или системное значение PTC_* — паспорт не заполнен.
+                mbad = one("""SELECT COUNT(*) FROM snapshots
+                              WHERE COALESCE(material,'')='' OR material LIKE 'PTC_%'""")
+                if mbad:
+                    lines.append(("⚠ Материал без нормы (пусто/PTC_*)",
+                                  "%d моделей — паспорт не заполнен" % mbad[0]))
+                # 3. ДУБЛИ МАТЕРИАЛОВ по смыслу: одно и то же записано по-разному
+                #    (STEEL_40X / «Сталь 45 ГОСТ…» / STEEL_45) — повод договориться о едином виде.
+                mat = qrows("""SELECT COALESCE(NULLIF(material,''),'(пусто)') m, COUNT(*) n
+                           FROM snapshots GROUP BY m ORDER BY n DESC LIMIT 12""")
+                if mat:
+                    lines.append(("📋 Материалы (топ-6)",
+                                  ", ".join("%s: %s" % (m, n) for m, n in mat[:6])))
+                # 4. ГОДЫ СОЗДАНИЯ — сразу видно «свежесть» склада.
+                yr = qrows("""SELECT strftime('%Y', datetime(created,'unixepoch','localtime')) y, COUNT(*) n
+                          FROM snapshots WHERE created>0 GROUP BY y ORDER BY y DESC LIMIT 4""")
+                if yr:
+                    lines.append(("🗓 По годам создания",
+                                  ", ".join("%s: %s" % (y, n) for y, n in yr)))
+                # 5. ТОП АВТОРОВ (кто наполнял склад).
+                # 🔴 V159 (03.11.2026): было `ORDER BY n` при выражении-агрегате — SQLite отвечал
+                #    `no such column: n`, факт МОЛЧА пропадал (в окне нет строки «Авторы»).
+                #    Порядок по выражению-агрегату (как в соседних запросах — так и впредь).
+                au2 = qrows("""SELECT COALESCE(NULLIF(author,''),'(пусто)') a, COUNT(*) n
+                           FROM snapshots GROUP BY a ORDER BY COUNT(*) DESC LIMIT 5""")
+                if au2:
+                    lines.append(("👤 Авторы (топ-5)",
+                                  ", ".join("%s: %s" % (a, n) for a, n in au2)))
+                # 6. ВЕРСИИ CREO — видно, на чём работают (и где «зоопарк» версий).
+                cr = qrows("""SELECT COALESCE(NULLIF(creo,''),'(нет)') c, COUNT(*) n
+                          FROM snapshots GROUP BY c ORDER BY n DESC LIMIT 6""")
+                if cr:
+                    lines.append(("🧩 Версии Creo (топ-6)",
+                                  ", ".join("%s: %s" % (c, n) for c, n in cr)))
+            except Exception:
+                pass
+        finally:
+            c.close()
         # след на диске: ВСЕ версии базы + бэкапы — это и есть «рост» (главный вопрос владельца)
         tot, cnt = 0, 0
         try:
@@ -304,19 +312,21 @@ def db_rows_map(folder=None, latest_only=False):
     roots = [f for f in ([folder] if isinstance(folder, str) else list(folder or [])) if f]
     try:
         c = db_conn()
-        has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
-        sql = ("SELECT path,model,size,mtime,volume,material,name,designation,rev,author,revdate,"
-               "role,hist,creo%s FROM snapshots %%s" % (",created" if has else ""))
-        if roots:
-            cur = c.execute(sql % ("WHERE " + " OR ".join(["folder LIKE ?"] * len(roots))),
-                            tuple(r.rstrip("\\") + "%" for r in roots))
-            data = [tuple(r) + ((None,) if not has else ()) for r in cur]
-            if not data:                    # регистр/слэши не совпали — фильтруем в питоне
+        try:
+            has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
+            sql = ("SELECT path,model,size,mtime,volume,material,name,designation,rev,author,revdate,"
+                   "role,hist,creo%s FROM snapshots %%s" % (",created" if has else ""))
+            if roots:
+                cur = c.execute(sql % ("WHERE " + " OR ".join(["folder LIKE ?"] * len(roots))),
+                                tuple(r.rstrip("\\") + "%" for r in roots))
+                data = [tuple(r) + ((None,) if not has else ()) for r in cur]
+                if not data:                    # регистр/слэши не совпали — фильтруем в питоне
+                    data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(sql % "")]
+                    data = [d for d in data if path_under(d[0], roots)]
+            else:
                 data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(sql % "")]
-                data = [d for d in data if path_under(d[0], roots)]
-        else:
-            data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(sql % "")]
-        c.close()
+        finally:
+            c.close()
     except Exception:
         return {}
     vers = {}
@@ -348,48 +358,50 @@ def db_rows(folder=None, limit=2000, latest_only=False):
     roots = [f for f in ([folder] if isinstance(folder, str) else list(folder or [])) if f]
     try:
         c = db_conn()
-        has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
-        # 🔴🔴 V155 (владелец: «одноименная деталь + одноименная обработка + одноименный чертёж
-        # должны выводиться ВМЕСТЕ в дереве»): сортируем по ИМЕНИ БЕЗ расширения и версии —
-        # тогда `insert-stp-s1.prt` · `.asm` · `.drw` идут ПОДРЯД (замер: 5 745 моделей имеют
-        # и .prt, и .asm). Раньше порядок был `model, path`, но показывается «Файл» (с расширением),
-        # поэтому визуально одноимённые оказывались в разных местах списка.
-        # `CASE/REPLACE` — «грубый ключ имени»: отрезаем `.prt.1`/`.asm.2`/`.drw.5` и т.п.
-        _name_key = ("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(model,'')),"
-                     "'.prt',''),'.asm',''),'.drw',''),'.mfg',''),'.xpr','')")
-        sql = ("SELECT path,model,volume,material,name,designation,rev,author,revdate,role,hist,creo,"
-               "mtime%s FROM snapshots %%s ORDER BY %s, model, path LIMIT ?"
-               % (",created" if has else "", _name_key))
-        if roots:
-            cond = "WHERE " + " OR ".join(["folder LIKE ?"] * len(roots))
-            args = tuple(r.rstrip("\\") + "%" for r in roots)
-            data = [tuple(r) + ((None,) if not has else ())
-                    for r in c.execute(sql % cond, args + (limit,))]
-            vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots " + cond +
-                                  " GROUP BY model", args))
-            if not data:                  # регистр/слэши не совпали — фильтруем в питоне
-                allr = [tuple(r) + ((None,) if not has else ())
-                        for r in c.execute(sql % "", (10 ** 9,))]
-                data = [d for d in allr if path_under(d[0], roots)][:limit]
+        try:
+            has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
+            # 🔴🔴 V155 (владелец: «одноименная деталь + одноименная обработка + одноименный чертёж
+            # должны выводиться ВМЕСТЕ в дереве»): сортируем по ИМЕНИ БЕЗ расширения и версии —
+            # тогда `insert-stp-s1.prt` · `.asm` · `.drw` идут ПОДРЯД (замер: 5 745 моделей имеют
+            # и .prt, и .asm). Раньше порядок был `model, path`, но показывается «Файл» (с расширением),
+            # поэтому визуально одноимённые оказывались в разных местах списка.
+            # `CASE/REPLACE` — «грубый ключ имени»: отрезаем `.prt.1`/`.asm.2`/`.drw.5` и т.п.
+            _name_key = ("REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(COALESCE(model,'')),"
+                         "'.prt',''),'.asm',''),'.drw',''),'.mfg',''),'.xpr','')")
+            sql = ("SELECT path,model,volume,material,name,designation,rev,author,revdate,role,hist,creo,"
+                   "mtime%s FROM snapshots %%s ORDER BY %s, model, path LIMIT ?"
+                   % (",created" if has else "", _name_key))
+            if roots:
+                cond = "WHERE " + " OR ".join(["folder LIKE ?"] * len(roots))
+                args = tuple(r.rstrip("\\") + "%" for r in roots)
+                data = [tuple(r) + ((None,) if not has else ())
+                        for r in c.execute(sql % cond, args + (limit,))]
+                vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots " + cond +
+                                      " GROUP BY model", args))
+                if not data:                  # регистр/слэши не совпали — фильтруем в питоне
+                    allr = [tuple(r) + ((None,) if not has else ())
+                            for r in c.execute(sql % "", (10 ** 9,))]
+                    data = [d for d in allr if path_under(d[0], roots)][:limit]
+                    vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots GROUP BY model"))
+            else:
+                data = [tuple(r) + ((None,) if not has else ())
+                        for r in c.execute(sql % "", (limit,))]
                 vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots GROUP BY model"))
-        else:
-            data = [tuple(r) + ((None,) if not has else ())
-                    for r in c.execute(sql % "", (limit,))]
-            vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots GROUP BY model"))
-        rows = []
-        for (p, model, volume, material, name, desig, rev, author, revdate, role, hist, creo,
-             mtime, created) in data:
-            rows.append({
-                "Файл": os.path.basename(p), "Тип": "", "Обозначение": desig or "",
-                "Наименование": name or "", "Материал": material or "",
-                "Объём, мм³": _vol_text(volume), "Габарит, мм": "",   # V106: отсев мусора
-                "Роль": role or "", "Родитель": "", "Ревизия": rev or "",
-                "Дата": revdate or "", "Пользователь": author or "",
-                "Создан": _fs_date(created), "_created_ts": float(created or 0),
-                "Изменён": _fs_date(mtime), "_mtime_ts": float(mtime or 0),
-                "Записей": str(hist or ""), "Версий": vers.get(model, 0), "Версия Creo": creo or "", "_path": p,
-            })
-        c.close()
+            rows = []
+            for (p, model, volume, material, name, desig, rev, author, revdate, role, hist, creo,
+                 mtime, created) in data:
+                rows.append({
+                    "Файл": os.path.basename(p), "Тип": "", "Обозначение": desig or "",
+                    "Наименование": name or "", "Материал": material or "",
+                    "Объём, мм³": _vol_text(volume), "Габарит, мм": "",   # V106: отсев мусора
+                    "Роль": role or "", "Родитель": "", "Ревизия": rev or "",
+                    "Дата": revdate or "", "Пользователь": author or "",
+                    "Создан": _fs_date(created), "_created_ts": float(created or 0),
+                    "Изменён": _fs_date(mtime), "_mtime_ts": float(mtime or 0),
+                    "Записей": str(hist or ""), "Версий": vers.get(model, 0), "Версия Creo": creo or "", "_path": p,
+                })
+        finally:
+            c.close()
         return rows
     except Exception:
         return []
@@ -426,62 +438,64 @@ def db_search_rows(words=None, limit=5000):
     cols = eng_file_search_cols()
     try:
         c = db_conn()
-        has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
-        sel = ("SELECT path,model,volume,material,name,designation,rev,author,revdate,role,hist,creo,"
-               "mtime%s FROM snapshots" % (",created" if has else ""))
+        try:
+            has = any(r[1] == "created" for r in c.execute("PRAGMA table_info(snapshots)"))
+            sel = ("SELECT path,model,volume,material,name,designation,rev,author,revdate,role,hist,creo,"
+                   "mtime%s FROM snapshots" % (",created" if has else ""))
 
-        def where_for(join, arr):
-            # V106: ищем ТОЛЬКО по текстовым полям. Числа (объём/записей/даты) в подстрочный
-            # поиск НЕ берём — иначе «170» находил записи по цифрам внутри объёма.
-            conds, params = [], []
-            for w in arr:
-                like = "%" + w + "%"
-                conds.append("(" + " OR ".join(cols) + ")")
-                params += [like] * len(cols)
-            return join.join(conds), params
+            def where_for(join, arr):
+                # V106: ищем ТОЛЬКО по текстовым полям. Числа (объём/записей/даты) в подстрочный
+                # поиск НЕ берём — иначе «170» находил записи по цифрам внутри объёма.
+                conds, params = [], []
+                for w in arr:
+                    like = "%" + w + "%"
+                    conds.append("(" + " OR ".join(cols) + ")")
+                    params += [like] * len(cols)
+                return join.join(conds), params
 
-        w_and, p_and = where_for(" AND ", ws)
-        # V122: НЕ считаем COUNT отдельно — берём выборку на (limit+1), чтобы знать «есть ли ещё»
-        # и не гонять второй полный проход по 47k строк (это и «подвешивало» окно).
-        _sel = sel + " WHERE " + w_and + " ORDER BY model, path LIMIT ?"
-        _lim = int(limit) + 1
-        data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(_sel, p_and + [_lim])]
-        mode = "И"
-        if not data and len(ws) > 1:                  # «И» пусто → «ЛЮБОЕ слово» (ИЛИ)
-            w_or, p_or = where_for(" OR ", ws)
-            data = [tuple(r) + ((None,) if not has else ())
-                    for r in c.execute(sel + " WHERE " + w_or + " ORDER BY model, path LIMIT ?",
-                                       p_or + [_lim])]
-            mode = "ИЛИ"
-        # ── V125: ПОИСК ПО ПАРАМЕТРАМ («как в Creo»). Владелец: «искать по имени файла + по
-        # ВСЕМ параметрам моделей и сборок». Ищем в таблице `params` и ДОБАВЛЯЕМ найденные
-        # модели к результату (например «ГОСТ 11738» → G11738 с параметром NAME_2).
-        if not data or (len(data) < int(limit)):
-            try:
-                import engine as _e
-                _pm = _e.search_params(ws, limit=int(limit))
-                if _pm:
-                    _have = {d[0] for d in data}
-                    _extra = []
-                    for _r in _pm:
-                        _p = _r.get("path")
-                        if _p and _p not in _have:
-                            _have.add(_p)
-                            _extra.append(_p)
-                    if _extra:
-                        _q = ",".join(["?"] * len(_extra))
-                        for _row in c.execute(sel + " WHERE path IN (%s) ORDER BY model, path"
-                                              % _q, _extra):
-                            data.append(tuple(_row) + ((None,) if not has else ()))
-                        if mode == "И" and _extra:
-                            mode = "И+параметры"
-            except Exception:              # noqa: BLE001
-                pass
-        total = len(data)
-        if total > int(limit):                        # «есть ещё» — показываем «>limit»
-            data = data[:int(limit)]
-        vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots GROUP BY model"))
-        c.close()
+            w_and, p_and = where_for(" AND ", ws)
+            # V122: НЕ считаем COUNT отдельно — берём выборку на (limit+1), чтобы знать «есть ли ещё»
+            # и не гонять второй полный проход по 47k строк (это и «подвешивало» окно).
+            _sel = sel + " WHERE " + w_and + " ORDER BY model, path LIMIT ?"
+            _lim = int(limit) + 1
+            data = [tuple(r) + ((None,) if not has else ()) for r in c.execute(_sel, p_and + [_lim])]
+            mode = "И"
+            if not data and len(ws) > 1:                  # «И» пусто → «ЛЮБОЕ слово» (ИЛИ)
+                w_or, p_or = where_for(" OR ", ws)
+                data = [tuple(r) + ((None,) if not has else ())
+                        for r in c.execute(sel + " WHERE " + w_or + " ORDER BY model, path LIMIT ?",
+                                           p_or + [_lim])]
+                mode = "ИЛИ"
+            # ── V125: ПОИСК ПО ПАРАМЕТРАМ («как в Creo»). Владелец: «искать по имени файла + по
+            # ВСЕМ параметрам моделей и сборок». Ищем в таблице `params` и ДОБАВЛЯЕМ найденные
+            # модели к результату (например «ГОСТ 11738» → G11738 с параметром NAME_2).
+            if not data or (len(data) < int(limit)):
+                try:
+                    import engine as _e
+                    _pm = _e.search_params(ws, limit=int(limit))
+                    if _pm:
+                        _have = {d[0] for d in data}
+                        _extra = []
+                        for _r in _pm:
+                            _p = _r.get("path")
+                            if _p and _p not in _have:
+                                _have.add(_p)
+                                _extra.append(_p)
+                        if _extra:
+                            _q = ",".join(["?"] * len(_extra))
+                            for _row in c.execute(sel + " WHERE path IN (%s) ORDER BY model, path"
+                                                  % _q, _extra):
+                                data.append(tuple(_row) + ((None,) if not has else ()))
+                            if mode == "И" and _extra:
+                                mode = "И+параметры"
+                except Exception:              # noqa: BLE001
+                    pass
+            total = len(data)
+            if total > int(limit):                        # «есть ещё» — показываем «>limit»
+                data = data[:int(limit)]
+            vers = dict(c.execute("SELECT model, COUNT(*) FROM snapshots GROUP BY model"))
+        finally:
+            c.close()
     except Exception:
         return [], 0, ""
     out = [_row_from_db(t, vers) for t in data]

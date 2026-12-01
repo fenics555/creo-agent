@@ -113,16 +113,6 @@ FEATTYPE = {
 
 
 # ═════════════════════════════════════════════════════════════════════════════
-ANCHORS = (
-    b"user_name", b"modif_time", b"rev_string", b"Proe_version", b"comment",
-    b"feat_defs_", b"dim_type", b"chg_param_arr", b"param_restr_entry",
-    b"PTC_MASTER_MATERIAL", b"PTC_MATERIAL_DESCRIPTION", b"PTC_MATERIAL_TYPE",
-    b"symbol_key", b"reg_status", b"mdl_geom_rev", b"inactive_geom",
-    b"MERGE_BASE_PART", b"from_mdl_name", b"to_mdl_name", b"model_names",
-    b"PTC_UNITS_MASS", b"tool_params", b"OPERATION_NAME", b"MACHINING_TIME",
-    b"num_parents", b"is_item_alive", b"rel_model_name", b"ref_model_info",
-    b"PRO_MP_MASS", b"PRO_MP_VOLUME", b"PRO_MP_AREA", b"PRO_MP_DENSITY",
-)
 # БАЙТОВЫЕ маркеры (не текст!) — отдельно: `\xe3\x32` = 2 байта 0xE3 0x32.
 # ГРАБЛЯ: `b"e3\x32"` — это ТЕКСТ «e32» (3 символа), а НЕ байты! Нужны явные \x.
 E32 = b"\xe3\x32"
@@ -174,16 +164,6 @@ def cfg(key, default=None):
     """Значение настройки (или default)."""
     v = settings().get(key)
     return default if v in (None, "") else v
-
-
-def model_of(path):
-    """Имя модели из пути (без .prt.N/.asm.N/.drw.N/.mfg.N)."""
-    f = os.path.basename(path)
-    for ext in (".prt", ".asm", ".drw", ".mfg", ".frm", ".lay", ".sec"):
-        i = f.lower().find(ext)
-        if i > 0:
-            return f[:i]
-    return f.rsplit(".", 1)[0]
 
 
 def read_file(path, max_mb=64, dump_dir=None, dump_limit=None):
@@ -729,8 +709,6 @@ def extract_links(raw, anchors, model=""):
 # Служебные поля (без тега значения) НЕ теряются — они уже собраны в `unknown_fields`.
 CREO_VAL_TAG = (b"\x27\x88\x20\xe3\x33", b"\xe2\x33")
 _RX_PNAME = rb"([A-Za-z\xd0\x90-\xd1\x8f_][A-Za-z0-9\xd0\x90-\xd1\x8f_\.]{1,30})"
-_RE_PARAM = re.compile(_RX_PNAME + rb"\x00(?:" + b"|".join(CREO_VAL_TAG) + rb")"
-                       rb"(?:\xf7[\x1c-\x1f])?(.{0,120}?)\x00", re.S)
 # ⚡ 04.11.2026 (владелец: «скан идёт ОЧЕНЬ медленно»): УЗКИЙ шаблон БЕЗ `.{0,120}?` + `re.S`.
 # Замер: старый `_RE_PARAM` = 4.4 мс/файл (ленивый поиск с ОТКАТОМ по 400-КБ файлу).
 # Новый: имя + тег (значение читаем `bytes.find` отдельно) — БЕЗ отката.
@@ -846,45 +824,6 @@ def extract_unknown_fields(raw, anchors):
 # ── 3.14. ЧЕРТЁЖ (.drw) — модель-источник, лист, состояния (§168/§181) ───────
 _RX_DRW_MODEL = re.compile(rb"([A-Z0-9][A-Z0-9_\-\.]{3,40}\.PRT)\x00")
 
-
-def extract_drawing(raw, anchors):
-    """
-    [{source_model, sheet_size, states, uniq_name, sheets, format}] — данные чертежа `.drw`.
-
-    ФАКТ (замер): связь с моделью — ИМЯ `.PRT` в файле (`CTKD-KALIBR-25X1X9G.PRT`).
-    Поля: `uniq_name` · `time_stamp` · `names_table` · `size` · `active_size` ·
-    `backup_size` · `state_name`.
-    """
-    import creo_read
-    out = {"source_models": [], "uniq_name": "", "sheet_size": None, "states": [], "sheets": [], "format": ""}
-    # ⚡ ОПТИМИЗАЦИЯ: только для чертежа (быстрая проверка заголовка)
-    if b"DRAWING" not in raw[:200]:
-        return out
-    seen = []
-    for m in _RX_DRW_MODEL.finditer(raw):
-        nm = m.group(1).decode("utf-8", "replace")
-        if nm not in seen:
-            seen.append(nm)
-    out["source_models"] = seen
-    m = re.search(rb"uniq_name\x00([\x20-\x7e]{1,60})\x00", raw)
-    if m:
-        out["uniq_name"] = m.group(1).decode("utf-8", "replace")
-    m = re.search(rb"active_size\x00([\x20-\x7e]{1,40})\x00", raw)
-    if m:
-        out["sheet_size"] = m.group(1).decode("utf-8", "replace")
-    
-    # Sheets and Format extraction via creo_read
-    drw_fields = creo_read.extract_drw_fields(raw)
-    out["sheets"] = drw_fields["sheets"]
-    out["format"] = drw_fields["format"]
-
-    st = []
-    for m in re.finditer(rb"state_name\x00([\x20-\x7e]{1,40})\x00", raw):
-        v = m.group(1).decode("utf-8", "replace")
-        if v not in st:
-            st.append(v)
-    out["states"] = st
-    return out
 
 def extract_drawing(raw, anchors):
     """
@@ -1842,7 +1781,6 @@ def write_item(con, path, boxes):
                      int(h.get("inactive") or 0)))
         n += 1
 
-    con.commit()
     return n
 
 
@@ -1850,25 +1788,28 @@ def write_folder(folder, limit=100):
     """Прочитать папку сканером → записать в ЧЕРНОВИК."""
     S = sys.modules[__name__]           # ЭТАП 1: раньше был `import scanner_plm` (сам себя)
     con, draft = open_draft()
-    files = []
-    for dp, _, fs in os.walk(folder):
-        for f in fs:
-            if f.lower().endswith((".prt.1", ".asm.1", ".drw.1", ".mfg.1")):
-                files.append(os.path.join(dp, f))
-        if len(files) >= limit * 3:
-            break
-    files = files[:limit]
-    t0 = time.perf_counter()
-    ok = rows = 0
-    for p in files:
-        try:
-            b = S.scan_item_new(p, S.FEATTYPE)
-            rows += write_item(con, p, b)
-            ok += 1
-        except Exception as ex:
-            print("  ОШИБКА:", os.path.basename(p), str(ex)[:80])
-    dt = time.perf_counter() - t0
-    con.close()
+    try:
+        files = []
+        for dp, _, fs in os.walk(folder):
+            for f in fs:
+                if f.lower().endswith((".prt.1", ".asm.1", ".drw.1", ".mfg.1")):
+                    files.append(os.path.join(dp, f))
+            if len(files) >= limit * 3:
+                break
+        files = files[:limit]
+        t0 = time.perf_counter()
+        ok = rows = 0
+        for p in files:
+            try:
+                b = S.scan_item_new(p, S.FEATTYPE)
+                rows += write_item(con, p, b)
+                ok += 1
+            except Exception as ex:
+                print("  ОШИБКА:", os.path.basename(p), str(ex)[:80])
+        con.commit()                    # П1: одна транзакция на папку
+        dt = time.perf_counter() - t0
+    finally:
+        con.close()
     return draft, {"files": ok, "rows": rows, "sec": round(dt, 2)}
 
 
