@@ -412,6 +412,17 @@ def check(prev_size=None):
 
 
 def emit(r):
+    # 01.12.2026 (владелец): ДЕДУП ПЕРЕД записью — иначе неактивная сессия спамила INBOX/ALERT
+    # одним и тем же сигналом каждые ~5 мин. Ключ = сессия|повторы|вызов.
+    _key = "%s|%s|%s" % (r[0], r[1], r[2])
+    try:
+        _st = {}
+        if os.path.exists(STATS):
+            _st = json.load(open(STATS, encoding="utf-8"))
+        if _key in (_st.get(r[4], {}) or {}).get("seen", {}):
+            return ""
+    except Exception:
+        pass
     # 23.11.2026: в строку добавлена ДАТА (для автоудаления по времени), после записи — чистка старых.
     line = "%s %s LOOP kind=%s session=%s repeats=%d call=%s\n" % (
         time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), r[4], r[0], r[1], r[2])
