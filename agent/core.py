@@ -43,7 +43,15 @@ LOGF = Path(r"D:\AI\log\agent") / f"agent_log_{datetime.datetime.now().strftime(
 TRACEF = BASE / ("agent_trace_%s.txt" % HOST)
 CRASH = BASE / ("crash_%s.txt" % HOST)
 REPO = Path(r"D:\AI\repo")
-OLL = "http://127.0.0.1:11434"
+OLL = "http://127.0.0.1:11510"          # единый AI-роутер дома (llm_url в настройках)
+OLL_FALLBACK = "http://127.0.0.1:11434"  # прямая Ollama — безопасный фолбэк
+
+def llm_base():
+    try:
+        import settings as _st
+        return _st.get("llm_url") or OLL
+    except Exception:
+        return OLL
 
 def log(msg):
     line = "%s %s" % (datetime.datetime.now().strftime("%m-%d %H:%M:%S"), msg)
@@ -155,14 +163,17 @@ def post(u, p, t=600):
         except Exception:
             p["keep_alive"] = "1h"
     t0 = datetime.datetime.now().timestamp()
-    try:
-        r = urllib.request.Request(OLL + u, json.dumps(p).encode(), {"Content-Type": "application/json"})
-        j = json.load(urllib.request.urlopen(r, timeout=t))
-        trace("OLLAMA %s" % u, "OK", int((datetime.datetime.now().timestamp() - t0) * 1000))
-        return j
-    except Exception as e:
-        trace("OLLAMA %s" % u, "ERR: %s" % str(e)[:60], int((datetime.datetime.now().timestamp() - t0) * 1000))
-        raise
+    last = None
+    for base in (llm_base(), OLL_FALLBACK):
+        try:
+            r = urllib.request.Request(base + u, json.dumps(p).encode(), {"Content-Type": "application/json"})
+            j = json.load(urllib.request.urlopen(r, timeout=t))
+            trace("OLLAMA %s" % u, "OK", int((datetime.datetime.now().timestamp() - t0) * 1000))
+            return j
+        except Exception as e:
+            last = e
+            trace("OLLAMA %s" % u, "ERR: %s" % str(e)[:60], int((datetime.datetime.now().timestamp() - t0) * 1000))
+    raise last
 
 def embed(t):
     # 04.10.2026 (аудит настроек): модель эмбеддингов была ЗАШИТА как "nomic-embed-text",

@@ -38,4 +38,6 @@ crash_*.txt
 *.exe
 *.cubin
 _trash/
+# Вложенный репозиторий llm_router (свой git, по образцу plm_reader)
+llm_router/
 

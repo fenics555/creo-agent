@@ -39,9 +39,11 @@ def _stream_post(path, payload, *ar, **kw):
     if path != "/api/chat" or not push or not settings.get("stream_tokens"):
         return _orig_core_post(path, payload, *ar, **kw)
     payload = dict(payload); payload["stream"] = True
+    if "keep_alive" not in payload:
+        payload["keep_alive"] = settings.get("ollama_keep_alive") or "1h"
     parts = []; state = {"buf": "", "mode": None}; lastj = {}
     thparts = []
-    req = _ur.Request(core.OLL + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    req = _ur.Request(core.llm_base() + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
     try:
         with _ur.urlopen(req, timeout=_llm_t()) as resp:
             for line in resp:

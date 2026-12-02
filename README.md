@@ -30,6 +30,7 @@
 | **excel** (спецификации XLSX) | `agent\excel` | **модули** сборки/чтения XLSX без внешних библиотек + **окно просмотра** спецификации | `excel_gui.bat` (окно) | ✅ |
 | **skills_check** (проверка скиллов) | `agent\dev` | шапки скиллов, дубли, «краши» + эталон; **окно** с живым выводом | `dev\skills_check_gui.bat` / `python dev\skills_check.py` | ✅ |
 | **plm_reader** (данные изделий из файлов) | `agent\plm_reader` | читает `.prt/.asm/.drw` напрямую (**без Creo**): обозначение/наименование/материал/объём/роль/ревизия + история изменений; **окно** с фильтром, сортировкой, выбором столбцов, CSV; настройки — `settings.json` рядом | `plm_reader_gui.bat` (окно) / `plm_reader.bat --folder "Z:\PTC\Work" --csv items.csv` | ✅ |
+| **llm_router** (единый AI-роутер) | `..\llm_router` (вне `agent\`, свой git-репо) | HTTP-порт **11510** (Ollama- и OpenAI-совместимый вход) + файловый API `api\in|out` (23 команды); менеджер памяти «одна тяжёлая модель на дом» (Ollama `keep_alive=0` / гашение Strata по control-порту); ключ Strata из native-instance | `llm_router_api.bat` (батник-сервер) / `python llm_router.py` (порт) | ✅ |
 | **excel** (export/import) | `agent\excel` | XLSX **без внешних библиотек** (модули для спецы) | импортируется кодом | — |
 
 ## B. Автономные, нужен ЖИВОЙ Creo (JLINK, без CREOSON)
