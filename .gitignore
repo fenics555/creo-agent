@@ -31,4 +31,6 @@ crash_*.txt
 **/logs/
 # Результаты экспортов — это артефакты работы, не код
 /agent/creo_export/out/
+# Архивы (*.rar) — крупные артефакты, в git не идут (02.12.2026: 1-ГБ agent/plm_reader.rar залипал push)
+*.rar
 
