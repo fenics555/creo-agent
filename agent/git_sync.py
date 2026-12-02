@@ -23,7 +23,8 @@ import sys
 LOG_DIR = r"D:\AI\log\git_sync"
 REPOS = {
     "tools": r"D:\AI\tools",   # github.com/fenics555/creo-agent
-    "repo": r"D:\AI\repo",     # github.com/fenics555/creo-repo
+    "repo": r"D:\AI\repo",     # github.com/fenics555\creo-repo
+    "llm_router": r"D:\AI\tools\llm_router",  # github.com/fenics555/llm-router (свой репо, 02.12.2026)
 }
 CNW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="")
