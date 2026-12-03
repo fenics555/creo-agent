@@ -1,8 +1,7 @@
-/* app.js — витрина АГЕНТ v15 (23.11.2026): экраны, инструменты, программы, люди, журнал, настройки. */
+/* app.js — витрина АГЕНТ v16 (Этап 3): чат, живой мост к роутеру (11510), реестр
+   подпрограмм, инспектор БД (графики), логи/отчёты/диагностика. Единый стиль llm_router. */
 window.__AGENT_UI = 1;
 (function uiVersionGuard() {
-  // Защита от старой копии витрины в браузере. 24.11.2026: БЕЗ авто-перезагрузки —
-  // она рвала активные запросы чата (появлялось «остановлено»). Теперь только подсказка.
   try {
     var meta = document.querySelector('meta[name="ui-ver"]');
     var ver = meta ? meta.getAttribute('content') : '0';
@@ -12,9 +11,6 @@ window.__AGENT_UI = 1;
       var be = document.getElementById('boot-error');
       if (be) {
         be.style.display = 'block';
-        be.style.color = 'var(--warn)';
-        be.style.borderColor = '#5b4f36';
-        be.style.background = '#3a2f1f';
         be.textContent = 'Витрина обновлена (версия ' + ver + '). Нажмите Ctrl+F5, чтобы увидеть новую.';
         setTimeout(function () { be.style.display = 'none'; }, 8000);
       }
@@ -24,11 +20,15 @@ window.__AGENT_UI = 1;
 var TK = localStorage.getItem('agent_token') || '';
 var ME = null;
 var BASE = '';
+var ROUTER = 'http://127.0.0.1:11510';
 var TOOLS = [];
 var CUR_TOOL = null;
 var CUR_TOOL_ABORT = null;
 var CHAT_BUSY = false;
 var STREAM_CTRL = null;
+var DEFAULT_DISPLAY = 'display:none';
+var TRI = '\u25B8';
+var DETAILS_RE = /guide topic=([^\s]+)/;
 
 function $(id) { return document.getElementById(id); }
 function esc(s) {
@@ -53,9 +53,33 @@ function api(path, body, cb, errCb) {
     });
   }).then(function (d) { if (d && cb) cb(d); }).catch(function (e) { if (errCb) errCb({ error: e.message }); });
 }
+/* J — вызов ручки дома с телом (нужен для DETAILS-порта /ask). */
+function J(path, body, cb) {
+  var opts = { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}) };
+  if (TK) opts.headers['X-Token'] = TK;
+  fetch(BASE + path, opts).then(function (r) { return r.json(); })
+    .then(function (d) { if (cb) cb(d); }).catch(function () {});
+}
 function hasToken() { return !!(TK && TK.length); }
 
-/* 24.11.2026: модель иногда отдаёт служебные теги — в ленте их показывать нельзя. */
+/* ---------- DETAILS-порт: дедуп one-button-per-topic + fold ---------- */
+var render = {};
+render._dseen = {};
+function renderDetails(text) {
+  var key = (DETAILS_RE.exec(text) || [])[1] || '';
+  if (!key) return '';
+  if (render._dseen[key]) return '';            // дедуп: одна кнопка на тему
+  render._dseen[key] = true;
+  return '<button class="btn sm ghost" data-act="details-toggle" data-val="' + esc(key) +
+    '" style="display:none">подробнее</button>';
+}
+function dispatch(el) {
+  var a = el.getAttribute('data-act');
+  if (a == 'fold') { el.textContent = el.textContent.replace(TRI, '\u25BE'); }
+  else if(a=='details-toggle'){var k=el.getAttribute('data-val');J('/ask',{token:TK,q:'guide topic='+k})}
+}
+
 function cleanAnswer(t) {
   var s = String(t == null ? '' : t);
   s = s.replace(/\[\/?ANSWER\]/gi, '');
@@ -65,7 +89,7 @@ function cleanAnswer(t) {
   return s.trim();
 }
 
-/* ---------- модели (мгновенная смена в шапке) ---------- */
+/* ---------- модели ---------- */
 function loadModels() {
   api('/api/models', null, function (d) {
     var sel = $('model-select');
@@ -85,7 +109,6 @@ function loadModels() {
     }
     var admin = !!(ME && ME.role === 'Администратор');
     sel.disabled = !admin;
-    sel.title = admin ? 'Сменить модель дома (сразу)' : 'Смена модели — только администратор';
   }, function () {});
 }
 function modelChanged() {
@@ -104,15 +127,11 @@ function modelChanged() {
     loadStatus();
   });
 }
-
-/* ---------- режим ответа (Агент / Обычный) ---------- */
 function modeChanged() {
   var sel = $('chat-mode');
   if (!sel) return;
   api('/setcfg', { key: 'chat_mode', value: parseInt(sel.value, 10) }, function () {
-    chatAdd(sel.value === '2'
-      ? 'Режим «Обычный»: собеседник без инструментов дома.'
-      : 'Режим «Агент»: доступны инструменты, файлы и базы дома.', false);
+    chatAdd(sel.value === '2' ? 'Режим «Обычный».' : 'Режим «Агент».', false);
   }, function (e) { alert('режим не сменён: ' + (e.error || '')); });
 }
 
@@ -132,14 +151,12 @@ function renderDonut(groups) {
       len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '"/>');
     off += len;
   });
-  svg.innerHTML = parts.join('') || '<circle cx="60" cy="60" r="48" fill="none" stroke="#3a4149" stroke-width="14"/>';
+  svg.innerHTML = parts.join('') || '';
   var legend = $('donut-legend');
-  if (legend) {
-    legend.innerHTML = groups.map(function (g, i) {
-      return '<div class="legend-item"><i style="background:' + PALETTE[i % PALETTE.length] + '"></i>' +
-        '<span>' + esc(g.id) + '</span><span class="spacer"></span><b>' + g.n + '</b></div>';
-    }).join('');
-  }
+  if (legend) legend.innerHTML = groups.map(function (g, i) {
+    return '<div class="legend-item"><i style="background:' + PALETTE[i % PALETTE.length] + '"></i>' +
+      '<span>' + esc(g.id) + '</span><span class="spacer"></span><b>' + g.n + '</b></div>';
+  }).join('');
   renderBars(groups);
 }
 function renderBars(groups) {
@@ -150,8 +167,7 @@ function renderBars(groups) {
   box.innerHTML = groups.map(function (g) {
     return '<div class="bar-row"><span>' + esc(g.id) + '</span>' +
       '<span class="bar-track"><i class="bar-fill" style="width:' +
-      Math.round(100 * g.n / max) + '%"></i></span>' +
-      '<span class="n">' + g.n + '</span></div>';
+      Math.round(100 * g.n / max) + '%"></i></span><span class="n">' + g.n + '</span></div>';
   }).join('') || '<div class="empty">нет данных</div>';
 }
 function sparkPush(sec) {
@@ -183,9 +199,8 @@ function refreshSpark() {
   renderSpark(arr);
 }
 
-/* ---------- правила (как .clinerules в Cline) ---------- */
+/* ---------- правила ---------- */
 var RULES = { files: [], limit: 12000 };
-
 function loadRules() {
   api('/api/rules', null, function (d) {
     RULES.files = (d.files || []).map(function (f) { return f.path; });
@@ -193,8 +208,7 @@ function loadRules() {
     var box = $('rules-files');
     if (box) {
       box.innerHTML = (d.files || []).map(function (f) {
-        var st = f.exists
-          ? '<span class="badge ok">' + f.lines + ' строк · ' + esc(f.mtime) + '</span>'
+        var st = f.exists ? '<span class="badge ok">' + f.lines + ' строк</span>'
           : '<span class="badge err">нет файла</span>';
         return '<div class="item"><div class="grow"><div class="name">' + esc(f.path) +
           '</div></div>' + st +
@@ -207,11 +221,7 @@ function loadRules() {
     var lim = $('rules-limit'); if (lim) lim.value = RULES.limit;
     var pv = $('rules-preview'); if (pv) pv.textContent = d.preview || '(пусто)';
     var stt = $('rules-status');
-    if (stt) {
-      var n = (d.files || []).filter(function (f) { return f.exists; }).length;
-      stt.textContent = 'в промт идёт ' + (d.chars || 0) + ' из ' + RULES.limit +
-        ' симв. · существующих файлов: ' + n;
-    }
+    if (stt) stt.textContent = 'в промт идёт ' + (d.chars || 0) + ' из ' + RULES.limit + ' симв.';
   }, function (e) {
     var stt = $('rules-status'); if (stt) stt.textContent = 'ошибка: ' + (e.error || '');
   });
@@ -231,13 +241,11 @@ function ruleAdd() {
   if (inp) inp.value = '';
   rulesSave(files);
 }
-function ruleRemove(path) {
-  rulesSave(RULES.files.filter(function (x) { return x !== path; }));
-}
+function ruleRemove(path) { rulesSave(RULES.files.filter(function (x) { return x !== path; })); }
 
-/* ---------- сессия: новая / эстафета ---------- */
+/* ---------- сессия ---------- */
 function newSession() {
-  if (!confirm('Очистить историю диалога? Контекст начнётся с нуля.')) return;
+  if (!confirm('Очистить историю диалога?')) return;
   api('/history/clear', {}, function () {
     chatClear();
     chatAdd('Новая сессия: история диалога очищена.', false);
@@ -245,14 +253,11 @@ function newSession() {
   }, function (e) { alert('не очищено: ' + (e.error || '')); });
 }
 function handover() {
-  api('/session/handover', {}, function (d) {
-    alert(d.msg || ('эстафета: ' + d.path));
-  }, function (e) { alert('эстафета не записана: ' + (e.error || '')); });
+  api('/session/handover', {}, function (d) { alert(d.msg || ('эстафета: ' + d.path)); },
+    function (e) { alert('эстафета не записана: ' + (e.error || '')); });
 }
-
-/* ---------- обслуживание ---------- */
 function maintRun(tool, args, label) {
-  var out = $('maint-out');
+  var out = $('maint-out') || $('diag-out');
   if (!out) return;
   out.style.color = 'var(--muted)';
   out.textContent = label + ' …';
@@ -275,9 +280,11 @@ function setTab(tabId) {
   if (tabId === 'tools') loadTools();
   if (tabId === 'programs') loadPrograms();
   if (tabId === 'people') loadPeople();
-  if (tabId === 'logs') loadLog();
   if (tabId === 'settings') loadSettings();
   if (tabId === 'rules') loadRules();
+  if (tabId === 'router') loadRouter();
+  if (tabId === 'db') loadDb();
+  if (tabId === 'diag') loadDiag();
   if (tabId === 'chat') { var ci = $('chat-input'); if (ci) ci.focus(); }
 }
 function togglePanel(id) {
@@ -292,104 +299,69 @@ function showModal(title, text) {
   $('modal-body').textContent = text || '';
   m.style.display = 'flex';
 }
-function closeModal() {
-  var m = $('modal');
-  if (m) m.style.display = 'none';
-}
+function closeModal() { var m = $('modal'); if (m) m.style.display = 'none'; }
 
-/* ---------- статус и KPI ---------- */
+/* ---------- статус ---------- */
 function updateStatus(d) {
   if (!d) return;
   ME = d.user || ME;
   var model = d.model || '—';
   var ctx = d.model_ctx || d.ctx_requested || 0;
-  var pill = $('pill-model'); if (pill) pill.innerHTML = 'модель: <b>' + esc(model) + '</b>';
-  var cm = $('chat-model');
-  if (cm) cm.textContent = model + (ctx ? ' · контекст ' + (ctx / 1024).toFixed(0) + 'k' : '');
+  var pill = $('pill-model'); if (pill) { pill.style.display = 'inline-flex'; pill.innerHTML = 'модель: <b>' + esc(model) + '</b>'; }
+  var cm = $('chat-model'); if (cm) cm.textContent = model;
   var pt = $('pill-tools'); if (pt) pt.innerHTML = 'инструментов: <b>' + (d.tools || 0) + '</b>';
   var kpiModel = $('kpi-model'); if (kpiModel) kpiModel.textContent = model;
-  var kpiModelSub = $('kpi-model-sub');
-  if (kpiModelSub) kpiModelSub.textContent = 'контекст ' + (ctx ? (ctx / 1024).toFixed(0) + 'k' : '—');
   var kpiTools = $('kpi-tools'); if (kpiTools) kpiTools.textContent = d.tools || 0;
-  var kpiToolsSub = $('kpi-tools-sub'); if (kpiToolsSub) kpiToolsSub.textContent = 'блоков ' + (d.blocks || 0);
   var stModel = $('st-model'); if (stModel) stModel.textContent = model;
   var stCtx = $('st-ctx'); if (stCtx) stCtx.textContent = ctx ? (ctx / 1024).toFixed(0) + 'k' : '—';
   var stTools = $('st-tools'); if (stTools) stTools.textContent = d.tools || 0;
   var stBlocks = $('st-blocks'); if (stBlocks) stBlocks.textContent = d.blocks || 0;
-  var want = d.ctx_requested || d.model_ctx || 0;        // окно сессии (num_ctx)
-  var pch = d.prompt_chars || 0, hch = d.hist_chars || 0;
-  var used_tok = Math.round((pch + hch) / 3.5);          // оценка токенов по символам
+  var want = d.ctx_requested || d.model_ctx || 0;
+  var used_tok = Math.round(((d.prompt_chars || 0) + (d.hist_chars || 0)) / 3.5);
   var pct = want ? Math.min(100, Math.round(100 * used_tok / want)) : 0;
   var cbar = $('ctx-bar'); if (cbar) cbar.style.width = pct + '%';
   var ccbar = $('chat-ctx-bar'); if (ccbar) ccbar.style.width = pct + '%';
-  var ccbox = $('chat-ctx');
-  if (ccbox) {
-    ccbox.className = 'mini-ctx' + (pct >= 80 ? ' danger' : (pct >= 70 ? ' warn' : ''));
-  }
-  var ccpct = $('chat-ctx-pct');
-  if (ccpct) ccpct.textContent = want ? (pct + '% контекста') : 'контекст —';
-  var cmsel = $('chat-mode');
-  if (cmsel && d.mode) cmsel.value = String(d.mode);
-  var cinfo = $('ctx-info');
-  if (cinfo) {
-    cinfo.textContent = want
-      ? ('~' + used_tok + ' токенов из ' + want + ' (' + pct + '%) · промт ~' +
-         Math.round(pch / 3.5) + ', история ~' + Math.round(hch / 3.5))
-      : '—';
-  }
+  var ccpct = $('chat-ctx-pct'); if (ccpct) ccpct.textContent = want ? (pct + '% контекста') : 'контекст —';
   var warn = $('ctx-warn');
   if (warn) {
-    if (pct >= 80) {
-      warn.style.display = 'block';
-      warn.className = 'ctx-warn danger';
-      warn.textContent = '⚠ Контекст заполнен на ' + pct + '%. Нажмите «Эстафета» (сохранит диалог в файл), затем «Новая сессия» — иначе ответы начнут урезаться.';
-    } else if (pct >= 70) {
-      warn.style.display = 'block';
-      warn.className = 'ctx-warn';
-      warn.textContent = 'Контекст заполнен на ' + pct + '% (порог дома 70%). Скоро понадобится «Эстафета» и «Новая сессия».';
-    } else {
-      warn.style.display = 'none';
-    }
+    if (pct >= 80) { warn.style.display = 'block'; warn.className = 'ctx-warn danger'; warn.textContent = '⚠ Контекст ' + pct + '% — нужна «Эстафета».'; }
+    else if (pct >= 70) { warn.style.display = 'block'; warn.className = 'ctx-warn'; warn.textContent = 'Контекст ' + pct + '%.'; }
+    else { warn.style.display = 'none'; }
   }
   var sel = $('model-select');
   if (sel && d.model && sel.value !== d.model && !sel.getAttribute('data-hold')) sel.value = d.model;
   ['ollama', 'creoson', 'agent'].forEach(function (k) {
-    var el = $('ind-' + k);
-    if (!el) return;
+    var el = $('ind-' + k); if (!el) return;
     var on = k === 'agent' ? !!d.up_agent : (k === 'ollama' ? d.up_ollama : d.up_creoson);
-    el.classList.toggle('up', on);
-    el.classList.toggle('down', !on);
+    el.classList.toggle('up', on); el.classList.toggle('down', !on);
   });
   var svc = (d.up_ollama ? 1 : 0) + (d.up_creoson ? 1 : 0) + (d.up_agent ? 1 : 0);
   var svcEl = $('kpi-services'); if (svcEl) svcEl.textContent = svc + ' / 3';
-  var svcSub = $('kpi-services-sub');
-  if (svcSub) svcSub.textContent = 'Ollama ' + (d.up_ollama ? '✓' : '✗') +
-    ' · CREOSON ' + (d.up_creoson ? '✓' : '✗ (по требованию)') + ' · агент ' + (d.up_agent ? '✓' : '✗');
-  var ov = $('ov-updated');
-  if (ov) ov.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
   if (d.user) {
     $('user-block').style.display = 'flex';
     $('user-name').textContent = d.user.display_name || d.user.login;
-    var av = $('user-avatar');
-    if (av) av.textContent = (d.user.display_name || d.user.login || '?').slice(0, 1).toUpperCase();
+    var av = $('user-avatar'); if (av) av.textContent = (d.user.display_name || d.user.login || '?').slice(0, 1).toUpperCase();
     var stU = $('st-user'); if (stU) stU.textContent = d.user.login;
     var stR = $('st-role'); if (stR) stR.textContent = d.user.role || '—';
+    $('chat-attach-btn').style.display = 'inline-flex';
+    var selR = $('rt-role');
+    if (selR && !selR.options.length && d.user.role) {
+      var o = document.createElement('option'); o.value = d.user.role; o.textContent = d.user.role; selR.appendChild(o);
+    }
   }
+  var ov = $('ov-updated'); if (ov) ov.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
 }
 function loadStatus() { api('/status', null, function (d) { updateStatus(d); }); }
 
-/* ---------- чат с агентом (/ask) ---------- */
+/* ---------- чат ---------- */
 function chatAdd(text, mine, meta) {
   var box = $('chat-msgs');
   var div = document.createElement('div');
   div.className = 'msg' + (mine ? ' me' : '');
   div.textContent = text;
-  if (meta) {
-    var m = document.createElement('span');
-    m.className = 'meta';
-    m.textContent = meta;
-    div.appendChild(m);
-  }
+  var port = renderDetails(text);
+  if (port) div.innerHTML += port;
+  if (meta) { var m = document.createElement('span'); m.className = 'meta'; m.textContent = meta; div.appendChild(m); }
   box.appendChild(div);
   box.scrollTop = box.scrollHeight;
   return div;
@@ -398,135 +370,93 @@ function chatSend() {
   var inp = $('chat-input');
   var text = (inp.value || '').trim();
   if (!text || !hasToken()) return;
-  if (CHAT_BUSY) { chatAdd('Дождитесь ответа или нажмите ■ (Esc).', false); return; }
+  if (CHAT_BUSY) { chatAdd('Дождитесь ответа или нажмите ■ СТОП (Esc).', false); return; }
+  var attach = ($('chat-attach-name') || {}).textContent || '';
+  if (attach) text = text + ' [файл: ' + attach + ']';
   CHAT_BUSY = true;
   var sbtn = $('btn-send'); if (sbtn) { sbtn.disabled = true; sbtn.textContent = 'Ждём…'; }
   inp.value = '';
   chatAdd(text, true);
   var wait = chatAdd('', false);
   wait.classList.add('typing');
-  var box = $('chat-msgs');
-  box.parentNode.classList.add('streaming');
   var t0 = Date.now(), toks = '', steps = [];
   var finished = false;
   var ctrl = new AbortController();
   STREAM_CTRL = ctrl;
-  var spin = '<span class="dots"><i></i><i></i><i></i></span>';
-  wait.innerHTML = spin + ' думает… <b class="tmr">0 с</b>';
-  var thinkTmr = setInterval(function () {
-    if (!toks) {
-      wait.innerHTML = spin + ' думает… <b class="tmr">' +
-        ((Date.now() - t0) / 1000).toFixed(0) + ' с</b>';
-    }
-  }, 400);
-
-  function finish(done, stopped) {
-    if (finished) return;
-    finished = true;
-    clearInterval(thinkTmr);
-    CHAT_BUSY = false;
-    var sb = $('btn-send'); if (sb) { sb.disabled = false; sb.textContent = 'Отправить'; }
-    var secs = (Date.now() - t0) / 1000;
-    wait.classList.remove('typing');
-    box.parentNode.classList.remove('streaming');
-    var ans = cleanAnswer((done && done.answer) || toks || (stopped ? 'остановлено' : '(пусто)'));
-    wait.textContent = ans;
-    var meta = [];
-    if (done && done.steps) meta.push('шагов: ' + done.steps);
-    if (steps.length) meta.push(String(steps[0]).replace(/\s+/g, ' ').slice(0, 100));
-    meta.push(secs.toFixed(1) + ' с');
-    var m = document.createElement('span');
-    m.className = 'meta';
-    m.textContent = meta.join(' · ');
-    wait.appendChild(m);
-    if (done && done.think) {
-      var det = document.createElement('details');
-      det.className = 'think';
-      var sum = document.createElement('summary');
-      sum.textContent = '🧠 рассуждение';
-      var body = document.createElement('div');
-      body.className = 'mono';
-      body.textContent = done.think;
-      det.appendChild(sum); det.appendChild(body);
-      wait.appendChild(det);
-    }
-    var lt = $('st-last-time'); if (lt) lt.textContent = secs.toFixed(1) + ' с';
-    var ls = $('st-last-steps'); if (ls) ls.textContent = (done && done.steps) || '—';
-    var lg = ((done && done.log) || []).join(' ') + ' ' + steps.join(' ');
-    var mm = lg.match(/(\d+)\s*ток/);
-    var lk = $('st-last-tokens'); if (lk) lk.textContent = mm ? mm[1] + ' ток' : '—';
-    sparkPush(secs);
-    STREAM_CTRL = null;
-  }
-
-  fetch('/ask_stream', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Token': TK },
-    body: JSON.stringify({ q: text, mode: 1 }),
+  fetch('/ask_stream', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': TK },
+    body: JSON.stringify({ q: text, mode: parseInt(($('chat-mode') || {}).value || '1', 10) }),
     signal: ctrl.signal
   }).then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    var reader = r.body.getReader();
-    var dec = new TextDecoder('utf-8');
-    var buf = '';
+    var reader = r.body.getReader(), dec = new TextDecoder('utf-8'), buf = '';
     function pump() {
       return reader.read().then(function (res) {
-        if (res.done) { finish(null, false); return; }
+        if (res.done) { finish(d0(), false); return; }
         buf += dec.decode(res.value, { stream: true });
         var idx;
         while ((idx = buf.indexOf('\n\n')) >= 0) {
-          var chunk = buf.slice(0, idx);
-          buf = buf.slice(idx + 2);
+          var chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
           chunk.split('\n').forEach(function (line) {
             if (line.indexOf('data: ') !== 0) return;
             var d = null;
             try { d = JSON.parse(line.slice(6)); } catch (e) { return; }
-            if (d.tok) {
-              var wasEmpty = !toks;
-              toks += Array.isArray(d.tok) ? d.tok.join('') : String(d.tok);
-              if (toks) {
-                if (wasEmpty) clearInterval(thinkTmr);
-                wait.textContent = cleanAnswer(toks);
-              }
-            }
-            if (d.step) {
-              steps.push(d.step);
-              if (!toks) wait.textContent = '… ' + String(d.step).slice(0, 90);
-            }
-            if (d.error) { wait.textContent = 'ошибка: ' + d.error; }
-            if (d.done) { finish(d.done, false); }
+            if (d.tok) toks += Array.isArray(d.tok) ? d.tok.join('') : String(d.tok);
+            if (d.step) { steps.push(d.step); pushStep(d.step); }
+            if (d.done) finish(d.done, false);
           });
         }
         return pump();
       });
     }
     return pump();
-  }).catch(function (e) {
-    if (e.name === 'AbortError') { finish(null, true); return; }
-    // 24.11.2026: поток может не дойти (браузер/сеть) — ЗАПАСНОЙ путь: обычный /ask.
-    wait.textContent = 'поток недоступен — спрашиваю обычным способом…';
-    api('/ask', { q: text, mode: 1 }, function (d2) {
-      if (d2 && d2.answer) { wait.textContent = d2.answer; }
-      finish(d2, false);
-      if (d2 && d2.answer) wait.textContent = d2.answer;
-    }, function (e2) {
-      wait.classList.remove('typing');
-      if (!finished) {
-        wait.textContent = 'ошибка: ' + (e2.error || e.message);
-        finish(null, true);
-      }
-    });
-  });
+  }).catch(function (e) { if (e.name === 'AbortError') finish(null, true); else finish(null, false); });
+  function d0() { return null; }
+  function finish(done, stopped) {
+    if (finished) return;
+    finished = true;
+    CHAT_BUSY = false;
+    var sb = $('btn-send'); if (sb) { sb.disabled = false; sb.textContent = 'Отправить'; }
+    var secs = (Date.now() - t0) / 1000;
+    wait.classList.remove('typing');
+    var ans = cleanAnswer((done && done.answer) || toks || (stopped ? 'остановлено' : '(пусто)'));
+    wait.textContent = ans;
+    var meta = [];
+    if (done && done.steps) meta.push('шагов: ' + done.steps);
+    meta.push(secs.toFixed(1) + ' с');
+    var m = document.createElement('span'); m.className = 'meta'; m.textContent = meta.join(' · ');
+    wait.appendChild(m);
+    var lt = $('st-last-time'); if (lt) lt.textContent = secs.toFixed(1) + ' с';
+    sparkPush(secs);
+    STREAM_CTRL = null;
+  }
 }
 function chatStop() {
   if (STREAM_CTRL) { try { STREAM_CTRL.abort(); } catch (e) {} }
-  api('/ask_cancel', {}, function () { }, function () { });
+  api('/ask_cancel', {}, function () {}, function () {});
 }
 function chatClear() {
   var box = $('chat-msgs');
+  if (!box) return;
   box.innerHTML = '';
-  box.removeAttribute('data-board');
   chatAdd('Лента очищена. Спросите агента.', false);
+}
+var LIVE_LAST = 0;
+function pushStep(step) {
+  var feed = $('livefeed');
+  if (!feed) return;
+  var d = document.createElement('div');
+  d.className = 'step';
+  d.textContent = String(step).slice(0, 140);
+  feed.appendChild(d);
+  feed.scrollTop = feed.scrollHeight;
+}
+function pollSteps() {
+  if (!hasToken()) return;
+  api('/livesteps?last=' + LIVE_LAST, null, function (d) {
+    var lines = d.lines || [];
+    lines.forEach(function (ln) { pushStep(ln); });
+    LIVE_LAST = d.last || LIVE_LAST;
+  }, function () {});
 }
 
 /* ---------- инструменты ---------- */
@@ -534,15 +464,7 @@ function loadTools() {
   api('/api/tools', null, function (d) {
     TOOLS = d.tools || [];
     var cnt = $('tools-count');
-    if (cnt) cnt.textContent = 'всего ' + TOOLS.length + ' · групп ' + ((d.groups || []).length);
-    var sel = $('tool-group');
-    if (sel && sel.options.length <= 1) {
-      (d.groups || []).forEach(function (g) {
-        var o = document.createElement('option');
-        o.value = g.id; o.textContent = (g.title || g.id) + ' (' + g.n + ')';
-        sel.appendChild(o);
-      });
-    }
+    if (cnt) cnt.textContent = 'всего ' + TOOLS.length;
     renderTools();
     renderDonut(d.groups || []);
   }, function (e) { var l = $('tools-list'); if (l) l.innerHTML = '<div class="empty">' + esc(e.error) + '</div>'; });
@@ -555,14 +477,12 @@ function renderTools() {
   var rows = TOOLS.filter(function (t) {
     if (g && t.group !== g) return false;
     if (!q) return true;
-    return (t.name + ' ' + (t.desc || '') + ' ' + (t.group || '') + ' ' + (t.kind || ''))
-      .toLowerCase().indexOf(q) >= 0;
+    return (t.name + ' ' + (t.desc || '') + ' ' + (t.group || '')).toLowerCase().indexOf(q) >= 0;
   });
   if (!rows.length) { list.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
   list.innerHTML = rows.map(function (t) {
     var badges = '';
     if (t.approval) badges += '<span class="badge warn">согласование</span>';
-    if (t.needs_creo) badges += '<span class="badge">Creo</span>';
     if (t.kind) badges += '<span class="badge">' + esc(t.kind) + '</span>';
     return '<div class="item" data-tool="' + esc(t.name) + '" style="cursor:pointer">' +
       '<div class="grow"><div class="name">' + esc(t.name) + '</div>' +
@@ -578,43 +498,34 @@ function selectTool(name) {
   if (!t) return;
   CUR_TOOL = t;
   $('tool-run-title').textContent = t.name;
-  var descEl = $('tool-desc');
-  if (descEl) descEl.textContent = t.desc || '';
-  var warn = $('tool-warn');
-  var notes = [];
-  if (t.approval) notes.push('требует согласования (пишет в дом / Creo)');
-  if (t.needs_creo) notes.push('нужен живой Creo/CREOSON');
-  if (warn) {
-    if (notes.length) {
-      warn.style.display = 'block';
-      warn.textContent = '⚠ ' + notes.join(' · ');
-    } else {
-      warn.style.display = 'none';
-    }
-  }
+  var descEl = $('tool-desc'); if (descEl) descEl.textContent = t.desc || '';
   var args = $('tool-args');
   var pd = t.params || {};
   var keys = Object.keys(pd);
-  if (!keys.length) {
-    args.innerHTML = '<span style="color:var(--muted)">параметров нет — запускается сразу</span>';
-  } else {
-    args.innerHTML = keys.map(function (k) {
-      return '<div class="field"><label>' + esc(k) + ' — ' +
-        esc(pd[k] || 'параметр') + '</label>' +
-        '<input id="arg-' + esc(k) + '" placeholder="' + esc(pd[k] || k) + '"></div>';
-    }).join('');
-  }
-  var b = $('tool-run-btn');
-  b.disabled = false;
-  b.textContent = 'Запустить ' + t.name;
-  var badge = $('tool-run-badge');
-  badge.textContent = (t.group || '') + (t.approval ? ' · согласование' : '');
-  badge.className = 'badge' + (t.approval ? ' warn' : '');
+  args.innerHTML = keys.length ? keys.map(function (k) {
+    return '<div class="field"><label>' + esc(k) + ' — ' + esc(pd[k] || 'параметр') + '</label>' +
+      '<input id="arg-' + esc(k) + '" placeholder="' + esc(pd[k] || k) + '"></div>';
+  }).join('') : '<span style="color:var(--muted)">параметров нет</span>';
+  var b = $('tool-run-btn'); b.disabled = false; b.textContent = 'Запустить ' + t.name;
   $('tool-result').textContent = 'Готов к запуску.';
 }
-/* ---------- программы ---------- */
-var WINDOWS = [];
+function runTool() {
+  if (!CUR_TOOL) return;
+  if (CUR_TOOL.approval && !confirm('«' + CUR_TOOL.name + '» меняет дом. Подтвердить?')) return;
+  var args = {};
+  Object.keys(CUR_TOOL.params || {}).forEach(function (p) {
+    var el = $('arg-' + p); var v = el ? el.value.trim() : '';
+    if (v) args[p] = v;
+  });
+  var b = $('tool-run-btn'), out = $('tool-result');
+  b.disabled = true;
+  api('/tool', { name: CUR_TOOL.name, args: args }, function (d) {
+    b.disabled = false; out.textContent = d.result || '(пусто)';
+  }, function (e) { b.disabled = false; out.textContent = 'ОТКАЗ: ' + (e.error || 'нет прав'); });
+}
 
+/* ---------- подпрограммы (самообновляемый реестр) ---------- */
+var WINDOWS = [];
 function loadWindows(cb) {
   if (WINDOWS.length) { if (cb) cb(); return; }
   api('/wiz_run_gui', { list: 'true' }, function (d) {
@@ -624,22 +535,18 @@ function loadWindows(cb) {
 }
 function loadPrograms(brief) {
   api('/api/programs', null, function (d) {
-    var list = d.programs || [];
+    var list = d.data || d.programs || [];
     var cnt = $('programs-count');
-    if (cnt) cnt.textContent = 'всего ' + list.length + ' · контрактов — tool.json';
-    var pill = $('pill-programs');
-    if (pill) pill.innerHTML = 'программ: <b>' + list.length + '</b>';
+    if (cnt) cnt.textContent = 'всего ' + list.length;
+    var pill = $('pill-programs'); if (pill) pill.innerHTML = 'программ: <b>' + list.length + '</b>';
     var kpi = $('kpi-programs'); if (kpi) kpi.textContent = list.length;
     if (brief) {
       var box = $('ov-programs');
-      if (box) {
-        var top = list.slice(0, 8);
-        box.innerHTML = top.map(function (p) {
-          var st = p.pid ? '<span class="badge ok">работает</span>' : '<span class="badge">готова</span>';
-          return '<div class="item"><div class="grow"><div class="t">' + esc(p.title) + '</div>' +
-            '<div class="d">' + esc(p.engine || '') + '</div></div>' + st + '</div>';
-        }).join('') || '<div class="empty">список пуст</div>';
-      }
+      if (box) box.innerHTML = list.slice(0, 8).map(function (p) {
+        return '<div class="item"><div class="grow"><div class="t">' + esc(p.title) +
+          '</div><div class="d">' + esc(p.engine || '') + '</div></div>' +
+          (p.pid ? '<span class="badge ok">работает</span>' : '<span class="badge">готова</span>') + '</div>';
+      }).join('') || '<div class="empty">список пуст</div>';
       return;
     }
     loadWindows(function () { renderPrograms(list); });
@@ -657,15 +564,13 @@ function renderPrograms(list) {
   box.innerHTML = rows.map(function (p) {
     var canWin = WINDOWS.indexOf(p.id) >= 0;
     var st = p.pid ? '<span class="badge ok">PID ' + p.pid + '</span>' : '<span class="badge">готова</span>';
-    return '<div class="item"><div class="grow">' +
-      '<div class="t">' + esc(p.title) + '</div>' +
-      '<div class="d">движок: <span class="mono">' + esc(p.engine || '—') + '</span>' +
-      (p.window ? ' · окно: ' + esc(p.window) : '') + '</div></div>' + st +
+    return '<div class="item"><div class="grow"><div class="t">' + esc(p.title) + '</div>' +
+      '<div class="d">id: <span class="mono">' + esc(p.id) + '</span> · ' + esc(p.group || '') + '</div></div>' + st +
       '<div class="row" style="gap:6px">' +
       (canWin ? '<button class="btn sm" data-win="' + esc(p.id) + '">Открыть окно</button>' : '') +
       '<button class="btn sm" data-run="' + esc(p.id) + '">Запустить</button>' +
-      '<button class="btn sm ghost" data-state="' + esc(p.id) + '">Журнал</button>' +
-      '<button class="btn sm ghost" data-readme="' + esc(p.id) + '">README</button>' +
+      '<button class="btn sm ghost" data-settings="' + esc(p.id) + '">Настройки</button>' +
+      '<button class="btn sm ghost" data-db="' + esc(p.id) + '">БД</button>' +
       '</div></div>';
   }).join('');
   box.querySelectorAll('[data-win]').forEach(function (b) {
@@ -674,33 +579,26 @@ function renderPrograms(list) {
   box.querySelectorAll('[data-run]').forEach(function (b) {
     b.addEventListener('click', function () { runProgram(b.getAttribute('data-run')); });
   });
-  box.querySelectorAll('[data-state]').forEach(function (b) {
-    b.addEventListener('click', function () { programState(b.getAttribute('data-state')); });
+  box.querySelectorAll('[data-settings]').forEach(function (b) {
+    b.addEventListener('click', function () { showProgramSettings(b.getAttribute('data-settings')); });
   });
-  box.querySelectorAll('[data-readme]').forEach(function (b) {
-    b.addEventListener('click', function () { openProgramReadme(b.getAttribute('data-readme')); });
+  box.querySelectorAll('[data-db]').forEach(function (b) {
+    b.addEventListener('click', function () { setTab('db'); });
   });
-}
-function openProgramReadme(id) {
-  showModal('README · ' + id, 'Читаю…');
-  api('/api/program_readme?id=' + encodeURIComponent(id), null, function (d) {
-    showModal('README · ' + id + (d.lines ? ' · ' + d.lines + ' строк' : ''), d.text || '(пусто)');
-  }, function (e) { showModal('README · ' + id, 'ошибка: ' + (e.error || '')); });
 }
 function openProgramWindow(id) {
-  api('/wiz_run_gui', { program: id }, function (d) {
-    alert(d.msg || ('окно ' + id + ' запущено'));
-  }, function (e) { alert('не открылось: ' + (e.error || 'нет окна')); });
+  api('/wiz_run_gui', { program: id }, function (d) { alert(d.msg || ('окно ' + id + ' запущено')); },
+    function (e) { alert('не открылось: ' + (e.error || 'нет окна')); });
 }
 function runProgram(id) {
-  api('/prog_run', { prog_id: id, args: '' }, function (d) {
-    alert((d.text || 'запущено').slice(0, 600));
-  }, function (e) { alert('отказ: ' + (e.error || 'нет прав')); });
+  api('/prog_run', { prog_id: id, args: '' }, function (d) { alert((d.text || 'запущено').slice(0, 600)); },
+    function (e) { alert('отказ: ' + (e.error || 'нет прав')); });
 }
-function programState(id) {
-  api('/prog_state', { prog_id: id, tail: 30 }, function (d) {
-    alert((d.text || '—').slice(0, 1500));
-  }, function (e) { alert('нет данных: ' + (e.error || '')); });
+function showProgramSettings(id) {
+  showModal('Настройки · ' + id, 'Читаю…');
+  api('/api/omni/settings?prog=' + encodeURIComponent(id), null, function (d) {
+    showModal('Настройки · ' + id, d.ok ? JSON.stringify(d.data, null, 2) : ('ошибка: ' + (d.error || '')));
+  }, function (e) { showModal('Настройки · ' + id, 'ошибка: ' + (e.error || '')); });
 }
 
 /* ---------- люди ---------- */
@@ -709,186 +607,274 @@ function loadPeople() {
     var box = $('people-list');
     var roles = d.roles || [];
     var sel = $('new-role');
-    if (sel && !sel.options.length) {
-      roles.forEach(function (r) {
-        var o = document.createElement('option'); o.value = r; o.textContent = r; sel.appendChild(o);
-      });
-    }
+    if (sel && !sel.options.length) roles.forEach(function (r) {
+      var o = document.createElement('option'); o.value = r; o.textContent = r; sel.appendChild(o);
+    });
     box.innerHTML = (d.users || []).map(function (u) {
       return '<div class="item"><div class="grow"><div class="t">' + esc(u.login) + '</div>' +
-        '<div class="d">роль: ' + esc(u.role) + ' · был: ' + esc(u.last_seen || '—') + '</div></div>' +
-        '<select data-role-for="' + esc(u.login) + '">' +
-        roles.map(function (r) {
-          return '<option' + (r === u.role ? ' selected' : '') + '>' + esc(r) + '</option>';
-        }).join('') + '</select>' +
-        '<button class="btn sm" data-setrole="' + esc(u.login) + '">Сменить роль</button>' +
-        ((ME && ME.login === u.login) ? '' :
-          '<button class="btn sm danger" data-del-user="' + esc(u.login) + '">Удалить</button>') +
-        '</div>';
+        '<div class="d">роль: ' + esc(u.role) + '</div></div></div>';
     }).join('') || '<div class="empty">нет пользователей</div>';
-    box.querySelectorAll('[data-setrole]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var lg = b.getAttribute('data-setrole');
-        var selEl = box.querySelector('[data-role-for="' + lg + '"]');
-        api('/admin/users', { op: 'role', login: lg, role: selEl.value }, function (r) {
-          $('people-msg').textContent = r.msg || 'готово';
-          loadPeople();
-        }, function (e) { $('people-msg').textContent = 'отказ: ' + (e.error || ''); });
-      });
-    });
-    box.querySelectorAll('[data-del-user]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var lg = b.getAttribute('data-del-user');
-        if (!confirm('Удалить пользователя «' + lg + '»? Доступ будет потерян.')) return;
-        api('/admin/users', { op: 'delete', login: lg }, function (r) {
-          $('people-msg').textContent = r.msg || 'удалено';
-          loadPeople();
-        }, function (e) { $('people-msg').textContent = 'отказ: ' + (e.error || ''); });
-      });
-    });
-  }, function (e) {
-    $('people-list').innerHTML = '<div class="empty">' + esc(e.error || 'нет прав') + '</div>';
-  });
+  }, function (e) { var l = $('people-list'); if (l) l.innerHTML = '<div class="empty">' + esc(e.error || 'нет прав') + '</div>'; });
 }
 function addUser() {
-  api('/admin/users', {
-    op: 'add', login: ($('new-login').value || '').trim(),
-    pw: $('new-pw').value, role: $('new-role').value
-  }, function (d) {
-    $('people-msg').textContent = d.msg || 'готово';
-    $('new-login').value = ''; $('new-pw').value = '';
-    loadPeople();
+  api('/admin/users', { op: 'add', login: ($('new-login').value || '').trim(),
+    pw: $('new-pw').value, role: $('new-role').value }, function (d) {
+    $('people-msg').textContent = d.msg || 'готово'; loadPeople();
   }, function (e) { $('people-msg').textContent = 'отказ: ' + (e.error || ''); });
 }
 
-/* ---------- запуск инструмента (кнопка) ---------- */
-function runTool() {
-  if (!CUR_TOOL) return;
-  if (CUR_TOOL.approval && !confirm('«' + CUR_TOOL.name + '» меняет дом или Creo.\nПодтвердить запуск?')) return;
-  var args = {};
-  Object.keys(CUR_TOOL.params || {}).forEach(function (p) {
-    var el = $('arg-' + p);
-    var v = el ? el.value.trim() : '';
-    if (v) args[p] = v;
-  });
-  var b = $('tool-run-btn');
-  var out = $('tool-result');
-  b.disabled = true;
-  var t0 = Date.now();
-  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  var timer = setInterval(function () {
-    out.textContent = 'Выполняю ' + CUR_TOOL.name + ' … ' +
-      ((Date.now() - t0) / 1000).toFixed(0) + ' с (Esc — отменить)';
-  }, 500);
-  out.style.color = 'var(--muted)';
-  function done(text, isErr) {
-    clearInterval(timer);
-    b.disabled = false;
-    out.style.color = isErr ? 'var(--err)' : 'var(--text)';
-    out.textContent = text;
-  }
-  var opts = { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': TK },
-               body: JSON.stringify({ name: CUR_TOOL.name, args: args }) };
-  if (ctrl) opts.signal = ctrl.signal;
-  CUR_TOOL_ABORT = ctrl;
-  fetch('/tool', opts).then(function (r) {
-    return r.text().then(function (t) {
-      var d = {};
-      try { d = JSON.parse(t); } catch (e) { d = { result: t }; }
-      if (!r.ok) { done('ОТКАЗ: ' + (d.error || ('HTTP ' + r.status)), true); return; }
-      done(d.result || '(пусто)', false);
-    });
-  }).catch(function (e) {
-    if (e.name === 'AbortError') { done('Отменено пользователем', true); return; }
-    done('ошибка связи: ' + e.message, true);
-  });
-}
-
-/* ---------- журнал ---------- */
-function loadLog() {
-  api('/log', null, function (d) {
-    var el = $('log-body');
-    if (el) el.textContent = d.log || '(пусто)';
-    var up = $('log-updated');
-    if (up) up.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
-  });
-}
-
-/* ---------- настройки ---------- */
+/* ---------- настройки (с фолдом по контракту) ---------- */
 function loadSettings() {
   api('/api/models', null, function (mm) {
     var MODELS = mm.models || [];
     api('/settings', null, function (d) {
       var box = $('settings-list');
       var items = d.items || [];
-      box.innerHTML = items.map(function (it, i) {
-        var isBool = (it.type === 'bool') || it.kind === 'bool';
+      var head = '<div class="gbox" data-gkey="settings"><details class="gbox" data-gkey="settings">' +
+        '<summary><span class="tri">▸</span>Группа: глобальные настройки ' +
+        '<button class="btn sm ghost" data-act="fold">▸ свернуть</button></summary>' +
+        '<div class="gbody" style="display:none">' + '</div></details></div>';
+      var listHtml = items.map(function (it, i) {
         var isModel = (it.key === 'llm_model') || String(it.key).indexOf('model_') === 0;
         var input;
-        if (isBool) {
-          input = '<select id="set-' + i + '"><option' + (it.value ? ' selected' : '') + '>да</option>' +
-            '<option' + (!it.value ? ' selected' : '') + '>нет</option></select>';
-        } else if (isModel) {
+        if (isModel) {
           var cur = String(it.value == null ? '' : it.value);
           var opts = ['<option value="">— не задано —</option>'];
-          MODELS.forEach(function (m) {
-            opts.push('<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' +
-              esc(m) + '</option>');
-          });
-          if (cur && MODELS.indexOf(cur) < 0) {
-            opts.push('<option value="' + esc(cur) + '" selected>' + esc(cur) + ' (нет в Ollama)</option>');
-          }
+          MODELS.forEach(function (m) { opts.push('<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'); });
           input = '<select id="set-' + i + '">' + opts.join('') + '</select>';
         } else {
           input = '<input id="set-' + i + '" value="' + esc(it.value == null ? '' : it.value) + '">';
         }
-        var badge = it.used === false ? '<span class="badge warn" title="ключ не читается кодом агента — задел">не влияет</span>' : '';
         return '<div class="item"><div class="grow"><div class="t">' + esc(it.name || it.key) + '</div>' +
-          '<div class="d">' + esc(it.space || '') + ' · ' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' +
-          badge + input + '<button class="btn sm" data-set="' + i + '">Применить</button></div>';
+          '<div class="d">' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' +
+          input + '<button class="btn sm" data-set="' + i + '">Применить</button></div>';
       }).join('') || '<div class="empty">настроек нет</div>';
+      box.innerHTML = head + listHtml;
       box.querySelectorAll('[data-set]').forEach(function (b) {
         b.addEventListener('click', function () {
           var i = parseInt(b.getAttribute('data-set'), 10);
           var it = items[i];
-          var raw = $('set-' + i).value;
-          var val = raw;
-          if (it.type === 'int') val = parseInt(raw, 10) || 0;
-          if (it.type === 'float') val = parseFloat(String(raw).replace(',', '.')) || 0;
-          if (it.type === 'bool') val = (raw === 'да');
-          if (it.type === 'list') val = String(raw).split(/[;,]/).map(function (x) { return x.trim(); })
-            .filter(function (x) { return x; });
-          api('/setcfg', { key: it.key, value: val }, function () {
-            b.textContent = '✓ применено';
-            setTimeout(function () { b.textContent = 'Применить'; }, 1400);
-            if (it.key === 'llm_model') loadStatus();
-          }, function (e) {
-            b.textContent = 'Отказ';
-            b.title = e.error || '';
-            setTimeout(function () { b.textContent = 'Применить'; }, 1800);
-          });
+          api('/setcfg', { key: it.key, value: $('set-' + i).value }, function () {
+            b.textContent = '✓';
+          }, function (e) { b.textContent = 'Отказ'; b.title = e.error || ''; });
         });
       });
+    }, function () { var st = $('settings-list'); if (st) st.innerHTML = '<div class="empty">не удалось</div>'; });
+  }, function () { var st = $('settings-list'); if (st) st.innerHTML = '<div class="empty">нет моделей</div>'; });
+}
+
+/* ---------- живой мост к роутеру ---------- */
+function rget(u, cb) {
+  fetch(ROUTER + u, { headers: { 'X-Token': TK } }).then(function (r) { return r.json(); })
+    .then(function (d) { if (cb) cb(d); }).catch(function (e) { if (cb) cb({ error: e.message }); });
+}
+function setBar(barId, valId, val, max, txt) {
+  var b = $(barId), v = $(valId);
+  if (!b || !v) return;
+  var p = max > 0 ? Math.min(100, val / max * 100) : 0;
+  b.style.width = p + '%';
+  b.className = p > 90 ? 'hot' : (p > 70 ? 'warm' : '');
+  v.textContent = txt;
+}
+function loadRouter() {
+  rget('/gateway/status', function (s) {
+    var chip = $('router-chip');
+    if (chip) chip.textContent = 'статус: ' + (s.program || '—');
+    var def = $('rt-default'); if (def) def.textContent = s.default || '—';
+    var act = $('rt-active'); if (act) act.textContent = s.active || s.default || '—';
+    var prov = $('rt-provlist');
+    if (prov) prov.innerHTML = (s.providers || []).map(function (p) {
+      return '<div class="pcard"><span class="dot ' + (p.available ? 'on' : '') + '"></span>' +
+        '<div class="grow"><b>' + esc(p.name) + '</b> <span class="meta">' + esc(p.type || 'cloud') + '</span></div></div>';
+    }).join('') || '<div class="empty">провайдеров нет</div>';
+    var rs = $('rt-providers');
+    if (rs) rs.innerHTML = (s.providers || []).map(function (p) {
+      return '<div class="item"><div class="grow"><div class="name">' + esc(p.name) + '</div></div></div>';
+    }).join('');
+    if (!s.ok && s.error) { var c2 = $('router-chip'); if (c2) c2.textContent = 'роутер: ' + s.error; }
+  });
+  rget('/ui/hw', function (h) {
+    if (!h || !h.ok) return;
+    setBar('rt-vrambar', 'rt-vramv', h.vram_used_mib, 16384, h.vram_used_mib + ' MiB');
+    var ram = h.ram || {};
+    setBar('rt-rambar', 'rt-ramv', ram.load_pct || 0, 100, (ram.load_pct || 0) + '%');
+    setBar('rt-cpubar', 'rt-cpuval', h.cpu_pct || 0, 100, (h.cpu_pct || 0) + '%');
+    var mem = $('router-memchip'); if (mem) mem.textContent = 'VRAM ' + h.vram_used_mib + ' MiB';
+    var misc = $('rt-misc'); if (misc) misc.textContent = 'control-порт: ' + (h.control_port || 'нет живого');
+  });
+  var selR = $('rt-role');
+  if (selR && selR.options.length <= 1) {
+    ['chat', 'subagent', 'translate'].forEach(function (r) {
+      var o = document.createElement('option'); o.value = r; o.textContent = r; selR.appendChild(o);
     });
-  }, function () {
-    var st = $('settings-list');
-    if (st) st.innerHTML = '<div class="empty">не удалось получить список моделей</div>';
+  }
+}
+function routerApply() {
+  var selR = $('rt-role'), model = ($('rt-model') || {}).value || '';
+  if (!selR || !model) return;
+  api('/api/omni/settings', { prog: 'agent', key: 'model_' + selR.value, value: model }, function (d) {
+    var msg = $('rt-msg');
+    if (msg) msg.textContent = d.ok ? ('применено: ' + selR.value + ' → ' + model + ' · бэкап ' + (d.data && d.data.backup)) : ('отказ: ' + (d.error || ''));
+  }, function (e) { var msg = $('rt-msg'); if (msg) msg.textContent = 'отказ: ' + (e.error || 'нет прав'); });
+}
+
+/* ---------- инспектор БД ---------- */
+var DB_ROWS = [], DB_COLS = [];
+function loadDb() {
+  api('/api/omni/db?db=' + encodeURIComponent(($('db-select') || {}).value || 'agent.sqlite'), null, function (d) {
+    var box = $('db-tables');
+    if (!box) return;
+    if (!d.ok) { box.innerHTML = '<div class="empty">' + esc(d.error || '') + '</div>'; return; }
+    var tables = d.data && d.data.tables ? d.data.tables : {};
+    box.innerHTML = Object.keys(tables).map(function (name) {
+      var t = tables[name];
+      return '<div class="item"><div class="grow"><div class="name">' + esc(name) + '</div>' +
+        '<div class="d">' + (t.rows || 0) + ' строк · ' + (t.columns || []).length + ' колонок</div></div>' +
+        '<button class="btn sm ghost" data-peek="' + esc(name) + '">SELECT * LIMIT 20</button></div>';
+    }).join('') || '<div class="empty">таблиц нет</div>';
+    box.querySelectorAll('[data-peek]').forEach(function (b) {
+      b.addEventListener('click', function () { runDbQuery('SELECT * FROM ' + b.getAttribute('data-peek') + ' LIMIT 20'); });
+    });
+  });
+}
+function runDbQuery(sql) {
+  var db = (($('db-select') || {}).value) || 'agent.sqlite';
+  api('/api/omni/db', { db: db, sql: sql, limit: parseInt(($('db-limit') || {}).value || '100', 10) }, function (d) {
+    var out = $('db-out');
+    if (!d.ok) { if (out) out.textContent = 'запрос: ' + (d.error || ''); return; }
+    DB_COLS = d.data.columns || [];
+    DB_ROWS = d.data.rows || [];
+    renderDbTable();
+    fillChartCol();
+    renderChart();
+    if (out) out.textContent = 'строк: ' + (d.data.count || 0) + ' · лимит ' + (d.data.limit || 100);
+  }, function (e) { var out = $('db-out'); if (out) out.textContent = 'ошибка: ' + (e.error || ''); });
+}
+function renderDbTable() {
+  var t = $('db-results');
+  if (!t) return;
+  var head = '<tr><th>#</th>' + DB_COLS.map(function (c, i) {
+    return '<th data-col="' + i + '">' + esc(c) + '</th>';
+  }).join('') + '</tr>';
+  var body = DB_ROWS.map(function (r, ri) {
+    return '<tr><td>' + (ri + 1) + '</td>' + r.map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>';
+  }).join('');
+  t.innerHTML = head + body;
+  t.querySelectorAll('th[data-col]').forEach(function (th) {
+    th.addEventListener('click', function () { sortDb(parseInt(th.getAttribute('data-col'), 10), th); });
+  });
+}
+function sortDb(colIdx, th) {
+  DB_ROWS.sort(function (a, b) {
+    var x = a[colIdx], y = b[colIdx];
+    var nx = parseFloat(x), ny = parseFloat(y);
+    if (!isNaN(nx) && !isNaN(ny)) return nx - ny;
+    return String(x) < String(y) ? -1 : 1;
+  });
+  var t = $('db-results');
+  if (!t) return;
+  var head = t.querySelector('tr');
+  t.innerHTML = head.innerHTML;
+  head.querySelectorAll('th').forEach(function (h) { if (h === th) h.className = 'sorted'; });
+  renderDbTable();
+}
+function fillChartCol() {
+  var sel = $('chart-col');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">— колонка —</option>';
+  DB_COLS.forEach(function (c, i) {
+    var numeric = DB_ROWS.some(function (r) { return !isNaN(parseFloat(r[i])); });
+    if (numeric) { var o = document.createElement('option'); o.value = i; o.textContent = c; sel.appendChild(o); }
+  });
+  if (DB_COLS.length) sel.value = '0';
+}
+function renderChart() {
+  var svg = $('chart');
+  if (!svg) return;
+  var sel = $('chart-col');
+  var ci = sel ? parseInt(sel.value, 10) : 0;
+  if (isNaN(ci) || !DB_ROWS.length) { svg.innerHTML = ''; return; }
+  var data = DB_ROWS.map(function (r) { return parseFloat(r[ci]) || 0; });
+  var max = Math.max.apply(null, data) || 1;
+  var W = 400, H = 220, kind = ($('chart-kind') || {}).value || 'bar';
+  if (kind === 'bar') {
+    var n = Math.min(data.length, 20);
+    var bw = W / n;
+    var parts = data.slice(0, n).map(function (v, i) {
+      var h = Math.round((v / max) * (H - 20));
+      return '<rect x="' + (i * bw + 2) + '" y="' + (H - h - 10) + '" width="' + (bw - 4) +
+        '" height="' + h + '" fill="' + PALETTE[i % PALETTE.length] + '"></rect>';
+    }).join('');
+    svg.innerHTML = parts;
+  } else {
+    var total = data.reduce(function (s, v) { return s + v; }, 0) || 1;
+    var cx = 110, cy = 110, R = 90, off = -Math.PI / 2, parts = [];
+    data.slice(0, 12).forEach(function (v, i) {
+      var ang = (v / total) * 2 * Math.PI;
+      var a0 = off, a1 = off + ang; off = a1;
+      var x0 = cx + R * Math.cos(a0), y0 = cy + R * Math.sin(a0);
+      var x1 = cx + R * Math.cos(a1), y1 = cy + R * Math.sin(a1);
+      var large = ang > Math.PI ? 1 : 0;
+      parts.push('<path d="M' + cx + ',' + cy + ' L' + x0.toFixed(1) + ',' + y0.toFixed(1) +
+        ' A' + R + ',' + R + ' 0 ' + large + ' 1 ' + x1.toFixed(1) + ',' + y1.toFixed(1) + ' Z" fill="' +
+        PALETTE[i % PALETTE.length] + '"></path>');
+    });
+    svg.innerHTML = parts;
+    var legend = $('chart-legend');
+    if (legend) legend.innerHTML = 'сумма: <b>' + total + '</b>';
+  }
+}
+
+/* ---------- диагностика ---------- */
+var DIAG_PROG = '';
+function loadDiag() {
+  api('/api/health', null, function (d) {
+    var w = d.watchdog || {};
+    var st = $('watch-state'); if (st) st.textContent = w.alive ? 'жив' : 'не найден';
+    var pid = $('watch-pid'); if (pid) pid.textContent = w.pid || '—';
+    var start = $('watch-started'); if (start) start.textContent = w.started || '—';
+    var hr = $('health-router'); if (hr) hr.textContent = d.router ? 'жив (11510)' : 'нет';
+    var ho = $('health-ollama'); if (ho) ho.textContent = d.ollama ? 'жив (11434)' : 'нет';
+    var up = $('diag-updated'); if (up) up.textContent = 'обновлено ' + (d.stamp || '—');
+  });
+  var sel = $('diag-prog');
+  if (sel && sel.options.length <= 1) {
+    api('/api/omni/settings?prog=agent', null, function (d) { if (d.ok && d.data) { /* keep */ } });
+  }
+  api('/api/omni/reports', null, function (d) {
+    var box = $('diag-reports');
+    if (!box) return;
+    var rep = d.data || [];
+    box.innerHTML = rep.map(function (r) {
+      return '<div class="item"><div class="grow"><div class="name">' + esc(r.name) + '</div>' +
+        '<div class="d">' + (r.size || 0) + ' Б · ' + esc(r.mtime) + '</div></div></div>';
+    }).join('') || '<div class="empty">отчётов нет</div>';
+  });
+  loadDiagLog();
+}
+function loadDiagLog() {
+  var prog = DIAG_PROG || 'agent';
+  api('/api/omni/logs', { prog: prog, tail: 40, search: ($('diag-search') || {}).value || '' }, function (d) {
+    var el = $('diag-log');
+    if (!el) return;
+    if (!d.ok) { el.textContent = 'логов нет: ' + prog; return; }
+    var tail = (d.data && d.data.tail) ? d.data.tail : [];
+    var m = (d.data && d.data.matches) ? d.data.matches : [];
+    el.textContent = (m.length ? m.join('\n') : tail.join('\n'));
   });
 }
 
 /* ---------- вход ---------- */
 function showApp() {
-  $('login-screen').style.display = 'none';
-  $('app').style.display = 'flex';
+  var ls = $('login-screen'); if (ls) ls.style.display = 'none';
+  var app = $('app'); if (app) app.style.display = 'flex';
   loadStatus();
   loadPrograms(true);
   loadModels();
   refreshSpark();
   setTab('chat');
   var ci = $('chat-input'); if (ci) ci.focus();
-  if (!$('chat-msgs').children.length) {
-    chatAdd('Здравствуйте. Я агент дома: спросите что угодно или откройте «Инструменты».', false);
-  }
+  if (!$('chat-msgs').children.length) chatAdd('Здравствуйте. Спросите агента.', false);
 }
 function login() {
   var lg = ($('login-login').value || '').trim();
@@ -896,31 +882,35 @@ function login() {
   $('login-err').style.display = 'none';
   api('/login', { login: lg, pw: pw }, function (d) {
     if (!d.ok) { $('login-err').style.display = 'block'; return; }
-    TK = d.token;
-    localStorage.setItem('agent_token', TK);
-    ME = d;
-    showApp();
+    TK = d.token; localStorage.setItem('agent_token', TK); ME = d; showApp();
   }, function () { $('login-err').style.display = 'block'; });
 }
 function register() {
   var lg = ($('login-login').value || '').trim();
   var pw = $('login-pw').value || '';
-  api('/register', { login: lg, pw: pw }, function (d) {
-    alert(d.msg || 'готово');
-  }, function (e) { alert('регистрация: ' + (e.error || 'только админ')); });
+  api('/register', { login: lg, pw: pw }, function (d) { alert(d.msg || 'готово'); },
+    function (e) { alert('регистрация: ' + (e.error || 'только админ')); });
 }
 function logout() {
-  TK = ''; ME = null;
-  localStorage.removeItem('agent_token');
-  $('app').style.display = 'none';
-  $('login-screen').style.display = 'flex';
-  $('chat-msgs').innerHTML = '';
+  TK = ''; ME = null; localStorage.removeItem('agent_token');
+  var app = $('app'); if (app) app.style.display = 'none';
+  var ls = $('login-screen'); if (ls) ls.style.display = 'flex';
+  var box = $('chat-msgs'); if (box) box.innerHTML = '';
 }
 
 /* ---------- инициализация ---------- */
 window.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('.sb-item').forEach(function (i) {
     i.addEventListener('click', function () { setTab(i.getAttribute('data-tab')); });
+  });
+  document.querySelectorAll('[data-tab-jump]').forEach(function (b) {
+    b.addEventListener('click', function () { setTab(b.getAttribute('data-tab-jump')); });
+  });
+  var sbtn = $('sb-collapse');
+  if (sbtn) sbtn.addEventListener('click', function () { $('sidebar').classList.toggle('collapsed'); });
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-act]');
+    if (el) dispatch(el);
   });
   $('btn-do-login').addEventListener('click', login);
   $('btn-do-reg').addEventListener('click', register);
@@ -929,6 +919,11 @@ window.addEventListener('DOMContentLoaded', function () {
   $('btn-send').addEventListener('click', chatSend);
   $('btn-stop').addEventListener('click', chatStop);
   $('btn-clear-output').addEventListener('click', chatClear);
+  $('chat-attach-btn').addEventListener('click', function () { $('chat-attach').click(); });
+  $('chat-attach').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    $('chat-attach-name').textContent = f ? f.name : '';
+  });
   $('btn-refresh').addEventListener('click', function () { loadStatus(); loadPrograms(true); });
   $('tool-search').addEventListener('input', renderTools);
   $('tool-group').addEventListener('change', renderTools);
@@ -936,46 +931,39 @@ window.addEventListener('DOMContentLoaded', function () {
   $('programs-search').addEventListener('input', function () { loadPrograms(); });
   $('people-refresh').addEventListener('click', loadPeople);
   $('btn-add-user').addEventListener('click', addUser);
-  $('logs-refresh').addEventListener('click', loadLog);
   $('settings-refresh').addEventListener('click', loadSettings);
-  var msel = $('model-select');
-  if (msel) msel.addEventListener('change', modelChanged);
-  var rch = $('run-checks');
-  if (rch) rch.addEventListener('click', function () { maintRun('checks_run', { scope: '' }, 'Проверки дома'); });
-  var rchh = $('run-checks-house');
-  if (rchh) rchh.addEventListener('click', function () { maintRun('checks_run', { scope: 'house' }, 'Проверки house'); });
-  var cl = $('btn-checks-list');
-  if (cl) cl.addEventListener('click', function () { maintRun('checks_list', {}, 'Список проверок'); });
-  var gs = $('btn-git-status');
-  if (gs) gs.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
-  var gp = $('btn-git-pull');
-  if (gp) gp.addEventListener('click', function () { maintRun('git_pull', {}, 'Обновление (git pull)'); });
-  var mr = $('maint-refresh');
-  if (mr) mr.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
+  var msel = $('model-select'); if (msel) msel.addEventListener('change', modelChanged);
+  var cms = $('chat-mode'); if (cms) cms.addEventListener('change', modeChanged);
+  var run = $('run-checks'); if (run) run.addEventListener('click', function () { maintRun('checks_run', { scope: '' }, 'Проверки дома'); });
+  var cl = $('btn-checks-list'); if (cl) cl.addEventListener('click', function () { maintRun('checks_list', {}, 'Список проверок'); });
+  var gs = $('btn-git-status'); if (gs) gs.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
+  var gp = $('btn-git-pull'); if (gp) gp.addEventListener('click', function () { maintRun('git_pull', {}, 'Обновление (git pull)'); });
+  var mr = $('maint-refresh'); if (mr) mr.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
   var rr = $('rules-refresh'); if (rr) rr.addEventListener('click', loadRules);
   var ra = $('rule-add'); if (ra) ra.addEventListener('click', ruleAdd);
   var rs = $('rules-save'); if (rs) rs.addEventListener('click', function () { rulesSave(); });
   var ns = $('btn-new-session'); if (ns) ns.addEventListener('click', newSession);
   var ho = $('btn-handover'); if (ho) ho.addEventListener('click', handover);
-  var chr = $('chat-rules'); if (chr) chr.addEventListener('click', function () { setTab('rules'); });
-  var chh = $('chat-handover'); if (chh) chh.addEventListener('click', handover);
-  var chn = $('chat-new'); if (chn) chn.addEventListener('click', newSession);
-  var chl = $('chat-reload'); if (chl) chl.addEventListener('click', function () { location.reload(true); });
   var mc = $('modal-close'); if (mc) mc.addEventListener('click', closeModal);
   var md = $('modal'); if (md) md.addEventListener('click', function (e) { if (e.target === md) closeModal(); });
-  var oh = $('ov-handover'); if (oh) oh.addEventListener('click', handover);
-  var onw = $('ov-new'); if (onw) onw.addEventListener('click', newSession);
-  var cms = $('chat-mode'); if (cms) cms.addEventListener('change', modeChanged);
+  var rt = $('rt-apply'); if (rt) rt.addEventListener('click', routerApply);
+  var db = $('db-run'); if (db) db.addEventListener('click', function () { runDbQuery(($('db-sql').value || '').trim()); });
+  $('db-refresh').addEventListener('click', loadDb);
+  $('chart-kind').addEventListener('change', renderChart);
+  $('chart-col').addEventListener('change', renderChart);
+  $('diag-refresh').addEventListener('click', loadDiag);
+  $('diag-log-run').addEventListener('click', loadDiagLog);
+  $('db-select').addEventListener('change', loadDb);
+  $('diag-prog').addEventListener('change', function (e) { DIAG_PROG = e.target.value; loadDiagLog(); });
   document.addEventListener('keydown', function (e) {
-    if (e.ctrlKey && e.key.toLowerCase() === 'k') {
-      e.preventDefault(); setTab('tools');
-      var f = $('tool-search'); if (f) f.focus();
-    }
+    if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setTab('tools'); var f = $('tool-search'); if (f) f.focus(); }
     if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); chatSend(); }
     if (e.key === 'Escape') {
       if ($('modal') && $('modal').style.display === 'flex') { closeModal(); return; }
-      if (STREAM_CTRL) chatStop();   // отменяем ТОЛЬКО активный поток, не мешаем остальному
+      if (STREAM_CTRL) chatStop();
     }
   });
-  if (hasToken()) showApp(); else $('login-screen').style.display = 'flex';
+  if (hasToken()) showApp(); else { var ls = $('login-screen'); if (ls) ls.style.display = 'flex'; }
+  setInterval(pollSteps, 2000);
+  setInterval(function () { if (hasToken()) loadRouter(); }, 4000);
 });

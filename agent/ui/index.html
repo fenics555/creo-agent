@@ -4,209 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
-<meta name="ui-ver" content="21">
-<title>АГЕНТ v15 — пульт дома</title>
-<style>
-:root{
-  --bg:#1b1d21; --bg2:#202327; --panel:#252a30; --panel2:#2c3238; --line:#3a4149;
-  --text:#e6e9ed; --muted:#98a2ad; --accent:#3d8bfd; --accent2:#2f6fce;
-  --ok:#4ec9b0; --warn:#e2c08d; --err:#f48771; --radius:10px;
-  --font:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-  --mono:"Cascadia Mono",Consolas,"Courier New",monospace;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%}
-body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:13.5px;line-height:1.45;overflow:hidden}
-button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
-input,select,textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;outline:none}
-input:focus,select:focus,textarea:focus{border-color:var(--accent)}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:#3c444d;border-radius:6px}
-::-webkit-scrollbar-thumb:hover{background:#4a545e}
-::-webkit-scrollbar-track{background:transparent}
-
-#login-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(1200px 600px at 50% -10%,#2a3d57 0%,var(--bg) 60%);z-index:50}
-.login-card{width:360px;background:var(--panel);border:1px solid var(--line);border-radius:16px;
-  padding:28px 26px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
-.login-card h1{font-size:19px;font-weight:600;margin-bottom:4px}
-.login-card .sub{color:var(--muted);font-size:12.5px;margin-bottom:20px}
-.login-row{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
-.login-row label{font-size:12px;color:var(--muted)}
-.login-actions{display:flex;gap:10px;margin-top:16px}
-.btn{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;
-  background:var(--panel2);border:1px solid var(--line);transition:.15s;white-space:nowrap}
-.btn:hover{background:#343b43;border-color:#4a545e}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn.primary:hover{background:var(--accent2)}
-.btn.ghost{background:transparent}
-.btn.danger{color:var(--err);border-color:#5a3a36}
-.btn.sm{padding:5px 10px;font-size:12px}
-.login-err{display:none;margin-top:12px;color:var(--err);font-size:12.5px}
-
-#app{display:none;height:100%;flex-direction:column}
-#top{display:flex;align-items:center;gap:14px;padding:0 14px;height:48px;
-  background:var(--bg2);border-bottom:1px solid var(--line);flex:0 0 auto}
-.brand{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.2px}
-.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--ok);box-shadow:0 0 10px var(--ok)}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;
-  background:var(--panel);border:1px solid var(--line);color:var(--muted);font-size:12px}
-.pill b{color:var(--text);font-weight:600}
-.spacer{flex:1}
-.ind{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
-.ind .lamp{width:8px;height:8px;border-radius:50%;background:#5a636d}
-.ind.up .lamp{background:var(--ok);box-shadow:0 0 8px rgba(78,201,176,.7)}
-.ind.down .lamp{background:var(--err)}
-.user-chip{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);
-  border-radius:999px;padding:3px 4px 3px 12px;font-size:12px}
-.avatar{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;
-  display:grid;place-items:center;font-size:11px;font-weight:700}
-
-#main{display:flex;flex:1;min-height:0}
-#sidebar{width:200px;flex:0 0 auto;background:var(--bg2);border-right:1px solid var(--line);
-  padding:10px 8px;display:flex;flex-direction:column;gap:3px;overflow:auto}
-.sb-item{display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;color:var(--muted)}
-.sb-item:hover{background:var(--panel);color:var(--text)}
-.sb-item.active{background:var(--panel2);color:var(--text);box-shadow:inset 2px 0 0 var(--accent)}
-.sb-item .ico{width:18px;text-align:center;opacity:.9}
-.sb-sep{height:1px;background:var(--line);margin:8px 4px}
-.sb-hint{color:var(--muted);font-size:11px;padding:6px 11px;line-height:1.5}
-</style>
-<style>
-/* ---------- рабочая область ---------- */
-#center{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
-.screen{display:none;flex-direction:column;min-height:0;height:100%;padding:16px 18px;overflow:auto}
-.screen.active{display:flex}
-.screen-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
-.screen-head h2{font-size:16px;font-weight:600}
-.screen-head .sub{color:var(--muted);font-size:12px}
-.grid{display:grid;gap:12px}
-.kpi{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
-.card h3{font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
-.kpi-val{font-size:22px;font-weight:600;line-height:1.15}
-.kpi-sub{color:var(--muted);font-size:11.5px;margin-top:4px}
-.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;
-  background:var(--panel2);border:1px solid var(--line);color:var(--muted)}
-.badge.ok{color:var(--ok);border-color:#2f5b52}
-.badge.err{color:var(--err);border-color:#5a3a36}
-.badge.warn{color:var(--warn);border-color:#5b4f36}
-.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.list{display:flex;flex-direction:column;gap:8px}
-.item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);
-  border-radius:9px;background:var(--panel);transition:.12s}
-.item:hover{border-color:#4a545e;background:var(--panel2)}
-.item .t{font-weight:600}
-.item .d{color:var(--muted);font-size:12px}
-.item .grow{flex:1;min-width:0}
-.item .name{font-family:var(--mono);font-size:12.5px;color:var(--accent)}
-.mono{font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word}
-pre.out{background:#171a1e;border:1px solid var(--line);border-radius:9px;padding:12px;
-  max-height:46vh;overflow:auto;font-family:var(--mono);font-size:12px;white-space:pre-wrap}
-.empty{color:var(--muted);text-align:center;padding:26px 10px;font-size:12.5px}
-.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
-.toolbar input[type=search]{flex:1;min-width:180px}
-/* чат */
-#screen-chat{padding:0}
-#chat-msgs{flex:1;overflow:auto;padding:18px 20px;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:min(760px,88%);padding:11px 14px;border-radius:12px;border:1px solid var(--line);
-  background:var(--panel);white-space:pre-wrap;word-break:break-word}
-.msg.me{align-self:flex-end;background:#2b3a52;border-color:#3b5271}
-.msg .meta{display:block;color:var(--muted);font-size:11px;margin-top:6px}
-#chat-input-area{border-top:1px solid var(--line);background:var(--bg2);padding:12px 16px;
-  display:flex;gap:10px;align-items:stretch}
-#chat-input{flex:1;min-height:52px;max-height:180px;resize:vertical}
-.chat-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:430px}
-.ctx-warn{padding:8px 16px;background:#3a2f1f;border-bottom:1px solid #5b4f36;color:var(--warn);
-  font-size:12px;line-height:1.4}
-.ctx-warn.danger{background:#3a2420;border-color:#5a3a36;color:var(--err)}
-.chat-head{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);
-  background:var(--bg2);flex-wrap:wrap;flex:0 0 auto}
-.chat-head b{font-size:13px}
-.chat-head .sub{color:var(--muted);font-size:11.5px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;
-  justify-content:center;z-index:80;padding:24px}
-.modal-card{width:min(960px,100%);max-height:90vh;display:flex;flex-direction:column;
-  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;
-  box-shadow:0 20px 60px rgba(0,0,0,.5)}
-.modal-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-.modal-card .out{max-height:68vh}
-/* правая панель */
-#right{width:290px;flex:0 0 auto;background:var(--bg2);border-left:1px solid var(--line);
-  padding:12px;overflow:auto;display:flex;flex-direction:column;gap:10px}
-#right h3{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
-.stat-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px dashed #31373d}
-.stat-row:last-child{border-bottom:none}
-.stat-row span:last-child{color:var(--text);font-family:var(--mono);font-size:11.5px}
-kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
-  padding:1px 6px;font-family:var(--mono);font-size:11px}
-/* формы */
-.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
-.field label{font-size:12px;color:var(--muted)}
-.field .hint{font-size:11px;color:var(--muted);opacity:.8}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-/* ---------- инфографика и модель ---------- */
-.model-pick{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);
-  border-radius:999px;padding:2px 6px 2px 10px}
-.model-pick .ico{font-size:13px;opacity:.9}
-.model-pick select{background:transparent;border:none;padding:4px 6px;font-size:12.5px;max-width:260px}
-.model-pick select:disabled{opacity:.55;cursor:not-allowed}
-.model-pick.pulse{animation:pulse 1.2s ease}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,139,253,.55)}100%{box-shadow:0 0 0 12px rgba(61,139,253,0)}}
-.donut-wrap{position:relative;width:150px;height:150px;margin:2px auto 0}
-.donut{width:150px;height:150px;transform:rotate(-90deg)}
-.donut path{transition:opacity .15s}
-.donut path:hover{opacity:.75}
-.donut-center{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.donut-center b{font-size:19px;line-height:1.1}
-.donut-center span{display:block;color:var(--muted);font-size:10.5px;letter-spacing:.04em}
-.bars{display:flex;flex-direction:column;gap:7px}
-.bar-row{display:grid;grid-template-columns:150px 1fr 40px;gap:10px;align-items:center;font-size:12px}
-.bar-track{height:9px;border-radius:99px;background:#171a1e;border:1px solid var(--line);overflow:hidden}
-.bar-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#3d8bfd,#59b0ff)}
-.bar-row .n{color:var(--muted);text-align:right;font-family:var(--mono);font-size:11px}
-.progress{height:10px;border-radius:99px;background:#171a1e;border:1px solid var(--line);overflow:hidden}
-.progress i{display:block;height:100%;width:0;border-radius:99px;
-  background:linear-gradient(90deg,var(--ok),#7ee0c9);transition:width .4s ease}
-.spark{width:100%;height:60px}
-.spark polyline{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
-.spark circle{fill:var(--accent)}
-.legend-item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
-.legend-item i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}
-.legend-item b{color:var(--text);font-weight:600}
-.card{box-shadow:0 2px 14px rgba(0,0,0,.16)}
-.kpi .card{background:linear-gradient(160deg,#272d34 0%,#22272c 100%)}
-.streaming .msg:last-child{border-color:var(--accent);box-shadow:0 0 0 1px rgba(61,139,253,.25)}
-.typing:after{content:'▍';animation:blink 1s steps(1) infinite;color:var(--accent)}
-@keyframes blink{50%{opacity:0}}
-.dots i{display:inline-block;width:6px;height:6px;margin-right:3px;border-radius:50%;
-  background:var(--accent);animation:bounce 1.2s infinite}
-.dots i:nth-child(2){animation-delay:.15s}
-.dots i:nth-child(3){animation-delay:.3s}
-@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}
-.tmr{color:var(--muted);font-weight:600}
-.mini-ctx{display:inline-block;width:110px;height:8px;border-radius:99px;background:#171a1e;
-  border:1px solid var(--line);overflow:hidden;vertical-align:middle}
-.mini-ctx i{display:block;height:100%;width:0;border-radius:99px;
-  background:linear-gradient(90deg,var(--ok),#7ee0c9);transition:width .4s ease}
-.mini-ctx.warn i{background:linear-gradient(90deg,var(--warn),#f0d9a8)}
-.mini-ctx.danger i{background:linear-gradient(90deg,var(--err),#f6b0a3)}
-.mode-pick{display:inline-flex;align-items:center;background:var(--panel);border:1px solid var(--line);
-  border-radius:999px;padding:2px 6px}
-.mode-pick select{background:transparent;border:none;padding:3px 4px;font-size:12px}
-.think{margin-top:8px;border-top:1px dashed #3a4149;padding-top:6px;color:var(--muted);font-size:12px}
-.think summary{cursor:pointer;color:var(--muted);font-size:11.5px;user-select:none}
-.think .mono{margin-top:6px;max-height:180px;overflow:auto;color:#b9c2cc;font-size:11.5px}
-@media (max-width:1100px){#right{display:none}}
-@media (max-width:820px){#sidebar{width:64px}.sb-item span.lbl,.sb-hint{display:none}}
-</style>
+<meta name="ui-ver" content="22">
+<title>АГЕНТ v16 — витрина дома (порт 8765)</title>
+<link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>
 <!-- ЭКРАН ВХОДА -->
 <div id="login-screen">
   <form class="login-card" onsubmit="return false">
-    <h1>АГЕНТ v15</h1>
-    <div class="sub">Пульт дома: чат, инструменты, программы, диагностика</div>
+    <h1>АГЕНТ v16</h1>
+    <div class="sub">Пульт дома: чат, роутер, подпрограммы, базы, диагностика</div>
     <div class="login-row"><label for="login-login">Логин</label>
       <input id="login-login" placeholder="логин" autocomplete="username"></div>
     <div class="login-row"><label for="login-pw">Пароль</label>
@@ -222,7 +29,7 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
 <!-- ПРИЛОЖЕНИЕ -->
 <div id="app">
   <header id="top">
-    <div class="brand"><span class="dot"></span> АГЕНТ v15</div>
+    <div class="brand"><span class="dot"></span> АГЕНТ v16</div>
     <span class="pill" id="pill-model" style="display:none">модель: <b>—</b></span>
     <label class="model-pick" title="Модель дома — смена применяется сразу (только админ)">
       <span class="ico">🧠</span>
@@ -234,6 +41,7 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
     <span class="ind" id="ind-ollama"><span class="lamp"></span>Ollama</span>
     <span class="ind" id="ind-creoson"><span class="lamp"></span>Creoson</span>
     <span class="ind" id="ind-agent"><span class="lamp"></span>Агент</span>
+    <span class="ind" id="ind-router"><span class="lamp"></span>Роутер</span>
     <span class="user-chip" id="user-block" style="display:none">
       <span class="user-name" id="user-name">—</span>
       <span class="avatar" id="user-avatar">?</span>
@@ -243,15 +51,19 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
 
   <div id="main">
     <nav id="sidebar">
+      <div class="sb-top"><span class="h">Навигация</span>
+        <button class="btn sm ghost" id="sb-collapse" title="Свернуть меню">▾</button></div>
       <button class="sb-item" data-tab="overview"><span class="ico">▦</span><span class="lbl">Обзор</span></button>
-      <button class="sb-item active" data-tab="chat"><span class="ico">💬</span><span class="lbl">Чат</span></button>
+      <button class="sb-item active" data-tab="chat"><span class="ico">💬</span><span class="lbl">Чат / Помощник</span></button>
+      <button class="sb-item" data-tab="router"><span class="ico">🔀</span><span class="lbl">AI-Роутер (11510)</span></button>
       <button class="sb-item" data-tab="tools"><span class="ico">🧰</span><span class="lbl">Инструменты</span></button>
-      <button class="sb-item" data-tab="programs"><span class="ico">🧩</span><span class="lbl">Программы</span></button>
+      <button class="sb-item" data-tab="programs"><span class="ico">🧩</span><span class="lbl">Подпрограммы</span></button>
+      <button class="sb-item" data-tab="db"><span class="ico">🗄</span><span class="lbl">Инспектор БД</span></button>
       <button class="sb-item" data-tab="people"><span class="ico">👥</span><span class="lbl">Люди</span></button>
+      <button class="sb-item" data-tab="diag"><span class="ico">🩺</span><span class="lbl">Логи / Диагностика</span></button>
+      <div class="sb-sep"></div>
       <button class="sb-item" data-tab="maint"><span class="ico">🛠</span><span class="lbl">Обслуживание</span></button>
       <button class="sb-item" data-tab="rules"><span class="ico">📕</span><span class="lbl">Правила</span></button>
-      <div class="sb-sep"></div>
-      <button class="sb-item" data-tab="logs"><span class="ico">📜</span><span class="lbl">Журнал</span></button>
       <button class="sb-item" data-tab="settings"><span class="ico">⚙</span><span class="lbl">Настройки</span></button>
       <div class="sb-sep"></div>
       <div class="sb-hint">Ctrl+K — поиск инструмента<br>Ctrl+Enter — отправить<br>Esc — стоп ответа</div>
@@ -291,22 +103,19 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
               <button class="btn sm" id="ov-handover" title="Сохранить диалог в файл для продолжения">Эстафета</button>
               <button class="btn sm ghost" id="ov-new" title="Очистить историю диалога — контекст с нуля">Новая сессия</button>
             </div>
-            <div class="mono" style="color:var(--muted);font-size:11px;margin-top:6px">
-              Переполнение контекста: 70 % — предупреждение, 80 % — красный баннер в чате.
-              Действие: «Эстафета» (сохранит диалог), потом «Новая сессия» (контекст с нуля).
-            </div>
             <h3 style="margin-top:14px">Время ответов (последние 20)</h3>
             <svg id="spark" viewBox="0 0 300 60" class="spark" aria-label="время ответов"></svg>
           </div>
         </div>
         <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
           <div class="card"><h3>Последние программы</h3><div class="list" id="ov-programs"></div></div>
-          <div class="card"><h3>Подсказки</h3>
-            <div class="mono" style="color:var(--muted)">
-              • Модель меняется в шапке — сразу, без перезапуска<br>
-              • Инструменты — поиск и запуск без модели (права: роль + согласование)<br>
-              • Обслуживание — проверки дома, git-статус, обновление кода<br>
-              • Ctrl+K — поиск инструмента · Ctrl+Enter — отправить · Esc — стоп
+          <div class="card"><h3>Быстрые переходы</h3>
+            <div class="row">
+              <button class="btn sm" data-tab-jump="router">🔀 Роутер</button>
+              <button class="btn sm" data-tab-jump="db">🗄 Инспектор БД</button>
+              <button class="btn sm" data-tab-jump="diag">🩺 Диагностика</button>
+              <a class="btn sm ghost" href="/ui/graph.html">🕸 граф изделий</a>
+              <a class="btn sm ghost" href="/ui/map.html">🗺 карта дома</a>
             </div>
           </div>
         </div>
@@ -315,7 +124,7 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
       <!-- ЧАТ -->
       <section class="screen active" id="screen-chat">
         <div class="chat-head" id="chat-head">
-          <b>Чат с агентом</b>
+          <b>Чат / Инженерный помощник</b>
           <span class="sub" id="chat-model">—</span>
           <span class="mini-ctx" id="chat-ctx" title="Заполнение окна контекста">
             <i id="chat-ctx-bar"></i></span>
@@ -327,24 +136,61 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
             </select>
           </label>
           <span class="spacer"></span>
-          <button class="btn sm" id="chat-rules" title="Какие правила идут в промт">📕 Правила</button>
-          <button class="btn sm" id="chat-handover" title="Сохранить эстафету в D:\AI\ЭСТАФЕТЫ">Эстафета</button>
-          <button class="btn sm ghost" id="chat-new" title="Очистить историю диалога">Новая сессия</button>
+          <input type="file" id="chat-attach" style="display:none">
+          <button class="btn sm" id="chat-attach-btn" title="Прикрепить файл (путь добавится к вопросу)">📎</button>
+          <span class="sub mono" id="chat-attach-name"></span>
           <button class="btn sm ghost" id="chat-reload" title="Перезагрузить витрину (сброс кэша)">↻</button>
         </div>
         <div class="ctx-warn" id="ctx-warn" style="display:none"></div>
         <div id="chat-msgs"></div>
+        <div id="livefeed" title="Живая лента шагов (/livesteps)"></div>
         <div id="chat-input-area">
           <textarea id="chat-input" rows="2" placeholder="Спросите агента…  (Ctrl+Enter — отправить)"></textarea>
           <div class="chat-actions">
             <button class="btn primary" id="btn-send">Отправить</button>
-            <button class="btn danger" id="btn-stop" title="Остановить ответ (Esc)">■</button>
+            <button class="btn danger" id="btn-stop" title="Остановить ответ (Esc)">■ СТОП</button>
             <button class="btn ghost sm" id="btn-clear-output" title="Очистить ленту">Очистить</button>
             <button class="btn ghost sm" id="btn-new-session" title="Очистить историю диалога (новый контекст)">Новая сессия</button>
             <button class="btn ghost sm" id="btn-handover" title="Сохранить эстафету в D:\AI\ЭСТАФЕТЫ">Эстафета</button>
           </div>
         </div>
       </section>
+
+      <!-- AI-РОУТЕР -->
+      <section class="screen" id="screen-router">
+        <div class="screen-head"><h2>AI-Роутер — живой мост (11510)</h2>
+          <span class="sub" id="router-chip">статус: —</span>
+          <span class="sub" id="router-memchip">память: —</span>
+          <span class="spacer"></span>
+          <a class="btn sm primary" href="http://127.0.0.1:11510/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
+        <div class="grid" style="grid-template-columns:minmax(300px,42%) 1fr;align-items:start">
+          <div class="card"><h3>Железо — автообновление каждые 4 с</h3>
+            <div class="gauge"><div class="lbl"><span>VRAM</span><b id="rt-vramv">—</b></div><div class="bar"><i id="rt-vrambar" style="width:0"></i></div></div>
+            <div class="gauge"><div class="lbl"><span>RAM</span><b id="rt-ramv">—</b></div><div class="bar"><i id="rt-rambar" style="width:0"></i></div></div>
+            <div class="gauge"><div class="lbl"><span>CPU</span><b id="rt-cpuval">—</b></div><div class="bar"><i id="rt-cpubar" style="width:0"></i></div></div>
+            <div class="mono" id="rt-misc" style="color:var(--muted);font-size:11.5px;margin-top:8px">control-порт: —</div>
+          </div>
+          <div class="card"><h3>Активная модель и переключатель ролей</h3>
+            <div class="row" style="margin-bottom:8px">
+              <span class="pill">активна: <b id="rt-active">—</b></span>
+              <span class="pill">default: <b id="rt-default">—</b></span>
+            </div>
+            <div class="list" id="rt-providers"></div>
+            <div class="field"><label>Роль Агента → модель (быстрое переключение через /api/omni/settings)</label>
+              <div class="row">
+                <select id="rt-role"><option value="">— роль —</option></select>
+                <input id="rt-model" placeholder="модель (например strata:qwen3.8-flash-next-iq2_xs)" style="flex:1">
+                <button class="btn sm primary" id="rt-apply">Применить</button>
+              </div>
+            </div>
+            <div class="mono" id="rt-msg" style="color:var(--muted);margin-top:6px">—</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px"><h3>Провайдеры роутера</h3>
+          <div id="rt-provlist" class="list"></div>
+        </div>
+      </section>
+
       <!-- ИНСТРУМЕНТЫ -->
       <section class="screen" id="screen-tools">
         <div class="screen-head"><h2>Инструменты</h2><span class="sub" id="tools-count">—</span>
@@ -369,12 +215,44 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
         </div>
       </section>
 
-      <!-- ПРОГРАММЫ -->
+      <!-- ПОДПРОГРАММЫ -->
       <section class="screen" id="screen-programs">
-        <div class="screen-head"><h2>Программы дома</h2><span class="sub" id="programs-count">—</span>
+        <div class="screen-head"><h2>Подпрограммы дома</h2><span class="sub" id="programs-count">—</span>
           <span class="spacer"></span>
           <input type="search" id="programs-search" placeholder="поиск программы…"></div>
         <div class="list" id="programs-list"></div>
+      </section>
+
+      <!-- ИНСПЕКТОР БД -->
+      <section class="screen" id="screen-db">
+        <div class="screen-head"><h2>Инспектор баз данных</h2>
+          <span class="sub">только read-only SELECT (omni_db_query)</span>
+          <span class="spacer"></span><button class="btn sm" id="db-refresh">Схемы</button></div>
+        <div class="toolbar">
+          <select id="db-select">
+            <option value="agent.sqlite">agent.sqlite</option>
+            <option value="harvest.db">harvest.db</option>
+            <option value="plm_reader.db">plm_reader_*.db</option>
+            <option value="skills_index.db">skills_index.db</option>
+          </select>
+          <input id="db-sql" placeholder="SELECT ... (без слов записи)" style="flex:1;min-width:260px">
+          <input id="db-limit" type="number" min="1" max="500" value="100" style="width:70px">
+          <button class="btn primary sm" id="db-run">Выполнить</button>
+        </div>
+        <div class="split" style="grid-template-columns:1fr 240px;align-items:start">
+          <div class="card"><h3>Результат</h3><div id="db-out" class="mono">—</div>
+            <div class="list" id="db-tables" style="margin-top:12px"></div></div>
+          <div class="card"><h3>График распределения</h3>
+            <div class="row" style="margin-bottom:6px">
+              <select id="chart-kind"><option value="bar">столбцы</option><option value="pie">круг</option></select>
+              <select id="chart-col"><option value="">— колонка —</option></select>
+            </div>
+            <div class="chartbox"><svg id="chart" viewBox="0 0 400 220"></svg></div>
+            <div class="legend-item" id="chart-legend"></div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:12px"><h3>Таблица результатов (сортируемая)</h3>
+          <div style="overflow:auto;max-height:44vh"><table id="db-results"></table></div></div>
       </section>
 
       <!-- ЛЮДИ -->
@@ -395,11 +273,41 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
         </div>
       </section>
 
-      <!-- ЖУРНАЛ -->
-      <section class="screen" id="screen-logs">
-        <div class="screen-head"><h2>Журнал агента</h2><span class="sub" id="log-updated">—</span>
-          <span class="spacer"></span><button class="btn sm" id="logs-refresh">Обновить</button></div>
-        <pre class="out" id="log-body" style="max-height:70vh">—</pre>
+      <!-- ЛОГИ / ДИАГНОСТИКА -->
+      <section class="screen" id="screen-diag">
+        <div class="screen-head"><h2>Логи, отчёты и диагностика</h2>
+          <span class="sub" id="diag-updated">—</span>
+          <span class="spacer"></span>
+          <select id="diag-prog"><option value="">все / хвост агента</option></select>
+          <button class="btn sm" id="diag-refresh">Обновить</button></div>
+        <div class="grid" style="grid-template-columns:minmax(320px,50%) 1fr;align-items:start">
+          <div class="card">
+            <h3>Живые логи подпрограмм</h3>
+            <div class="row" style="margin-bottom:6px">
+              <input id="diag-search" placeholder="поиск ошибки в логе" style="flex:1">
+              <button class="btn sm" id="diag-log-run">Показать лог</button>
+            </div>
+            <pre class="out" id="diag-log" style="max-height:38vh">—</pre>
+            <h3 style="margin-top:12px">Отчёты дома</h3>
+            <div class="list" id="diag-reports"></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm primary" id="run-checks">Единый прогон проверок</button>
+            </div>
+            <pre class="out" id="diag-out" style="max-height:30vh;margin-top:8px">Готово.</pre>
+          </div>
+          <div class="card">
+            <h3>Сторож loop_watch</h3>
+            <div class="stat-row"><span>статус</span><span id="watch-state">—</span></div>
+            <div class="stat-row"><span>pid</span><span id="watch-pid">—</span></div>
+            <div class="stat-row"><span>запущен</span><span id="watch-started">—</span></div>
+            <h3 style="margin-top:12px">Живость сервисов</h3>
+            <div class="stat-row"><span>роутер (11510)</span><span id="health-router">—</span></div>
+            <div class="stat-row"><span>ollama (11434)</span><span id="health-ollama">—</span></div>
+            <h3 style="margin-top:12px">Граф и карта</h3>
+            <div class="row"><a class="btn sm ghost" href="/ui/graph.html">🕸 graph.html</a>
+              <a class="btn sm ghost" href="/ui/map.html">🗺 map.html</a></div>
+          </div>
+        </div>
       </section>
 
       <!-- ОБСЛУЖИВАНИЕ -->
@@ -409,18 +317,11 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
           <span class="spacer"></span><button class="btn sm" id="maint-refresh">Git-статус</button></div>
         <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr))">
           <div class="card"><h3>Проверки дома</h3>
-            <div class="d" style="color:var(--muted);font-size:11.5px">единый прогон checks.py: контракты,
-              кодировки, витрина, культура, сервисы</div>
-            <div class="row" style="margin-top:10px">
-              <button class="btn primary sm" id="run-checks">Прогнать всё</button>
-              <button class="btn sm" id="run-checks-house">Только house</button>
-            </div></div>
-          <div class="card"><h3>Список проверок</h3>
-            <div class="d" style="color:var(--muted);font-size:11.5px">что зарегистрировано в доме сейчас</div>
+            <div class="d" style="color:var(--muted);font-size:11.5px">единый прогон checks.py</div>
             <div class="row" style="margin-top:10px">
               <button class="btn sm" id="btn-checks-list">Показать</button></div></div>
           <div class="card"><h3>Обновление кода</h3>
-            <div class="d" style="color:var(--muted);font-size:11.5px">git статус и подтяжка изменений (админ)</div>
+            <div class="d" style="color:var(--muted);font-size:11.5px">git статус и подтяжка (админ)</div>
             <div class="row" style="margin-top:10px">
               <button class="btn sm" id="btn-git-status">Статус</button>
               <button class="btn sm" id="btn-git-pull">Обновить (pull)</button>
@@ -431,7 +332,7 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
       <!-- ПРАВИЛА -->
       <section class="screen" id="screen-rules">
         <div class="screen-head"><h2>Правила в промте</h2>
-          <span class="sub">как .clinerules в Cline: файлы подмешиваются к системному промту</span>
+          <span class="sub">файлы подмешиваются к системному промту</span>
           <span class="spacer"></span><button class="btn sm" id="rules-refresh">Обновить</button></div>
         <div class="grid" style="grid-template-columns:minmax(320px,44%) 1fr;align-items:start">
           <div class="card">
@@ -440,12 +341,10 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
             <div class="field" style="margin-top:12px"><label>Добавить файл правил (полный путь)</label>
               <div class="row"><input id="rule-new-path" placeholder="D:\AI\repo\МОИ_ПРАВИЛА.md"
                   style="flex:1"><button class="btn sm" id="rule-add">Добавить</button></div>
-              <div class="hint">Например: свой свод правил .md — попадёт в промт сразу после сохранения.</div>
             </div>
             <div class="field"><label>Лимит правил в промте (символов)</label>
               <div class="row"><input id="rules-limit" type="number" min="1000" step="500"
                   style="width:150px"><button class="btn sm primary" id="rules-save">Сохранить</button></div>
-              <div class="hint">Защита контекста: при превышении текст обрезается с пометкой.</div>
             </div>
             <div class="mono" id="rules-status" style="color:var(--muted);font-size:11.5px">—</div>
           </div>
@@ -459,9 +358,12 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
       <!-- НАСТРОЙКИ -->
       <section class="screen" id="screen-settings">
         <div class="screen-head"><h2>Настройки</h2>
-          <span class="sub">глобальные (модель, контекст, поведение ИИ) — только администратор</span>
+          <span class="sub">глобальные — только администратор</span>
           <span class="spacer"></span><button class="btn sm" id="settings-refresh">Обновить</button></div>
-        <div class="list" id="settings-list"></div>
+        <div class="card" data-gkey="settings"><details class="gbox" data-gkey="settings" data-act="fold">
+          <summary><span class="tri">▸</span>Группа: глобальные настройки</summary>
+          <div class="gbody"><div class="list" id="settings-list"></div></div>
+        </details></div>
       </section>
     </main>
     <aside id="right">
@@ -481,18 +383,13 @@ kbd{background:#111417;border:1px solid var(--line);border-bottom-width:2px;bord
         <div class="stat-row"><span>Шагов</span><span id="st-last-steps">—</span></div>
       </div>
       <div>
-        <h3>Горячие клавиши</h3>
-        <div class="stat-row"><span>Поиск инструмента</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd></span></div>
-        <div class="stat-row"><span>Отправить</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div>
-        <div class="stat-row"><span>Стоп ответа</span><span><kbd>Esc</kbd></span></div>
-      </div>
-      <div>
         <h3>Как это работает</h3>
         <div class="mono" style="color:var(--muted);font-size:11.5px">
-          Инструменты вызываются напрямую (<span style="color:var(--accent)">/tool</span>),
-          программы — через <span style="color:var(--accent)">/prog_run</span>,
-          настройки — <span style="color:var(--accent)">/setcfg</span>.
-          Дом сам отклоняет то, что роли нельзя.
+          Инструменты — <span style="color:var(--accent)">/tool</span>, программы —
+          <span style="color:var(--accent)">/prog_run</span>, настройки —
+          <span style="color:var(--accent)">/setcfg</span>, роутер —
+          <span style="color:var(--accent)">/api/omni/*</span>, шаги чата —
+          <span style="color:var(--accent)">/livesteps</span>.
         </div>
       </div>
     </aside>
@@ -521,6 +418,6 @@ setTimeout(function () {
   }
 }, 2500);
 </script>
-<script src="/ui/app.js?v=21"></script>
+<script src="/ui/app.js"></script>
 </body>
 </html>
