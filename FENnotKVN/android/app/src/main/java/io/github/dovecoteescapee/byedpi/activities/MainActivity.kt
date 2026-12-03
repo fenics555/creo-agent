@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -229,6 +230,7 @@ class MainActivity : AppCompatActivity() {
             )
             runOnUiThread {
                 binding.statusText.text = text
+                binding.strategyText.text = text
                 Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
             }
         }
@@ -258,10 +260,20 @@ class MainActivity : AppCompatActivity() {
 
         Log.i(TAG, "Updating status: $status, $mode")
 
+        binding.statusText.setTextColor(
+            if (status == AppStatus.Running) 0xFF1B5E20.toInt() else 0xFFB71C1C.toInt()
+        )
+
         val preferences = getPreferences()
         val proxyIp = preferences.getStringNotNull("byedpi_proxy_ip", "127.0.0.1")
         val proxyPort = preferences.getStringNotNull("byedpi_proxy_port", "1080")
         binding.proxyAddress.text = getString(R.string.proxy_address, proxyIp, proxyPort)
+
+        val activeStrategy = preferences.getString("active_strategy", null)
+        binding.strategyText.text = getString(
+            R.string.strategy_result,
+            activeStrategy ?: getString(R.string.strategy_none)
+        )
 
         when (status) {
             AppStatus.Halted -> {
@@ -272,7 +284,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     Mode.Proxy -> {
-                        binding.statusText.setText(R.string.proxy_down)
+                        binding.statusText.setText(R.string.status_disconnected)
                         binding.statusButton.setText(R.string.proxy_start)
                     }
                 }
@@ -287,7 +299,7 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     Mode.Proxy -> {
-                        binding.statusText.setText(R.string.proxy_up)
+                        binding.statusText.setText(R.string.status_connected)
                         binding.statusButton.setText(R.string.proxy_stop)
                     }
                 }

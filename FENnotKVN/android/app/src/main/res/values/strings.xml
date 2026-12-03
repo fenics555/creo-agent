@@ -76,4 +76,8 @@
     <string name="strategy_check">Проверка</string>
     <string name="strategy_result">Стратегия: %1$s</string>
     <string name="strategy_none">не найдена</string>
+    <string name="strategy_auto">Автоподбор стратегии</string>
+    <string name="brand_name">FENnotKVN</string>
+    <string name="status_connected">Подключено</string>
+    <string name="status_disconnected">Отключено</string>
 </resources>

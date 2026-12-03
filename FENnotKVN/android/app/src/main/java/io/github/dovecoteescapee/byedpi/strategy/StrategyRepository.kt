@@ -11,9 +11,17 @@ object StrategyRepository {
 
     fun load(context: Context): List<Strategy> =
         try {
-            val text = context.assets.open(ASSET_NAME)
-                .bufferedReader()
-                .use { it.readText() }
+            parse(
+                context.assets.open(ASSET_NAME)
+                    .bufferedReader()
+                    .use { it.readText() }
+            )
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+    fun parse(text: String): List<Strategy> =
+        try {
             val profiles = JSONObject(text).getJSONArray("profiles")
             (0 until profiles.length())
                 .map { profiles.getJSONObject(it) }
