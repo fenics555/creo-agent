@@ -15,6 +15,7 @@ from pathlib import Path
 
 import core
 import pdf_tools
+import users
 from web import auth
 
 _PLM_GET = {
@@ -188,7 +189,7 @@ def handle_get(handler, p, qs):
             pairs.sort(key=lambda r: (r["verdict"] != "УСТАРЕЛ", r["name"]))
             return auth.json(handler, {"pairs": pairs, "total": len(pairs)})
         if p in ("/pdfthumb", "/pdfimg"):
-            tk = auth.token(handler) or _qs_token(qs)
+            tk = users.token_info(handler.headers.get("X-Token") or qs.get("token", [""])[0])
             if not tk:
                 if p == "/pdfimg":
                     handler.send_response(401)
@@ -239,16 +240,6 @@ def handle_get(handler, p, qs):
         return serve_static(handler, p[4:])
 
     return serve_index(handler)
-
-
-def _qs_token(qs):
-    u = None
-    try:
-        import users
-        u = users.token_info(qs.get("token", [""])[0])
-    except Exception:
-        return None
-    return u
 
 
 def handle_post(handler, p, b):
