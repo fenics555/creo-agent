@@ -162,7 +162,7 @@
           <span class="sub" id="router-chip">статус: —</span>
           <span class="sub" id="router-memchip">память: —</span>
           <span class="spacer"></span>
-          <a class="btn sm primary" href="http://127.0.0.1:11510/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
+          <a class="btn sm primary" id="router-open" href="http://127.0.0.1:11510/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
         <div class="grid" style="grid-template-columns:minmax(300px,42%) 1fr;align-items:start">
           <div class="card"><h3>Железо — автообновление каждые 4 с</h3>
             <div class="gauge"><div class="lbl"><span>VRAM</span><b id="rt-vramv">—</b></div><div class="bar"><i id="rt-vrambar" style="width:0"></i></div></div>
@@ -221,6 +221,22 @@
           <span class="spacer"></span>
           <input type="search" id="programs-search" placeholder="поиск программы…"></div>
         <div class="list" id="programs-list"></div>
+        <div class="card" id="prog-panel" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+          <div class="row"><select id="prog-cmd"><option value="">— команда —</option></select>
+            <input type="number" id="prog-timeout" value="120" style="width:70px">
+            <button class="btn sm primary" id="prog-cmd-run">Выполнить команду</button></div>
+          <div id="prog-cmd-args"></div>
+          <pre class="out" id="prog-out" style="max-height:30vh">—</pre>
+          <div class="field"><label>settings.json (правится здесь, сохраняется по изменённым ключам)</label>
+            <textarea id="prog-settings" style="min-height:150px" spellcheck="false"></textarea>
+            <div class="row"><button class="btn sm primary" id="prog-settings-save">Сохранить настройки</button></div></div>
+          <div class="field"><label>лог (последние 40 строк)</label>
+            <pre class="out" id="prog-log" style="max-height:24vh">—</pre></div>
+          <div class="field"><label>свежие отчёты</label>
+            <div class="list" id="prog-reports"></div></div>
+          <div class="row"><button class="btn sm" id="prog-gui">Открыть GUI-окно</button>
+            <button class="btn sm ghost" id="prog-run">Запустить</button></div>
+        </div>
       </section>
 
       <!-- ИНСПЕКТОР БД -->
@@ -417,6 +433,12 @@ setTimeout(function () {
     if (e) e.style.display = 'block';
   }
 }, 2500);
+</script>
+<script>
+(function () {
+  var a = document.getElementById('router-open');
+  if (a) a.href = 'http://' + (location.hostname || '127.0.0.1') + ':11510/';
+})();
 </script>
 <script src="/ui/app.js"></script>
 </body>

@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import traceback
+import urllib.request
 from pathlib import Path
 
 import core
@@ -23,17 +24,41 @@ AGENT_DIR = Path(__file__).resolve().parent.parent
 _OMNI_GET = {
     "/api/programs", "/api/health",
     "/api/omni/settings", "/api/omni/logs", "/api/omni/db", "/api/omni/reports",
+    "/api/omni/router",
     "/api/tools", "/api/jobs", "/api/bases", "/api/program_readme",
 }
 
 _OMNI_POST = {
     "/wiz_preview", "/wiz_rename_preview",
     "/api/omni/settings", "/api/omni/logs", "/api/omni/db", "/api/omni/pipeline",
+    "/api/omni/router",
     "/wiz_orphan_preview", "/wiz_config_audit", "/wiz_check_run", "/ui_readme",
     "/wiz_rules", "/wiz_batch", "/wiz_bparams", "/wiz_setg", "/wiz_run_gui",
     "/wiz_search", "/wiz_purge_preview", "/wiz_purge_execute", "/tool",
     "/prog_state", "/prog_run", "/rescan", "/scan",
 }
+
+ROUTER_BASE = "http://127.0.0.1:11510"
+_ROUTER_GET_PATHS = {"hw": "/ui/hw", "status": "/gateway/status", "models": "/v1/models"}
+
+
+def _router_fetch(path, body=None):
+    """Прокси на роутер 11510: JSON передаётся как есть, таймаут <=8 с, честная ошибка."""
+    try:
+        req = urllib.request.Request(
+            ROUTER_BASE + path,
+            data=(json.dumps(body, ensure_ascii=False).encode() if body is not None else None),
+            headers={"Content-Type": "application/json"},
+            method="POST" if body is not None else "GET",
+        )
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw = r.read().decode("utf-8", "replace")
+    except Exception as e:
+        return {"ok": False, "error": "router unavailable: %s" % e}, 503
+    try:
+        return json.loads(raw), 200
+    except Exception:
+        return {"ok": False, "error": "router not JSON: %s" % raw[:200]}, 502
 
 
 def handle_get(handler, p, qs):
@@ -108,6 +133,20 @@ def handle_get(handler, p, qs):
         auth.json(handler, omni_tools.tool_omni_reports(
             (qs.get("prog") or [None])[0], int((qs.get("limit") or ["10"])[0])
         ))
+        return True
+
+    if p == "/api/omni/router":
+        prof = auth.admin(handler)
+        if not prof:
+            auth.json(handler, {"error": "нужен админ-токен"})
+            return True
+        target = (qs.get("target") or ["hw"])[0]
+        path = (qs.get("path") or [""])[0] or _ROUTER_GET_PATHS.get(target, "")
+        if not path:
+            auth.json(handler, {"ok": False, "error": "unknown target: %s" % target}, 400)
+            return True
+        out, code = _router_fetch(path)
+        auth.json(handler, out, code)
         return True
 
     if p == "/api/tools":
@@ -234,6 +273,23 @@ def handle_post(handler, p, b):
             auth.json(handler, omni_tools.tool_omni_db_query(b.get("db") or "agent.sqlite", b.get("sql"), b.get("limit") or 100))
         else:
             auth.json(handler, omni_tools.tool_omni_db_info(b.get("db") or "agent.sqlite"))
+        return True
+
+    if p == "/api/omni/router":
+        prof = auth.admin(handler)
+        if not prof:
+            auth.json(handler, {"error": "нужен админ-токен"})
+            return True
+        target = b.get("target") or "cmd"
+        if target == "cmd":
+            out, code = _router_fetch("/ui/cmd", b.get("cmd") or b)
+        else:
+            path = _ROUTER_GET_PATHS.get(target, "")
+            if not path:
+                auth.json(handler, {"ok": False, "error": "unknown target: %s" % target}, 400)
+                return True
+            out, code = _router_fetch(path)
+        auth.json(handler, out, code)
         return True
 
     if p == "/api/omni/pipeline":
