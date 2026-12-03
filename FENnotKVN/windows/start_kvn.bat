@@ -4,8 +4,9 @@ rem usage: start_kvn.bat [C02|C03|C04|C05|W01]
 cd /d %~dp0
 net session >nul 2>&1
 if errorlevel 1 (
-  powershell -NoProfile -Command "try { Start-Process -FilePath '%~f0' -Verb RunAs; exit 0 } catch { exit 1 }"
+  powershell -NoProfile -WindowStyle Hidden -Command "try { Start-Process 'pythonw.exe' -ArgumentList '%~dp0fennotkvn_gui.py' -Verb RunAs -WindowStyle Hidden; exit 0 } catch { exit 1 }"
   if not errorlevel 1 exit /b
   rem UAC declined or unavailable - continue in plain user mode
 )
-python fennotkvn_win.py --run %*
+start "" pythonw.exe "%~dp0fennotkvn_gui.py" %*
+exit /b

@@ -9,11 +9,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+import threading
 import winreg
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOG = Path("D:/AI/log/FENnotKVN/FENnotKVN.log")
 CTRL_HOST = "youtube.com"
 CTRL_HOST2 = "i.ytimg.com"
@@ -94,7 +97,7 @@ def attempt(profile, wait=1):
     exe = EXE.get(profile["engine"])
     if exe is None or not exe.exists():
         return None, time.time() - t0
-    proc = subprocess.Popen([str(exe)] + profile["args"])
+    proc = subprocess.Popen([str(exe)] + profile["args"], creationflags=CREATE)
     try:
         time.sleep(wait)
         ok = socks5_probe() if profile["engine"] == "ciadpi" else direct_probe()
@@ -108,6 +111,8 @@ CONFIG = SETTINGS / "config.json"
 BACKUP = SETTINGS / "proxy_backup.json"
 REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
 FW_RULE = "FENnotKVN_Block_QUIC"
+PAC_PORT = 1081
+PAC_URL = "http://127.0.0.1:1081/proxy.pac"
 
 
 def load_config():
@@ -150,18 +155,75 @@ def set_proxy(enable, server):
     notify()
 
 
+def get_autoconfig():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH) as k:
+            return winreg.QueryValueEx(k, "AutoConfigURL")[0]
+    except (FileNotFoundError, OSError):
+        return ""
+
+
+def set_autoconfig(value):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        if value:
+            winreg.SetValueEx(k, "AutoConfigURL", 0, winreg.REG_SZ, str(value))
+        else:
+            try:
+                winreg.DeleteValue(k, "AutoConfigURL")
+            except OSError:
+                pass
+    notify()
+
+
+def set_proxy_pac():
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, 1)
+        try:
+            winreg.DeleteValue(k, "ProxyServer")
+        except OSError:
+            pass
+        winreg.SetValueEx(k, "AutoConfigURL", 0, winreg.REG_SZ, PAC_URL)
+    notify()
+
+
+def start_pac_server(port=SOCKS_PORT):
+    body = ('function FindProxyForURL(url, host) { return "SOCKS5 127.0.0.1:' + str(port) + '"; }').encode()
+    class PacHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/proxy.pac":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ns-proxy-autoconfig")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+        def log_message(self, fmt, *args):
+            pass
+    try:
+        srv = HTTPServer(("127.0.0.1", PAC_PORT), PacHandler)
+    except OSError as e:
+        log("pac server failed: " + str(e))
+        return None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log("pac server on 127.0.0.1:" + str(PAC_PORT))
+    return srv
+
+
 def restore_proxy(backup):
     set_proxy(backup.get("proxy_enable", 0), backup.get("proxy_server", ""))
+    set_autoconfig(backup.get("auto_config_url", ""))
     log("proxy restored from backup")
 
 
 def fw_add():
-    r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", "name=" + FW_RULE, "dir=out", "protocol=UDP", "remoteport=443", "action=block"], capture_output=True, text=True)
+    r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", "name=" + FW_RULE, "dir=out", "protocol=UDP", "remoteport=443", "action=block"], capture_output=True, text=True, creationflags=CREATE)
     log("fw add " + r.stdout.strip())
 
 
 def fw_del():
-    r = subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + FW_RULE], capture_output=True, text=True)
+    r = subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + FW_RULE], capture_output=True, text=True, creationflags=CREATE)
     log("fw del " + r.stdout.strip())
 
 
@@ -170,7 +232,7 @@ def launch(profile, port):
     args = [str(exe)] + profile["args"]
     if profile["engine"] == "ciadpi":
         args += ["-p", str(port)]
-    return subprocess.Popen(args, cwd=str(TOOL))
+    return subprocess.Popen(args, cwd=str(TOOL), creationflags=CREATE)
 
 
 def arg_profile():
@@ -232,12 +294,13 @@ def run():
     backup = load_backup()
     if backup is None:
         enable, server = get_proxy()
-        backup = {"proxy_enable": enable, "proxy_server": server, "saved_at": datetime.now().isoformat()}
+        backup = {"proxy_enable": enable, "proxy_server": server, "auto_config_url": get_autoconfig(), "saved_at": datetime.now().isoformat()}
         BACKUP.write_text(json.dumps(backup, ensure_ascii=False), encoding="utf-8")
     log("RUN proxy backup: " + json.dumps(backup, ensure_ascii=False))
     atexit.register(restore_proxy, backup)
-    set_proxy(1, "socks=127.0.0.1:" + str(port))
-    log("RUN proxy ON via " + chosen["id"] + " port " + str(port))
+    start_pac_server(port)
+    set_proxy_pac()
+    log("RUN proxy ON via PAC, profile " + chosen["id"] + ", socks port " + str(port))
     try:
         proc.wait()
     except KeyboardInterrupt:
@@ -251,7 +314,7 @@ def proxy_off():
     backup = load_backup()
     fw_del()
     restore_proxy(backup if backup is not None else {"proxy_enable": 0, "proxy_server": ""})
-    subprocess.run(["taskkill", "/F", "/IM", "ciadpi.exe"], capture_output=True)
+    subprocess.run(["taskkill", "/F", "/IM", "ciadpi.exe"], capture_output=True, creationflags=CREATE)
     log("proxy-off emergency done")
     return 0
 

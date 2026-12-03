@@ -1,0 +1,19 @@
+@echo off
+rem STOP_ALL_NET.bat - autonomous emergency kill switch, no Python, no AI
+net session >nul 2>&1
+if errorlevel 1 (
+  powershell -NoProfile -WindowStyle Hidden -Command "try { Start-Process -FilePath '%~f0' -Verb RunAs -WindowStyle Hidden; exit 0 } catch { exit 1 }"
+  if not errorlevel 1 exit /b
+)
+taskkill /F /IM ciadpi.exe >nul 2>&1
+taskkill /F /IM winws.exe >nul 2>&1
+taskkill /F /IM winws2.exe >nul 2>&1
+sc stop WinDivert >nul 2>&1
+sc delete WinDivert >nul 2>&1
+sc stop WinDivert14 >nul 2>&1
+sc delete WinDivert14 >nul 2>&1
+powershell -NoProfile -Command "$p='HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; Set-ItemProperty -Path $p -Name ProxyEnable -Value 0; Remove-ItemProperty -Path $p -Name ProxyServer -ErrorAction SilentlyContinue; Remove-ItemProperty -Path $p -Name AutoConfigURL -ErrorAction SilentlyContinue; Add-Type -MemberDefinition '[DllImport(\"wininet.dll\", SetLastError=true)] public static extern bool InternetSetOption(IntPtr hInternet, int dwOption, IntPtr lpBuffer, int dwBufferLength);' -Name Wininet -Namespace Kvn; [Kvn.Wininet]::InternetSetOption([IntPtr]::Zero,37,[IntPtr]::Zero,0) | Out-Null; [Kvn.Wininet]::InternetSetOption([IntPtr]::Zero,39,[IntPtr]::Zero,0) | Out-Null"
+netsh advfirewall firewall delete rule name=FENnotKVN_Block_QUIC >nul 2>&1
+ipconfig /flushdns >nul 2>&1
+powershell -NoProfile -Command "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { try { Restart-NetAdapter -Name $_.Name -Confirm:$false } catch {} }"
+echo STOP_ALL_NET: done
