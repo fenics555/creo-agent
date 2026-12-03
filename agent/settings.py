@@ -11,7 +11,7 @@ import time
 from core import log, CONFIG_FILE, DATA_DIR
 from storage import kv_json
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 
 def _atomic_write(path, obj):
     with _LOCK:
