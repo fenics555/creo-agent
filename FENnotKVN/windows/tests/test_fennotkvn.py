@@ -81,6 +81,14 @@ ciad5 = [p["id"] for p in order5 if p["engine"] == "ciadpi"]
 rec(5, "admin order starts with winws W01", order5[0]["id"] == "W01" and order5[0]["engine"] == "winws", "first4: " + ",".join(p["id"] for p in order5[:4]))
 rec(5, "winws group before ciadpi, first ciadpi is last-resort C02", ciad5[0] == "C02" and all(i in win5 for i in [p["id"] for p in order5][:len(win5)]), "winws: " + ",".join(win5) + " | ciadpi: " + ",".join(ciad5))
 
+# S6: GUI selection C02 with admin - autotest must still find winws W01 first
+f.attempt = lambda p, wait=1, **kw: (p["engine"] in ("winws", "winws2"), 0.1)
+app.var.set("C02")
+app.autotest()
+after6 = json.loads(f.CONFIG.read_text(encoding="utf-8"))
+rec(6, "select C02 + admin -> autotest winner W01", after6.get("active_profile") == "W01" and app.var.get() == "W01", "config: " + str(after6.get("active_profile")) + " | var: " + app.var.get())
+f.attempt = orig_attempt
+
 # S4: clean stop - no engine processes, firewall rule removed, proxy registry clean
 app.rollback()
 tl = []

@@ -170,6 +170,8 @@ class App:
             except subprocess.TimeoutExpired:
                 self.write("autotest: engine did not exit in 5 s, WinDivert handle may stay busy")
         chain = f.build_order(self.profiles, f.load_config(), f.is_admin(), self.var.get())
+        if f.is_admin():
+            chain = [p for p in chain if p is not None and p.get("engine") in ("winws", "winws2")] + [p for p in chain if p is not None and p.get("engine") not in ("winws", "winws2")]
         winner = None
         for p in chain:
             if p is None or (p.get("mode") == "admin" and not f.is_admin()):
