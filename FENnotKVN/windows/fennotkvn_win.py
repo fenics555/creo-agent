@@ -1,4 +1,5 @@
 # V1 — FENnotKVN windows (SKILL_tool_template.md)
+import atexit
 import ctypes
 import json
 import socket
@@ -8,12 +9,14 @@ import subprocess
 import sys
 import time
 import urllib.request
+import winreg
 from datetime import datetime
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
 LOG = Path("D:/AI/log/FENnotKVN/FENnotKVN.log")
 CTRL_HOST = "youtube.com"
+CTRL_HOST2 = "i.ytimg.com"
 SOCKS_PORT = 1080
 BIN = TOOL / "bin"
 EXE = {"ciadpi": BIN / "ciadpi.exe", "winws": BIN / "winws.exe", "winws2": BIN / "winws2.exe"}
@@ -25,24 +28,24 @@ def log(line):
         f.write(datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " " + line + "\n")
 
 
-def direct_probe(timeout=5):
+def direct_probe(timeout=5, host=CTRL_HOST):
     try:
-        req = urllib.request.Request("https://" + CTRL_HOST, headers={"User-Agent": "fennotkvn"})
+        req = urllib.request.Request("https://" + host, headers={"User-Agent": "fennotkvn"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status == 200
     except Exception:
         return False
 
 
-def socks5_probe(timeout=5):
+def socks5_probe(timeout=5, port=SOCKS_PORT, probe_host=CTRL_HOST):
     try:
-        s = socket.create_connection(("127.0.0.1", SOCKS_PORT), timeout=timeout)
+        s = socket.create_connection(("127.0.0.1", port), timeout=timeout)
         s.settimeout(timeout)
         s.sendall(b"\x05\x01\x00")
         if s.recv(2) != b"\x05\x00":
             s.close()
             return False
-        host = CTRL_HOST.encode()
+        host = probe_host.encode()
         s.sendall(b"\x05\x01\x00\x03" + bytes([len(host)]) + host + struct.pack(">H", 443))
         rep = s.recv(4)
         if rep[1] != 0:
@@ -56,7 +59,7 @@ def socks5_probe(timeout=5):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
-        t = ctx.wrap_socket(s, server_hostname=CTRL_HOST)
+        t = ctx.wrap_socket(s, server_hostname=probe_host)
         t.sendall(("GET / HTTP/1.1\r\nHost: " + CTRL_HOST + "\r\nConnection: close\r\n\r\n").encode())
         t.settimeout(timeout)
         data = b""
@@ -100,6 +103,159 @@ def attempt(profile, wait=1):
     return ok, time.time() - t0
 
 
+SETTINGS = TOOL / "settings"
+CONFIG = SETTINGS / "config.json"
+BACKUP = SETTINGS / "proxy_backup.json"
+REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+FW_RULE = "FENnotKVN_Block_QUIC"
+
+
+def load_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def load_backup():
+    try:
+        return json.loads(BACKUP.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def get_proxy():
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH) as k:
+        try:
+            enable = winreg.QueryValueEx(k, "ProxyEnable")[0]
+        except FileNotFoundError:
+            enable = 0
+        try:
+            server = winreg.QueryValueEx(k, "ProxyServer")[0]
+        except FileNotFoundError:
+            server = ""
+    return enable, server
+
+
+def notify():
+    wininet = ctypes.windll.wininet
+    wininet.InternetSetOptionW(0, 37, 0, 0)
+    wininet.InternetSetOptionW(0, 39, 0, 0)
+
+
+def set_proxy(enable, server):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, int(enable))
+        winreg.SetValueEx(k, "ProxyServer", 0, winreg.REG_SZ, str(server))
+    notify()
+
+
+def restore_proxy(backup):
+    set_proxy(backup.get("proxy_enable", 0), backup.get("proxy_server", ""))
+    log("proxy restored from backup")
+
+
+def fw_add():
+    r = subprocess.run(["netsh", "advfirewall", "firewall", "add", "rule", "name=" + FW_RULE, "dir=out", "protocol=UDP", "remoteport=443", "action=block"], capture_output=True, text=True)
+    log("fw add " + r.stdout.strip())
+
+
+def fw_del():
+    r = subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + FW_RULE], capture_output=True, text=True)
+    log("fw del " + r.stdout.strip())
+
+
+def launch(profile, port):
+    exe = EXE[profile["engine"]]
+    args = [str(exe)] + profile["args"]
+    if profile["engine"] == "ciadpi":
+        args += ["-p", str(port)]
+    return subprocess.Popen(args, cwd=str(TOOL))
+
+
+def arg_profile():
+    if "--profile" in sys.argv:
+        i = sys.argv.index("--profile")
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    for a in sys.argv[1:]:
+        if not a.startswith("--"):
+            return a
+    return None
+
+
+def run():
+    t0 = time.time()
+    cfg = load_config()
+    port = int(cfg.get("port", SOCKS_PORT))
+    profiles = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))["profiles"]
+    by_id = {p["id"]: p for p in profiles}
+    req = arg_profile()
+    if req:
+        log("RUN requested profile " + req)
+    order = ([by_id.get(req)] if req else []) + [by_id.get(cfg.get("active_profile", "C02")), by_id.get(cfg.get("fallback_profile", "C03"))]
+    order += [p for p in sorted(profiles, key=lambda x: x["priority"]) if p not in order]
+    admin = is_admin()
+    proc = chosen = None
+    for p in order:
+        if p is None or (p["mode"] == "admin" and not admin):
+            continue
+        proc = launch(p, port)
+        if p["engine"] == "ciadpi":
+            ok = socks5_probe(timeout=8, port=port) and socks5_probe(timeout=8, port=port, probe_host=CTRL_HOST2)
+        else:
+            ok = direct_probe(timeout=8) and direct_probe(timeout=8, host=CTRL_HOST2)
+        log("RUN " + p["id"] + " " + ("OK" if ok else "FAIL"))
+        if ok:
+            chosen = p
+            break
+        proc.terminate()
+    if chosen is None:
+        log("RUN no profile responded")
+        return 1
+    if admin:
+        fw_add()
+        atexit.register(fw_del)
+        log("RUN firewall rule " + FW_RULE + " added (out UDP 443 block)")
+    else:
+        log("RUN not-admin, firewall QUIC rule skipped")
+    if not cfg.get("auto_proxy", True):
+        log("RUN auto_proxy off, serving only on " + str(port))
+        try:
+            proc.wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            proc.terminate()
+        return 0
+    SETTINGS.mkdir(parents=True, exist_ok=True)
+    backup = load_backup()
+    if backup is None:
+        enable, server = get_proxy()
+        backup = {"proxy_enable": enable, "proxy_server": server, "saved_at": datetime.now().isoformat()}
+        BACKUP.write_text(json.dumps(backup, ensure_ascii=False), encoding="utf-8")
+    log("RUN proxy backup: " + json.dumps(backup, ensure_ascii=False))
+    atexit.register(restore_proxy, backup)
+    set_proxy(1, "socks=127.0.0.1:" + str(port))
+    log("RUN proxy ON via " + chosen["id"] + " port " + str(port))
+    try:
+        proc.wait()
+    except KeyboardInterrupt:
+        log("run interrupted")
+    finally:
+        proc.terminate()
+    return 0
+
+
+def proxy_off():
+    backup = load_backup()
+    fw_del()
+    restore_proxy(backup if backup is not None else {"proxy_enable": 0, "proxy_server": ""})
+    subprocess.run(["taskkill", "/F", "/IM", "ciadpi.exe"], capture_output=True)
+    log("proxy-off emergency done")
+    return 0
+
+
 def main():
     t0 = time.time()
     profiles = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))["profiles"]
@@ -127,4 +283,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--run" in sys.argv:
+        sys.exit(run())
+    if "--proxy-off" in sys.argv:
+        sys.exit(proxy_off())
     sys.exit(main())

@@ -1,0 +1,7 @@
+{
+  "active_profile": "C02",
+  "fallback_profile": "C03",
+  "port": 1080,
+  "auto_proxy": true,
+  "note": "active/fallback — id из strategies.json; --run: авто-тест C02, при FAIL C02 → C03, затем мягкие C04/C05 и перебор по priority; C03 в резерве (на C03 живом observed split cancel)"
+}
