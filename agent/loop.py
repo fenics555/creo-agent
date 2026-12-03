@@ -733,10 +733,14 @@ def ask(q, client, image=None, on_step=None, mode=None):
 
     # 2.5 Fast router for special commands
     if q.strip().lower().startswith("угол "):
-        import calc_tools
-        rest = q.strip()[5:].strip()
-        res = calc_tools.tool_angle(text=rest)
-        return {"answer": res, "think": "", "steps": 1, "log": ["fast_router(угол)"]}
+        try:
+            import calc_tools
+        except ImportError:
+            calc_tools = None
+        if calc_tools is not None:
+            rest = q.strip()[5:].strip()
+            res = calc_tools.tool_angle(text=rest)
+            return {"answer": res, "think": "", "steps": 1, "log": ["fast_router(угол)"]}
 
     # 3. If mode 2, handle it immediately
     if eff_mode == 2:

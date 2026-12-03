@@ -4,8 +4,19 @@ r"""
 Единственный хозяин config.json. Только ресурсы, ноль поведения.
 """
 import json
+import os
+import threading
+import time
 
 from core import log, CONFIG_FILE, DATA_DIR
+
+_LOCK = threading.Lock()
+
+def _atomic_write(path, obj):
+    with _LOCK:
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
 
 REGISTRY = [
     ("Главное", "llm_model", "Модель чата", "str", "gemma4:26b", "Какая модель думает.", True),
@@ -110,13 +121,20 @@ def _ensure():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not CONFIG_FILE.exists():
         d = {k: defl for _, k, _, _, defl, _, _ in REGISTRY}
-        CONFIG_FILE.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        _atomic_write(CONFIG_FILE, d)
         log("settings: сейф создан %s" % CONFIG_FILE)
 _ensure()
 
 def _raw():
-    try: return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-    except Exception: return {}
+    text = CONFIG_FILE.read_text(encoding="utf-8", errors="replace")
+    try:
+        return json.loads(text)
+    except Exception as e:
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        dst = CONFIG_FILE.with_name(CONFIG_FILE.name + ".corrupt_" + ts)
+        dst.write_text(text, encoding="utf-8")
+        log("settings: БИТЫЙ JSON, копия сохранена: %s" % dst)
+        raise ValueError("config.json повреждён, копия: %s" % dst) from e
 
 def get(key, default=None):
     d = _raw()
@@ -144,7 +162,7 @@ def set_val(key, value):
             # top_p / steps_max на значения по умолчанию. Из-за этого терялись настроенные человеком числа.
             # Авторежим лишь ВЫБИРАЕТ, какое значение применить — ничего не сбрасываем.
             break
-    CONFIG_FILE.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    _atomic_write(CONFIG_FILE, d)
     return True
 
 def show_all():

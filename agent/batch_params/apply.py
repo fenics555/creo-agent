@@ -151,6 +151,7 @@ def set_param(model, name, value):
 
 def apply_plan(plan, approve=False, copy_only=True, dry_run=False, on_log=None):
     """Исполнить план шагов. Согласие обязательно; СТОП до всего; честный отказ."""
+    import creo_tools as CT
     log = on_log or (lambda s: None)
     # СТОП проверяется ПЕРВЫМ: человек нажал СТОП - запись не начинается вообще.
     # (ЖИВАЯ ПРОВЕРКА 03.10.2026: проверка СТОП внутри цикла не срабатывала при мёртвом

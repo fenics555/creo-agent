@@ -140,7 +140,7 @@ def tool_plm_scan(root="", full=0, apply=0, **kw):
     if not apply:
         return ("DRY-RUN. Скан %s.\nЧтобы записать — повтори с apply=1 (новая база в %s)."
                 % (roots, _where_db()))
-    return _call(E.do_scan, roots, 8, 120, None, None, bool(full), None)
+    return _call(E.do_scan, roots, 8, 120, None, None, full=bool(full))
 
 
 def _ensure_status_table(c):

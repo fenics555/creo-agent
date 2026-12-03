@@ -143,9 +143,11 @@ def boot_report():
         lines.append("СТАРТ: CREOSON=молчит")
     try:
         c = db()
-        nf = c.execute("SELECT COUNT(*) FROM svod.files").fetchone()[0]
-        nc = c.execute("SELECT COUNT(*) FROM svod.chunks").fetchone()[0]
-        c.close()
+        try:
+            nf = c.execute("SELECT COUNT(*) FROM svod.files").fetchone()[0]
+            nc = c.execute("SELECT COUNT(*) FROM svod.chunks").fetchone()[0]
+        finally:
+            c.close()
         lines.append("СТАРТ: База=%d файлов, %d чанков" % (nf, nc))
     except Exception: lines.append("СТАРТ: База=недоступна")
     if ROOTS.exists():
@@ -268,12 +270,14 @@ def save_fact(entity_type, entity_name, fact_key, value, source):
             CREATE INDEX IF NOT EXISTS idx_facts_entity ON facts(entity_type, entity_name)
         """)
         ts = datetime.datetime.now().isoformat()
-        c.execute(
-            "INSERT INTO facts (ts, entity_type, entity_name, fact_key, value, source) VALUES (?, ?, ?, ?, ?, ?)",
-            (ts, entity_type, entity_name, fact_key, value, source)
-        )
-        c.commit()
-        c.close()
+        try:
+            c.execute(
+                "INSERT INTO facts (ts, entity_type, entity_name, fact_key, value, source) VALUES (?, ?, ?, ?, ?, ?)",
+                (ts, entity_type, entity_name, fact_key, value, source)
+            )
+            c.commit()
+        finally:
+            c.close()
     except Exception as e:
         # В случае ошибки просто пропускаем, чтобы не ломать работу агента
         pass
@@ -295,8 +299,10 @@ def get_facts(entity_type=None, entity_name=None, limit=100):
         query += " ORDER BY ts DESC LIMIT ?"
         params.append(limit)
         
-        rows = c.execute(query, params).fetchall()
-        c.close()
+        try:
+            rows = c.execute(query, params).fetchall()
+        finally:
+            c.close()
         
         facts = []
         for row in rows:
@@ -319,12 +325,14 @@ def mark_facts_stale(days_old=30):
     try:
         c = db()
         cutoff_date = datetime.datetime.now() - datetime.timedelta(days=days_old)
-        c.execute(
-            "UPDATE facts SET valid_until = ? WHERE ts < ? AND valid_until IS NULL",
-            (datetime.datetime.now().isoformat(), cutoff_date.isoformat())
-        )
-        c.commit()
-        c.close()
+        try:
+            c.execute(
+                "UPDATE facts SET valid_until = ? WHERE ts < ? AND valid_until IS NULL",
+                (datetime.datetime.now().isoformat(), cutoff_date.isoformat())
+            )
+            c.commit()
+        finally:
+            c.close()
     except Exception as e:
         # В случае ошибки просто пропускаем
         pass

@@ -21,7 +21,11 @@ import json
 import importlib.util
 import os
 import re
+import threading
+import time
 from pathlib import Path
+
+_LOCK = threading.Lock()
 
 AGENT = Path(__file__).resolve().parent
 REQUIRED = ("id", "title", "engine")          # без этих контракт неполон
@@ -110,21 +114,32 @@ def load(path):
     """Читает контракт по пути. Возвращает (контракт|None, ошибка|None)."""
     p = Path(path)
     key = str(p)
-    if key in _CACHE:
-        return _CACHE[key]
+    try:
+        mtime = p.stat().st_mtime
+    except OSError:
+        mtime = None
+    if key in _CACHE and _CACHE[key][0] == mtime:
+        return _CACHE[key][1]
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
         res = (None, "контракта нет: %s" % p)
     except Exception as e:
-        res = (None, "контракт не читается (%s): %s" % (p, e))
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            dst = p.with_name(p.name + ".corrupt_" + ts)
+            dst.write_text(text, encoding="utf-8")
+            res = (None, "контракт не читается (%s): %s; копия: %s" % (p, e, dst))
+        except Exception:
+            res = (None, "контракт не читается (%s): %s" % (p, e))
     else:
         errs = validate(d)
         if errs:
             res = (d, "контракт %s неполон: %s" % (p, "; ".join(errs)))
         else:
             res = (d, None)
-    _CACHE[key] = res
+    _CACHE[key] = (mtime, res)
     return res
 
 
@@ -160,7 +175,10 @@ def save(contract, path):
         raise ValueError("не сохранено: %s" % "; ".join(errs[:5]))
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(contract, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _LOCK:
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(contract, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
     _CACHE.pop(str(p), None)
     return str(p)
 

@@ -17,6 +17,7 @@ import vision_tools as VI
 from loop import (LIVE_TOK, LIVE_THINK, LIVE, PENDING, HOSTNAME, UI_FILE,
                   _UI_CACHE, STUB_PAGE, _SYS_CACHE, ask, do_approve, cancel as ask_cancel)
 from agent_sched import _wd_port
+import omni_tools
 
 def _serve_ui(handler):
     try:
@@ -92,12 +93,37 @@ class Hd(BaseHTTPRequestHandler):
                 pass
 
     def _j(self, d, code=200):
-        b = json.dumps(d, ensure_ascii=False).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
+            b = json.dumps(d, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+    def _watchdog_card(self):
+        try:
+            lk = json.load(open(r"D:\AI\log\urn\cline\loop_watch.lock", encoding="utf-8"))
+            pid = int(lk.get("pid") or 0)
+            alive = False
+            if pid:
+                import ctypes
+                h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+                if h:
+                    ctypes.windll.kernel32.CloseHandle(h)
+                    alive = True
+            return {"pid": pid, "alive": alive, "started": lk.get("started", "")}
+        except Exception:
+            return {"pid": 0, "alive": False, "started": ""}
+
+    def _admin(self):
+        prof = users.token_info(self.headers.get("X-Token") or "")
+        if not prof or not users.is_admin(prof.get("login") or ""):
+            return None
+        return prof
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -134,6 +160,20 @@ class Hd(BaseHTTPRequestHandler):
                 try:
                     s_ = socket.create_connection(("127.0.0.1", p_), timeout=1); s_.close(); return True
                 except Exception: return False
+            def _watchdog():
+                try:
+                    lk = json.load(open(r"D:\AI\log\urn\cline\loop_watch.lock", encoding="utf-8"))
+                    pid = int(lk.get("pid") or 0)
+                    alive = False
+                    if pid:
+                        import ctypes
+                        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+                        if h:
+                            ctypes.windll.kernel32.CloseHandle(h)
+                            alive = True
+                    return {"pid": pid, "alive": alive, "started": lk.get("started", "")}
+                except Exception:
+                    return {"pid": 0, "alive": False, "started": ""}
             # Окно активной модели (данные, а не догадки) — человек вписывает его цифрой в «Окно контекста».
             _mctx = None
             _sctx = None
@@ -168,16 +208,61 @@ class Hd(BaseHTTPRequestHandler):
                      "is_manager": users.can_manage_users(prof["login"]) if prof else False,
                      "trails": tail, "mode": settings.get_for(cl2["login"], "chat_mode", 1) if cl2 else 1,
                      "ui_layout": settings.get_for(cl2["login"], "ui_layout", "v1") if cl2 else "v1",
-                     "up_ollama": _alive(11434), "up_creoson": _alive(8080), "up_agent": True})
+                      "up_ollama": _alive(11434), "up_creoson": _alive(8080), "up_agent": True,
+                      "up_router": _alive(11510), "up_watchdog": _watchdog()})
             return
         elif p == "/health":
             if not users.token_info(self.headers.get("X-Token") or ""): return self._j({"error": "no token"})
-            self._j({"ollama": _wd_port(11434), "creoson": _wd_port(8080), "agent": True})
+            self._j({"ollama": _wd_port(11434), "creoson": _wd_port(8080), "agent": True,
+                     "router": _wd_port(11510), "watchdog": _watchdog()})
             return
         elif p == "/api/programs":
             if not users.token_info(self.headers.get("X-Token") or ""):
                 return self._j({"error": "нужен вход"})
             self._j(prog_tools.prog_list(as_json=True))
+            return
+        elif p == "/api/health":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            import socket as _so
+            def _pal(p_):
+                try:
+                    s_ = _so.create_connection(("127.0.0.1", p_), timeout=1); s_.close(); return True
+                except Exception: return False
+            self._j({"ok": True, "cmd": "api_health", "agent": True,
+                     "router": _pal(11510), "ollama": _pal(11434),
+                     "watchdog": self._watchdog_card(),
+                     "stamp": time.strftime("%Y-%m-%d %H:%M:%S")})
+            return
+        elif p == "/api/omni/settings":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            prog = (qs.get("prog") or [""])[0]
+            key = (qs.get("key") or [None])[0]
+            self._j(omni_tools.tool_omni_settings_get(prog, key))
+            return
+        elif p == "/api/omni/logs":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            prog = (qs.get("prog") or [""])[0]
+            self._j(omni_tools.tool_omni_logs(prog, tail=int((qs.get("tail") or ["40"])[0]),
+                                              search=(qs.get("search") or [None])[0]))
+            return
+        elif p == "/api/omni/db":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            self._j(omni_tools.tool_omni_db_info((qs.get("db") or ["agent.sqlite"])[0]))
+            return
+        elif p == "/api/omni/reports":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            self._j(omni_tools.tool_omni_reports((qs.get("prog") or [None])[0],
+                                                 int((qs.get("limit") or ["10"])[0])))
             return
         elif p == "/api/tools":
             # СПИСОК ИНСТРУМЕНТОВ (слово владельца 03.10.2026: «где вкладка, где инструменты
@@ -774,8 +859,34 @@ class Hd(BaseHTTPRequestHandler):
         elif p == "/wiz_search":
             # Третья рука skills_index (манифест п.19): визард поиска по смыслу в витрине,
             # под щитом согласования. read-only; Ollama (nomic) тянется только в рантайме.
-            import skills_index_tools as _sk
+            try:
+                import skills_index_tools as _sk
+            except ImportError:
+                return self._j({"error": "мёртвая ссылка: модуль skills_index_tools отсутствует (дефект аудита ИТОГ п.5)"})
             self._j(_sk.search_preview(query=b.get("query") or "", top=b.get("top") or 5))
+        elif p == "/api/omni/settings":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            self._j(omni_tools.tool_omni_settings_set(b.get("prog"), b.get("key"), b.get("value"), prof.get("login") or ""))
+        elif p == "/api/omni/logs":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            self._j(omni_tools.tool_omni_logs(b.get("prog"), tail=b.get("tail") or 40, search=b.get("search")))
+        elif p == "/api/omni/db":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            if b.get("sql"):
+                self._j(omni_tools.tool_omni_db_query(b.get("db") or "agent.sqlite", b.get("sql"), b.get("limit") or 100))
+            else:
+                self._j(omni_tools.tool_omni_db_info(b.get("db") or "agent.sqlite"))
+        elif p == "/api/omni/pipeline":
+            prof = self._admin()
+            if not prof:
+                return self._j({"error": "нужен админ-токен"})
+            self._j(omni_tools.tool_omni_pipeline(b.get("steps")))
         elif p == "/wiz_orphan_preview":
             # Третья рука orphan_scan (манифест п.19): визард в витрине под щитом
             # согласования. Только чтение — ничего не меняет.

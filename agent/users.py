@@ -15,12 +15,17 @@ def _load():
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"users": []}, f, ensure_ascii=False, indent=2)
         os.replace(tmp, UFILE)
+    text = UFILE.read_text(encoding="utf-8", errors="replace")
     try:
-        d = json.loads(UFILE.read_text(encoding="utf-8"))
-    except Exception:
-        d = None
+        d = json.loads(text)
+    except Exception as e:
+        ts = time.strftime("%Y%m%d_%H%M%S")
+        dst = UFILE.with_name(UFILE.name + ".corrupt_" + ts)
+        dst.write_text(text, encoding="utf-8")
+        log("users: БИТЫЙ JSON, копия сохранена: %s" % dst)
+        raise ValueError("users.json повреждён, копия: %s" % dst) from e
     if not isinstance(d, dict) or not isinstance(d.get("users"), list):
-        d = {"users": []}
+        raise ValueError("users.json имеет неверную форму (не dict/users-list)")
     return d
 
 def _save(d):

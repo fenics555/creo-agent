@@ -22,7 +22,12 @@ r"""rules_engine.py — ДВИЖОК ПРАВИЛ ДОМА (волна 4, эта
 """
 import json
 import re
+import os
+import time
+import threading
 from pathlib import Path
+
+_LOCK = threading.Lock()
 
 AGENT = Path(__file__).resolve().parent
 RULES_FILE = AGENT / "data" / "rules.json"
@@ -86,7 +91,14 @@ def load(path=None):
     except FileNotFoundError:
         return None, "файла правил нет: %s" % p
     except Exception as e:
-        return None, "файл правил не читается (%s): %s" % (p, e)
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+            ts = time.strftime("%Y%m%d_%H%M%S")
+            dst = p.with_name(p.name + ".corrupt_" + ts)
+            dst.write_text(text, encoding="utf-8")
+            return None, "файл правил не читается (%s): %s; копия: %s" % (p, e, dst)
+        except Exception:
+            return None, "файл правил не читается (%s): %s" % (p, e)
     errs = validate(doc)
     if errs:
         return doc, "правила неполны: %s" % "; ".join(errs[:5])
@@ -98,7 +110,10 @@ def save(doc, path=None):
         raise RuleError("не сохранено: %s" % "; ".join(errs[:5]))
     p = Path(path or RULES_FILE)
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    with _LOCK:
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
     return str(p)
 
 

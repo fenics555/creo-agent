@@ -34,7 +34,7 @@
     <script>
         const name = new URLSearchParams(window.location.search).get('name');
         document.getElementById('title').textContent = 'Граф: ' + name;
-        fetch('/graph/data?name=' + encodeURIComponent(name) + '&token=' + localStorage.getItem('token'))
+        fetch('/graph/data?name=' + encodeURIComponent(name) + '&token=' + localStorage.getItem('agent_token'))
             .then(r => r.json())
             .then(data => {
                 const svg = d3.select('svg');
