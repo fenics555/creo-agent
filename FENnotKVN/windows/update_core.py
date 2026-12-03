@@ -9,12 +9,19 @@ from datetime import datetime
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
-LOG = Path("D:/AI/log/FENnotKVN/FENnotKVN.log")
+LOG_LOCAL = TOOL / "data" / "log"
+CFG = TOOL / "settings" / "config.json"
 
 
 def log(line):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a", encoding="utf-8") as f:
+    try:
+        lp = json.loads(CFG.read_text(encoding="utf-8")).get("log_path", "")
+        path = Path(lp) if lp else LOG_LOCAL / "FENnotKVN.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        path = LOG_LOCAL / "FENnotKVN.log"
+        LOG_LOCAL.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
         f.write(datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " " + line + "\n")
 
 

@@ -17,7 +17,7 @@ from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-LOG = Path("D:/AI/log/FENnotKVN/FENnotKVN.log")
+LOG_LOCAL = TOOL / "data" / "log"
 CTRL_HOST = "youtube.com"
 CTRL_HOST2 = "i.ytimg.com"
 SOCKS_PORT = 1080
@@ -26,16 +26,27 @@ EXE = {"ciadpi": BIN / "ciadpi.exe", "winws": BIN / "winws.exe", "winws2": BIN /
 
 
 def log(line):
-    LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(LOG, "a", encoding="utf-8") as f:
+    try:
+        lp = json.loads(CONFIG.read_text(encoding="utf-8")).get("log_path", "")
+        path = Path(lp) if lp else LOG_LOCAL / "FENnotKVN.log"
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        path = LOG_LOCAL / "FENnotKVN.log"
+        LOG_LOCAL.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
         f.write(datetime.now().strftime("%Y-%m-%d %H:%M:%S") + " " + line + "\n")
 
 
 def direct_probe(timeout=5, host=CTRL_HOST):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    req = urllib.request.Request("https://" + host, headers={"User-Agent": "fennotkvn"})
     try:
-        req = urllib.request.Request("https://" + host, headers={"User-Agent": "fennotkvn"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.status == 200
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            return r.status in (200, 301, 302, 404)
+    except urllib.error.HTTPError as e:
+        return e.code in (200, 301, 302, 404)
     except Exception:
         return False
 
@@ -92,15 +103,25 @@ def is_admin():
         return False
 
 
-def attempt(profile, wait=1):
+def attempt(profile, wait=5, retries=2, gap=0.5):
     t0 = time.time()
     exe = EXE.get(profile["engine"])
     if exe is None or not exe.exists():
         return None, time.time() - t0
-    proc = subprocess.Popen([str(exe)] + profile["args"], creationflags=CREATE)
+    proc = subprocess.Popen([str(exe)] + profile["args"], cwd=str(TOOL), creationflags=CREATE)
     try:
-        time.sleep(wait)
-        ok = socks5_probe() if profile["engine"] == "ciadpi" else direct_probe()
+        warmup = wait if profile["engine"] == "ciadpi" else 1.5
+        n = 1 if profile["engine"] == "ciadpi" else retries
+        time.sleep(warmup)
+        ok = False
+        for i in range(n):
+            if profile["engine"] == "ciadpi":
+                ok = socks5_probe() and socks5_probe(probe_host=CTRL_HOST2)
+            else:
+                ok = direct_probe() and direct_probe(host=CTRL_HOST2)
+            if ok or i + 1 >= n:
+                break
+            time.sleep(gap)
     finally:
         proc.terminate()
     return ok, time.time() - t0
@@ -120,6 +141,12 @@ def load_config():
         return json.loads(CONFIG.read_text(encoding="utf-8"))
     except Exception:
         return {}
+
+
+def save_config(cfg):
+    SETTINGS.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    log("config saved, active_profile " + str(cfg.get("active_profile", "")))
 
 
 def load_backup():
@@ -246,6 +273,16 @@ def arg_profile():
     return None
 
 
+def build_order(profiles, cfg, admin, req=None):
+    by_id = {p["id"]: p for p in profiles}
+    order = ([by_id.get(req)] if req else [])
+    if admin:
+        order += [p for p in sorted(profiles, key=lambda x: x["priority"]) if p["engine"] in ("winws", "winws2")]
+    order += [by_id.get(cfg.get("active_profile", "W01")), by_id.get(cfg.get("fallback_profile", "C02"))]
+    order += [p for p in sorted(profiles, key=lambda x: x["priority"]) if p not in order]
+    return order
+
+
 def run():
     t0 = time.time()
     cfg = load_config()
@@ -255,9 +292,8 @@ def run():
     req = arg_profile()
     if req:
         log("RUN requested profile " + req)
-    order = ([by_id.get(req)] if req else []) + [by_id.get(cfg.get("active_profile", "C02")), by_id.get(cfg.get("fallback_profile", "C03"))]
-    order += [p for p in sorted(profiles, key=lambda x: x["priority"]) if p not in order]
     admin = is_admin()
+    order = build_order(profiles, cfg, admin, req)
     proc = chosen = None
     for p in order:
         if p is None or (p["mode"] == "admin" and not admin):
@@ -298,9 +334,15 @@ def run():
         BACKUP.write_text(json.dumps(backup, ensure_ascii=False), encoding="utf-8")
     log("RUN proxy backup: " + json.dumps(backup, ensure_ascii=False))
     atexit.register(restore_proxy, backup)
-    start_pac_server(port)
-    set_proxy_pac()
-    log("RUN proxy ON via PAC, profile " + chosen["id"] + ", socks port " + str(port))
+    if chosen["engine"] == "ciadpi":
+        start_pac_server(port)
+        set_proxy_pac()
+        log("RUN proxy ON via PAC, profile " + chosen["id"] + ", socks port " + str(port))
+    else:
+        restore_proxy(backup)
+        set_proxy(0, "")
+        set_autoconfig("")
+        log("RUN transparent engine " + chosen["id"] + ", PAC proxy forced OFF")
     try:
         proc.wait()
     except KeyboardInterrupt:

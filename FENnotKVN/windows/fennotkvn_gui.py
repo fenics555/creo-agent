@@ -114,7 +114,8 @@ class App:
     def stream(self, proc):
         for line in proc.stdout:
             self.queue.put(now() + " " + line.rstrip())
-        self.queue.put(now() + " engine exited code " + str(proc.returncode) + " (0x" + format(proc.returncode & 0xFFFFFFFF, "X") + ")")
+        code = proc.poll()
+        self.queue.put(now() + " engine exited code " + str(code) + " (0x" + format((code if code is not None else 0) & 0xFFFFFFFF, "X") + ")")
 
     def launch(self, p):
         self.crash_t = None
@@ -153,19 +154,41 @@ class App:
             f.set_proxy_pac()
             self.write("system proxy ON via PAC (SOCKS5), browsers connect transparently")
         else:
-            self.write("transparent engine, system proxy not needed")
+            f.restore_proxy(self.backup)
+            f.set_proxy(0, "")
+            f.set_autoconfig("")
+            self.write("transparent engine, PAC proxy forced OFF")
+            self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
 
     def autotest(self):
-        p = next(x for x in self.profiles if x["id"] == self.var.get())
-        if p["engine"] == "ciadpi":
-            ok1 = f.socks5_probe(5)
-            ok2 = f.socks5_probe(5, probe_host=f.CTRL_HOST2)
-        else:
-            ok1 = f.direct_probe(5)
-            ok2 = f.direct_probe(5, host=f.CTRL_HOST2)
-        res = "OK" if ok1 and ok2 else "FAIL"
-        self.paint(self.lbl_test, "Тест сети: " + res, "on" if ok1 and ok2 else "err")
-        self.write("autotest " + p["id"] + " youtube=" + ("OK" if ok1 else "FAIL") + " i.ytimg=" + ("OK" if ok2 else "FAIL"))
+        was_running = self.proc is not None and self.proc.poll() is None
+        if was_running:
+            self.write("autotest: stopping engine before probing profiles")
+            self.stop_engine()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self.write("autotest: engine did not exit in 5 s, WinDivert handle may stay busy")
+        chain = f.build_order(self.profiles, f.load_config(), f.is_admin(), self.var.get())
+        winner = None
+        for p in chain:
+            if p is None or (p.get("mode") == "admin" and not f.is_admin()):
+                continue
+            ok, dt = f.attempt(p)
+            self.write("autotest " + p["id"] + " youtube+i.ytimg " + ("OK" if ok else "FAIL") + " " + format(dt, ".1f") + "s")
+            if ok:
+                winner = p
+                break
+        self.paint(self.lbl_test, "Тест сети: " + ("OK" if winner else "FAIL"), "on" if winner else "err")
+        if winner:
+            cfg = f.load_config()
+            cfg["active_profile"] = winner["id"]
+            f.save_config(cfg)
+            self.var.set(winner["id"])
+            self.write("smart switch: winner " + winner["id"] + " saved as active_profile")
+            if was_running:
+                self.write("smart switch: restarting engine on winner")
+                self.start()
 
     def stop_engine(self):
         if self.proc and self.proc.poll() is None:
