@@ -4,6 +4,7 @@ import shutil
 import sys
 import time
 import urllib.request
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -23,8 +24,48 @@ def fetch(url):
         return json.loads(r.read().decode("utf-8"))
 
 
+def ensure_ciadpi():
+    bin_dir = TOOL / "bin"
+    target = bin_dir / "ciadpi.exe"
+    if target.exists():
+        return
+    try:
+        rel = fetch("https://api.github.com/repos/hufrea/byedpi/releases/latest")
+    except Exception as e:
+        log("CIADPI FAIL api: " + str(e))
+        return
+    asset = None
+    for a in rel.get("assets", []):
+        name = a.get("name", "")
+        if name.endswith(".zip") and "x86_64-w64" in name:
+            asset = a
+            break
+    if asset is None:
+        log("CIADPI FAIL asset: НЕТ ДАННЫХ mingw32 zip в latest release")
+        return
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    tmp = bin_dir / asset["name"]
+    try:
+        with urllib.request.urlopen(asset["browser_download_url"], timeout=25) as r:
+            tmp.write_bytes(r.read())
+    except Exception as e:
+        log("CIADPI FAIL download: " + str(e))
+        return
+    with zipfile.ZipFile(tmp) as z:
+        for n in z.namelist():
+            if n.lower().endswith("ciadpi.exe"):
+                with z.open(n) as src, open(target, "wb") as dst:
+                    dst.write(src.read())
+                break
+    if target.exists():
+        log("CIADPI OK " + asset["name"] + " -> bin/ciadpi.exe, size: " + str(target.stat().st_size))
+    else:
+        log("CIADPI FAIL extract: ciadpi.exe не найден в архиве")
+
+
 def main():
     t0 = time.time()
+    ensure_ciadpi()
     vpath = TOOL / "versions.json"
     data = json.loads(vpath.read_text(encoding="utf-8"))
     bdir = TOOL / data.get("backup_dir", "data/backup")
