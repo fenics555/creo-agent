@@ -165,9 +165,13 @@
           <a class="btn sm primary" id="router-open" href="http://127.0.0.1:11510/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
         <div class="grid" style="grid-template-columns:minmax(300px,42%) 1fr;align-items:start">
           <div class="card"><h3>Железо — автообновление каждые 4 с</h3>
-            <div class="gauge"><div class="lbl"><span>VRAM</span><b id="rt-vramv">—</b></div><div class="bar"><i id="rt-vrambar" style="width:0"></i></div></div>
-            <div class="gauge"><div class="lbl"><span>RAM</span><b id="rt-ramv">—</b></div><div class="bar"><i id="rt-rambar" style="width:0"></i></div></div>
-            <div class="gauge"><div class="lbl"><span>CPU</span><b id="rt-cpuval">—</b></div><div class="bar"><i id="rt-cpubar" style="width:0"></i></div></div>
+            <div class="gauges">
+              <div class="gauge"><div class="lbl"><span>CPU (Ultra 9 285K)</span><b id="rt-cpuval">—</b></div><div class="bar"><i id="rt-cpubar" style="width:0"></i></div></div>
+              <div class="gauge"><div class="lbl"><span>GPU <span id="rt-gpuname">—</span></span><b id="rt-gpuval">—</b></div><div class="bar"><i id="rt-gpubar" style="width:0"></i></div></div>
+              <div class="gauge"><div class="lbl"><span>VRAM</span><b id="rt-vramv">—</b></div><div class="bar"><i id="rt-vrambar" style="width:0"></i></div></div>
+              <div class="gauge"><div class="lbl"><span>RAM</span><b id="rt-ramv">—</b></div><div class="bar"><i id="rt-rambar" style="width:0"></i></div></div>
+            </div>
+            <table id="rt-engines"><tr><th>Движок</th><th>PriorityClass</th></tr></table>
             <div class="mono" id="rt-misc" style="color:var(--muted);font-size:11.5px;margin-top:8px">control-порт: —</div>
           </div>
           <div class="card"><h3>Активная модель и переключатель ролей</h3>

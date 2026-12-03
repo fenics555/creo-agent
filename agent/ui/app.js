@@ -301,12 +301,25 @@ function showModal(title, text) {
 function closeModal() { var m = $('modal'); if (m) m.style.display = 'none'; }
 
 /* ---------- статус ---------- */
+var BASE_MODEL = '—';
+var LLM_URL = '';
+var ROUTER = {};
+function paintModelPill() {
+  var pill = $('pill-model');
+  if (!pill) return;
+  var t = (LLM_URL.indexOf('11510') >= 0 && ROUTER.provider)
+    ? 'роутер · ' + ROUTER.provider + (ROUTER.model ? ' · ' + ROUTER.model : '')
+    : BASE_MODEL;
+  pill.style.display = 'inline-flex';
+  pill.innerHTML = 'модель: <b>' + esc(t) + '</b>';
+}
 function updateStatus(d) {
   if (!d) return;
   ME = d.user || ME;
   var model = d.model || '—';
+  BASE_MODEL = model;
   var ctx = d.model_ctx || d.ctx_requested || 0;
-  var pill = $('pill-model'); if (pill) { pill.style.display = 'inline-flex'; pill.innerHTML = 'модель: <b>' + esc(model) + '</b>'; }
+  paintModelPill();
   var cm = $('chat-model'); if (cm) cm.textContent = model;
   var pt = $('pill-tools'); if (pt) pt.innerHTML = 'инструментов: <b>' + (d.tools || 0) + '</b>';
   var kpiModel = $('kpi-model'); if (kpiModel) kpiModel.textContent = model;
@@ -921,11 +934,16 @@ function setBar(barId, valId, val, max, txt) {
   v.textContent = txt;
 }
 function loadRouter() {
+  if (!LLM_URL) api('/api/omni/settings?prog=agent&key=llm_url', null, function (d) {
+    if (d && d.ok && d.data) { LLM_URL = String(d.data); paintModelPill(); }
+  });
   rget('status', function (s) {
     var chip = $('router-chip');
     if (chip) chip.textContent = 'статус: ' + (s.program || '—');
     var def = $('rt-default'); if (def) def.textContent = s.default || '—';
     var act = $('rt-active'); if (act) act.textContent = s.active || s.default || '—';
+    ROUTER = { provider: s.default || '', model: s.ollama_active || s.active || '' };
+    paintModelPill();
     var prov = $('rt-provlist');
     if (prov) prov.innerHTML = (s.providers || []).map(function (p) {
       return '<div class="pcard"><span class="dot ' + (p.available ? 'on' : '') + '"></span>' +
@@ -939,11 +957,29 @@ function loadRouter() {
   });
   rget('hw', function (h) {
     if (!h || !h.ok) return;
-    setBar('rt-vrambar', 'rt-vramv', h.vram_used_mib, 16384, h.vram_used_mib + ' MiB');
+    var best = (h.adapters || []).slice().sort(function (a, b) { return (b.vram_total_mib || 0) - (a.vram_total_mib || 0); })[0] || {};
+    var deg = function (v) { return (v === null || v === undefined) ? '—' : (v + ' °C'); };
+    var used = h.vram_used_mib, vtot = h.vram_total_mib || best.vram_total_mib || 16384;
+    setBar('rt-vrambar', 'rt-vramv', used < 0 ? 0 : (used || 0), vtot, (used === null || used < 0) ? '—' : (used + ' / ' + vtot + ' MiB'));
     var ram = h.ram || {};
-    setBar('rt-rambar', 'rt-ramv', ram.load_pct || 0, 100, (ram.load_pct || 0) + '%');
-    setBar('rt-cpubar', 'rt-cpuval', h.cpu_pct || 0, 100, (h.cpu_pct || 0) + '%');
-    var mem = $('router-memchip'); if (mem) mem.textContent = 'VRAM ' + h.vram_used_mib + ' MiB';
+    var rused = (ram.total_mb > 0 && ram.avail_mb >= 0) ? (ram.total_mb - ram.avail_mb) : 0;
+    setBar('rt-rambar', 'rt-ramv', ram.load_pct < 0 ? 0 : (ram.load_pct || 0), 100, ram.total_mb > 0 ? (rused + ' / ' + ram.total_mb + ' МБ') : '—');
+    var cp = h.cpu_pct;
+    setBar('rt-cpubar', 'rt-cpuval', cp < 0 ? 0 : (cp || 0), 100, (cp === null || cp < 0) ? '—' : (cp + ' % · ' + deg(h.temp_cpu_c)));
+    var gp = (best.pct !== null && best.pct !== undefined) ? best.pct : h.gpu_pct;
+    var gt = (best.temp_c !== null && best.temp_c !== undefined) ? best.temp_c : h.temp_gpu_c;
+    var nm = $('rt-gpuname'); if (nm) nm.textContent = best.name || 'GPU';
+    setBar('rt-gpubar', 'rt-gpuval', gp < 0 ? 0 : (gp || 0), 100, (gp === null || gp < 0) ? '—' : (gp + ' % · ' + deg(gt)));
+    var eng = $('rt-engines');
+    if (eng) {
+      eng.innerHTML = '<tr><th>Движок</th><th>PriorityClass</th></tr>';
+      (h.processes || []).forEach(function (p) {
+        var tr = eng.insertRow(-1);
+        tr.insertCell(0).textContent = p.ProcessName || p.process || '?';
+        tr.insertCell(1).textContent = p.Priority || p.priority || '—';
+      });
+    }
+    var mem = $('router-memchip'); if (mem) mem.textContent = 'VRAM ' + ((used === null || used < 0) ? '—' : (used + ' / ' + vtot + ' MiB'));
     var misc = $('rt-misc'); if (misc) misc.textContent = 'control-порт: ' + (h.control_port || 'нет живого');
   });
   var selR = $('rt-role');
