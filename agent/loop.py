@@ -9,6 +9,10 @@ import settings
 import tools_registry as TR
 import users
 import vision_tools as VI
+# R2 LOOP FACADE
+from engine import bus as BUS
+from engine import chat_loop as CL
+from engine.registry import REGISTRY
 
 def _clean(txt):
     """Очистка ответа модели перед показом и записью в историю.
@@ -27,92 +31,25 @@ def _clean(txt):
     return out.strip()
 
 
-# === v15: стриминг токенов ===
-import urllib.request as _ur
+# === v15 transport via engine.chat_loop ===
 LIVE_TOK = {}
-LIVE_THINK = {}
-_orig_core_post = core.post
+LIVE_THINK = CL.LIVE_THINK
 
 
 def _stream_post(path, payload, *ar, **kw):
-    push = getattr(threading.current_thread(), "_tokpush", None)
-    if path != "/api/chat" or not push or not settings.get("stream_tokens"):
-        return _orig_core_post(path, payload, *ar, **kw)
-    payload = dict(payload); payload["stream"] = True
-    if "keep_alive" not in payload:
-        payload["keep_alive"] = settings.get("ollama_keep_alive") or "1h"
-    parts = []; state = {"buf": "", "mode": None}; lastj = {}
-    thparts = []
-    req = _ur.Request(core.llm_base() + path, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    try:
-        with _ur.urlopen(req, timeout=_llm_t()) as resp:
-            for line in resp:
-                if _cancel_here():          # человек нажал СТОП: рвём поток — Ollama прекращает генерацию
-                    state["cancelled"] = True
-                    break
-                line = line.strip()
-                if not line: continue
-                try: j = json.loads(line)
-                except Exception: continue
-                lastj = j
-                t = (j.get("message") or {}).get("content") or ""
-                tth = (j.get("message") or {}).get("thinking") or ""
-                if tth:
-                    thparts.append(tth)
-                    _tc = getattr(threading.current_thread(), "_tokclient", None)
-                    if _tc is not None:
-                        LIVE_THINK.setdefault(_tc, []).append(tth)
-                if tth and not t:
-                    continue
-                if t:
-                    parts.append(t)
-                    if state["mode"] != "tool":
-                        state["buf"] += t
-                    if state["mode"] is None:
-                        if len(state["buf"]) >= 8:
-                            if state["buf"].lstrip().startswith("[TOOL"):
-                                state["mode"] = "tool"
-                            else:
-                                state["mode"] = "ans"; push(state["buf"]); state["buf"] = ""
-                    elif state["mode"] == "ans":
-                        push(state["buf"]); state["buf"] = ""
-    except Exception:
-        p2 = dict(payload); p2["stream"] = False
-        return _orig_core_post(path, p2, *ar, **kw)
-    r = {"message": {"content": "".join(parts), "thinking": "".join(thparts)}}
-    if state.get("cancelled"):
-        r["_cancelled"] = True
-    for _kk in ("prompt_eval_count", "eval_count", "prompt_eval_duration", "eval_duration"):
-        if _kk in lastj: r[_kk] = lastj[_kk]
-    return r
-
-
-core.post = _stream_post
-_post_before_think = core.post
+    return CL.stream_post(path, payload, *ar, **kw)
 
 
 def _think_native_on():
-    """Включён ли СЛУЖЕБНЫЙ (английский) канал размышлений Ollama.
-
-    Живая находка 26.09.2026 (стенд llm_think_ab, log\\urn\\cline): при включённом нативном канале
-    модель уходит в reasoning и НЕ возвращает ответ в content — на сложных задачах 2 ответа из 4
-    пустые, время в 4-5 раз больше (26b: 44 с против 9 с; 12b: 56 с против 13 с). Поэтому канал
-    выключен всегда, кроме явного слова человека: think_native=True. Дефолт False переживает
-    сброс настроек и обновления, «отключать заново» не требуется."""
-    v = settings.get("think_native")
-    if v in (None, "", 0, "0", "false", "False"):
-        return False
-    return bool(v)
+    return CL.think_native_on()
 
 
 def _post_think_off(path, payload, *ar, **kw):
-    if path == "/api/chat" and isinstance(payload, dict):
-        payload = dict(payload)
-        if (not _think_native_on()) or int(settings.get("think_mode") or 0) == 0:
-            payload["think"] = False
-    return _post_before_think(path, payload, *ar, **kw)
+    return CL.post_think_off(path, payload, *ar, **kw)
 
 
+_post_before_think = CL.stream_post
+core.post = _stream_post
 core.post = _post_think_off
 # === конец стриминга ===
 
@@ -145,25 +82,19 @@ LIVE = {}
 LAST_META = {"p": 0, "r": 0, "think_block": "", "think_native": "", "cut": False}
 
 # ==== СТОП ОТ ЧЕЛОВЕКА (живая просьба хозяина 24.09.2026: «задал вопрос — передумал, а он всё пишет») ====
-CANCEL = {}          # client -> True: человек нажал «■ СТОП» в окне
+CANCEL = BUS.CANCEL
 
 
 def cancel(client):
-    """Просьба человека: остановить текущий ответ."""
-    CANCEL[str(client)] = True
-    return True
+    return BUS.cancel(client)
 
 
 def _cancelled(client):
-    return bool(CANCEL.get(str(client)))
+    return BUS.cancelled(client)
 
 
 def _cancel_here():
-    """Отменён ли ход в ЭТОМ потоке (поток знает клиента через _tokclient)."""
-    try:
-        return _cancelled(getattr(threading.current_thread(), "_tokclient", "") or "")
-    except Exception:
-        return False
+    return CL._cancel_here()
 
 UI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "index.html")
 _UI_CACHE = [0, b""]
@@ -398,61 +329,19 @@ def build_system(mode=1, question=""):
 
 
 def _npred():
-    """Лимит генерации для модели.
-    ЖИВЫЕ УРОКИ 24.09.2026:
-      • размышления тратят ТОТ ЖЕ лимит, что и ответ — с малым лимитом ответ приходил «обрезком»;
-      • «без ограничения» (-1) ОПАСНО: в живом тесте модель зациклилась и молотила до конца окна
-        (окно 202k = часы GPU). Поэтому 0 в настройке = АВТО-БОЛЬШОЙ предел, а не бесконечность."""
-    base = int(settings.get("num_predict") or 0)
-    if base <= 0:
-        base = 8192                      # авто: щедро, но конечно
-    if int(settings.get("think_mode") or 0) > 0:
-        if settings.get("think_native"):
-            return max(base * 2, 12288)
-        return max(base, 6144)
-    return base
+    return CL.npredict()
 
 
 def _llm_t():
-    """Таймаут ОДНОГО ответа модели, секунд.
-    Живой урок 24.09.2026: зациклившаяся модель молотила минутами (GPU занят, результата нет).
-    Теперь у каждого вызова к модели есть предел времени — дом честно скажет и не будет жечь впустую."""
-    try:
-        return max(30, int(settings.get("llm_timeout") or 240))
-    except Exception:
-        return 240
+    return CL.llm_timeout()
 
 
 def _native_think():
-    """Нужен ли СЛУЖЕБНЫЙ канал размышлений Ollama (message.thinking).
-    Живая находка 24.09.2026: этот канал модель пишет ПО-АНГЛИЙСКИ и он же съедал лимит ответа.
-    Дом думает в своём блоке [THINK] по-русски, поэтому по умолчанию канал выключен."""
-    return bool(settings.get("think_mode")) and bool(settings.get("think_native"))
+    return CL.native_think()
 
 
 def beh():
-    """Опции запроса к модели. Окно (num_ctx) задаём ТОЛЬКО если человек вписал число:
-    0/пусто = не трогаем — Ollama возьмёт окно самой модели (ничего не «схлопнется»)."""
-    steps = int(settings.get("steps_max") or 6)
-    temp = (settings.get("auto_temperature") if settings.get("auto_mode") else settings.get("creativity")) or 10
-    opts = {"temperature": temp / 100.0,
-            "top_p": float(settings.get("top_p") or 0.9),
-            "num_predict": _npred()}
-    try:
-        ncx = int(settings.get("num_ctx") or 0)
-    except Exception:
-        ncx = 0
-    if ncx <= 0:
-        # «0 = как в модели»: ВАЖНО — Ollama по умолчанию даёт всего 4096 токенов (её FAQ),
-        # поэтому окно модели спрашиваем у неё самой (/api/show) и подставляем.
-        try:
-            import settings_tools as _st37
-            ncx = int(_st37._model_info(settings.model_for("chat")).get("ctx") or 0)
-        except Exception:
-            ncx = 0
-    if ncx > 0:
-        opts["num_ctx"] = ncx
-    return opts, steps
+    return CL.behaviour("chat")
 
 
 def parse_model(text):
@@ -552,6 +441,19 @@ def hist_block(client):
     return out
 
 
+def _call_handler(name, args, client=None):
+    entry = CL.tool_step(name, args, client=client)
+    trace("AGENT %s" % name, "OK" if entry.get("ok") else "ERR", int(entry.get("elapsed_ms") or 0))
+    return str(entry.get("data") if entry.get("ok") else entry.get("error"))
+
+
+def _call_direct(name, t, client=None):
+    try:
+        return str(t["fn"]())
+    except TypeError:
+        return str(t["fn"]({k: "" for k in t.get("params", {})}))
+
+
 def run_loop(messages, client, has_link=False, on_step=None, opts_and_steps=None):
     if opts_and_steps:
         opts, steps_max = opts_and_steps
@@ -573,8 +475,8 @@ def run_loop(messages, client, has_link=False, on_step=None, opts_and_steps=None
                 use_opts = dict(opts)
                 if invalid_cnt: use_opts = dict(use_opts, temperature=0)
                 _thk = _native_think()
-                r = core.post("/api/chat", {"model": settings.model_for("chat"),
-                                            "stream": False, "think": _thk, "options": use_opts, "messages": messages}, t=_llm_t())
+                r = CL.post_role("/api/chat", "chat", {"model": settings.model_for("chat"),
+                                             "stream": False, "think": _thk, "options": use_opts, "messages": messages}, t=_llm_t())
                 break
             except Exception as e:
                 if attempt == 1 and "500" in str(e):
@@ -654,9 +556,10 @@ def run_loop(messages, client, has_link=False, on_step=None, opts_and_steps=None
                     msg = _role_check(client, nn)
                     if msg:
                         return "%s → %s" % (nn, msg)
-                    tt = TR.get(nn)
-                    try: return "%s → %s" % (nn, str(tt["fn"](**aa2))[:600])
-                    except Exception as e: return "%s → ошибка: %s" % (nn, e)
+                    try:
+                        return "%s → %s" % (nn, str(_call_handler(nn, aa2, client))[:600])
+                    except Exception as e:
+                        return "%s → ошибка: %s" % (nn, e)
                 try:
                     with ThreadPoolExecutor(max_workers=4) as ex: res = "\n".join(ex.map(_one, others))
                     _log("parallel[%d]: %s" % (len(others), ", ".join(o[0] for o in others)))
@@ -677,10 +580,7 @@ def run_loop(messages, client, has_link=False, on_step=None, opts_and_steps=None
             return {"answer": "[СОГЛАСОВАНИЕ] операция %s ждёт подтверждения пользователя (id %s)" % (name, pid),
                     "think": think, "steps": step + 1, "log": steps_log}
         else:
-            t0 = time.time()
-            try: res = str(t["fn"](**args))
-            except Exception as e: res = "ошибка исполнения %s: %s" % (name, e)
-            trace("AGENT %s" % name, "OK", int((time.time() - t0) * 1000))
+            res = _call_handler(name, args, client)
             _log("%s(%s) → %s" % (name, "без параметров" if not args else json.dumps(args, ensure_ascii=False), _two(res)))
         last_res = res
         messages.append({"role": "assistant", "content": raw})
@@ -722,9 +622,9 @@ def ask(q, client, image=None, on_step=None, mode=None):
             return {"answer": "[СОГЛАСОВАНИЕ] операция %s ждёт подтверждения пользователя (id %s)" % (name, pid), "think": "", "steps": 1, "log": ["%s(прямой вызов)" % name]}
         t0 = time.time()
         try:
-            try: res = str(t["fn"]())
-            except TypeError: res = str(t["fn"]({k: "" for k in t.get("params", {})}))
-        except Exception as e: res = "ошибка исполнения %s: %s" % (name, e)
+            res = _call_direct(name, t, client)
+        except Exception as e:
+            res = "ошибка исполнения %s: %s" % (name, e)
         trace("AGENT %s" % name, "OK", int((time.time() - t0) * 1000))
         c = core.db()
         c.execute("INSERT INTO history(client,q,a,ts) VALUES(?,?,?,?)", (client, q, res[:2000], datetime.datetime.now().isoformat()))
