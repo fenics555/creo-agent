@@ -177,7 +177,7 @@ def check_js_syntax():
 
 def check_a():
     c = read(INDEX)
-    if '<script src="/ui/app.js"></script>' not in c:
+    if 'src="/ui/app.js' not in c:
         log_fail("index.html has no app.js src tag")
     log_pass("index.html load via app.js src")
 

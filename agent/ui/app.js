@@ -307,8 +307,8 @@ var ROUTER = {};
 function paintModelPill() {
   var pill = $('pill-model');
   if (!pill) return;
-  var t = (LLM_URL.indexOf('11510') >= 0 && ROUTER.provider)
-    ? 'роутер · ' + ROUTER.provider + (ROUTER.model ? ' · ' + ROUTER.model : '')
+  var t = (LLM_URL.indexOf('11510') >= 0)
+    ? 'роутер 11510 · ' + (ROUTER.provider || 'default') + ' · ' + (ROUTER.model || BASE_MODEL || '—')
     : BASE_MODEL;
   pill.style.display = 'inline-flex';
   pill.innerHTML = 'модель: <b>' + esc(t) + '</b>';
@@ -941,7 +941,7 @@ function loadRouter() {
     var chip = $('router-chip');
     if (chip) chip.textContent = 'статус: ' + (s.program || '—');
     var def = $('rt-default'); if (def) def.textContent = s.default || '—';
-    var act = $('rt-active'); if (act) act.textContent = s.active || s.default || '—';
+    var act = $('rt-active'); if (act) act.textContent = s.ollama_active || s.active || s.default || '—';
     ROUTER = { provider: s.default || '', model: s.ollama_active || s.active || '' };
     paintModelPill();
     var prov = $('rt-provlist');
