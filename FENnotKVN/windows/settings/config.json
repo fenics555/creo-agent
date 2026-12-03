@@ -1,7 +1,7 @@
 {
-  "active_profile": "C02",
-  "fallback_profile": "C03",
+  "active_profile": "W01",
+  "fallback_profile": "C02",
   "port": 1080,
   "auto_proxy": true,
-  "note": "active/fallback — id из strategies.json; --run: авто-тест C02, при FAIL C02 → C03, затем мягкие C04/C05 и перебор по priority; C03 в резерве (на C03 живом observed split cancel)"
+  "note": "active/fallback — id из strategies.json; W01 (winws.exe, прозрачный) — ФАКТ браузерной победы 03.12; --run: авто-тест active, при FAIL → fallback C02, затем мягкие C04/C05 и перебор по priority; C03 в резерве (на C03 живом observed split cancel)"
 }

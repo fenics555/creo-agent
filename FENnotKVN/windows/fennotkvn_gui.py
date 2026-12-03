@@ -84,7 +84,24 @@ class App:
         if running:
             self.paint(self.lbl_engine, "Движок: PID " + str(self.proc.pid), "on")
         elif self.started:
-            self.paint(self.lbl_engine, "Движок: упал (exit " + str(self.proc.returncode) + ")", "err")
+            code = self.proc.returncode
+            if self.user_stopped:
+                self.paint(self.lbl_engine, "Движок: —", "off")
+            elif self.retries < 1:
+                if self.crash_t is None:
+                    self.crash_t = time.time()
+                elif time.time() - self.crash_t >= 2:
+                    self.retries += 1
+                    self.write("crash exit " + str(code) + " — retry 1/1")
+                    self.launch(self.cur_profile)
+                else:
+                    self.paint(self.lbl_engine, "Движок: crash, retry in 2 s", "err")
+            else:
+                self.paint(self.lbl_engine, "Движок: Упал (exit " + str(code) + ")", "err")
+                if not self.rolled_back:
+                    self.rolled_back = True
+                    self.write("repeated crash — rollback proxy/firewall")
+                    self.rollback()
         else:
             self.paint(self.lbl_engine, "Движок: —", "off")
         enable, _ = f.get_proxy()
@@ -152,15 +169,14 @@ class App:
 
     def stop_engine(self):
         if self.proc and self.proc.poll() is None:
+            self.user_stopped = True
             self.proc.terminate()
-        self.started = False
+            self.write("engine PID " + str(self.proc.pid) + " stopped")
+            self.update_buttons(False)
         self.retries = 0
-        self.user_stopped = False
         self.rolled_back = False
         self.cur_profile = None
         self.crash_t = None
-            self.write("engine PID " + str(self.proc.pid) + " stopped")
-            self.update_buttons(False)
 
     def rollback(self):
         self.stop_engine()
