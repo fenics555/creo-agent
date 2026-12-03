@@ -9,14 +9,13 @@ import threading
 import time
 
 from core import log, CONFIG_FILE, DATA_DIR
+from storage import kv_json
 
 _LOCK = threading.Lock()
 
 def _atomic_write(path, obj):
     with _LOCK:
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        kv_json.write_json_atomic(path, obj)
 
 REGISTRY = [
     ("Главное", "llm_model", "Модель чата", "str", "gemma4:26b", "Какая модель думает.", True),
@@ -126,15 +125,12 @@ def _ensure():
 _ensure()
 
 def _raw():
-    text = CONFIG_FILE.read_text(encoding="utf-8", errors="replace")
-    try:
-        return json.loads(text)
-    except Exception as e:
-        ts = time.strftime("%Y%m%d_%H%M%S")
-        dst = CONFIG_FILE.with_name(CONFIG_FILE.name + ".corrupt_" + ts)
-        dst.write_text(text, encoding="utf-8")
-        log("settings: БИТЫЙ JSON, копия сохранена: %s" % dst)
-        raise ValueError("config.json повреждён, копия: %s" % dst) from e
+    with _LOCK:
+        try:
+            return kv_json.read_json(CONFIG_FILE)
+        except kv_json.CorruptJsonError as e:
+            log("settings: БИТЫЙ JSON, копия сохранена: %s" % e.corrupt_copy)
+            raise ValueError("config.json повреждён, копия: %s" % e.corrupt_copy) from e
 
 def get(key, default=None):
     d = _raw()
@@ -144,6 +140,11 @@ def get(key, default=None):
     return default
 
 def set_val(key, value):
+    with _LOCK, kv_json.lock_for(CONFIG_FILE):
+        return _set_val_inner(key, value)
+
+
+def _set_val_inner(key, value):
     d = _raw()
     # ЖИВАЯ НАХОДКА 24.09.2026: здесь была сдвинутая распаковка — вместо типа настройки бралось её
     # НАЗВАНИЕ, поэтому приведение типов (int/float/bool/list) никогда не срабатывало и в config.json
@@ -251,12 +252,14 @@ def used_keys():
 PERSONAL_KEYS = ["chat_mode", "ui_layout"]
 PREF_FILE = DATA_DIR / "user_prefs.json"
 def _prefs():
-    try: return json.loads(PREF_FILE.read_text(encoding="utf-8"))
-    except Exception: return {}
+    return kv_json.read_json(PREF_FILE, {})
 def get_for(login, key, default=None):
     return _prefs().get(login or "", {}).get(key, default)
 
 def set_for(login, key, value):
-    d = _prefs(); u = d.setdefault(login or "", {}); u[key] = value
-    PREF_FILE.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    with _LOCK, kv_json.lock_for(PREF_FILE):
+        d = kv_json.read_json(PREF_FILE, {})
+        u = d.setdefault(login or "", {})
+        u[key] = value
+        kv_json.write_json_atomic(PREF_FILE, d)
     return True

@@ -6,6 +6,7 @@ r"""
 """
 import json, re, html as H, sqlite3, socket, datetime, urllib.request
 from pathlib import Path
+from storage import db as _storage_db
 
 # ==== СКРЫТИЕ КОНСОЛЬНЫХ ОКОН (живая находка 24.09.2026: «моргает синим» — это мелькали окна)
 # Агент запускал процессы (скан, индексация, программы, задачи) без CREATE_NO_WINDOW, и на экране
@@ -239,71 +240,58 @@ def client_id(handler, b=None):
     except Exception: h = ""
     return h or ip
 
-def db():
-    c = sqlite3.connect(DB, timeout=60); c.execute("PRAGMA journal_mode=WAL")
-    # Волна 1.2: свод доступен как схема svod (mode=ro) для читателей свода.
-    # Читатели переключаются на svod.<таблица>; пока не переключены — свод живёт и в main.
+def db(readonly=False):
+    c = _storage_db.raw_connection(DB, readonly=readonly)
     try:
         if SUMMARY_DB.exists():
-            c.execute("ATTACH DATABASE '%s' AS svod" % str(SUMMARY_DB))
-    except Exception:
-        pass
+            _storage_db.attach(c, "svod", SUMMARY_DB)
+    except Exception as e:
+        log("core: ATTACH svod не выполнен: %s" % e)
     return c
 
 def save_fact(entity_type, entity_name, fact_key, value, source):
     """Сохранить факт в базу данных"""
     try:
-        c = db()
-        c.execute("""
-            CREATE TABLE IF NOT EXISTS facts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                ts TEXT NOT NULL,
-                entity_type TEXT NOT NULL,
-                entity_name TEXT NOT NULL,
-                fact_key TEXT NOT NULL,
-                value TEXT,
-                source TEXT,
-                valid_until TEXT
-            )
-        """)
-        c.execute("""
-            CREATE INDEX IF NOT EXISTS idx_facts_entity ON facts(entity_type, entity_name)
-        """)
-        ts = datetime.datetime.now().isoformat()
-        try:
+        with _storage_db.connect(DB) as c:
+            c.execute("""
+                CREATE TABLE IF NOT EXISTS facts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_name TEXT NOT NULL,
+                    fact_key TEXT NOT NULL,
+                    value TEXT,
+                    source TEXT,
+                    valid_until TEXT
+                )
+            """)
+            c.execute("""
+                CREATE INDEX IF NOT EXISTS idx_facts_entity ON facts(entity_type, entity_name)
+            """)
+            ts = datetime.datetime.now().isoformat()
             c.execute(
                 "INSERT INTO facts (ts, entity_type, entity_name, fact_key, value, source) VALUES (?, ?, ?, ?, ?, ?)",
                 (ts, entity_type, entity_name, fact_key, value, source)
             )
             c.commit()
-        finally:
-            c.close()
     except Exception as e:
-        # В случае ошибки просто пропускаем, чтобы не ломать работу агента
-        pass
+        log("core: факт не сохранён: %s" % e)
 
 def get_facts(entity_type=None, entity_name=None, limit=100):
     """Получить факты из базы данных"""
     try:
-        c = db()
-        query = "SELECT * FROM facts WHERE 1=1"
-        params = []
-        
-        if entity_type is not None:
-            query += " AND entity_type = ?"
-            params.append(entity_type)
-        if entity_name is not None:
-            query += " AND entity_name = ?"
-            params.append(entity_name)
-            
-        query += " ORDER BY ts DESC LIMIT ?"
-        params.append(limit)
-        
-        try:
+        with _storage_db.connect(DB) as c:
+            query = "SELECT * FROM facts WHERE 1=1"
+            params = []
+            if entity_type is not None:
+                query += " AND entity_type = ?"
+                params.append(entity_type)
+            if entity_name is not None:
+                query += " AND entity_name = ?"
+                params.append(entity_name)
+            query += " ORDER BY ts DESC LIMIT ?"
+            params.append(limit)
             rows = c.execute(query, params).fetchall()
-        finally:
-            c.close()
-        
         facts = []
         for row in rows:
             facts.append({
@@ -318,21 +306,18 @@ def get_facts(entity_type=None, entity_name=None, limit=100):
             })
         return facts
     except Exception as e:
+        log("core: факты не прочитаны: %s" % e)
         return []
 
 def mark_facts_stale(days_old=30):
     """Пометить старые факты как устаревшие"""
     try:
-        c = db()
-        cutoff_date = datetime.datetime.now() - datetime.timedelta(days=days_old)
-        try:
+        with _storage_db.connect(DB) as c:
+            cutoff_date = datetime.datetime.now() - datetime.timedelta(days=days_old)
             c.execute(
                 "UPDATE facts SET valid_until = ? WHERE ts < ? AND valid_until IS NULL",
                 (datetime.datetime.now().isoformat(), cutoff_date.isoformat())
             )
             c.commit()
-        finally:
-            c.close()
     except Exception as e:
-        # В случае ошибки просто пропускаем
-        pass
+        log("core: устаревшие факты не помечены: %s" % e)

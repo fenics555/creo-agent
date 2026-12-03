@@ -3,6 +3,7 @@ r"""АГЕНТ v12 — users.py: профили, пароли, роли."""
 import json, secrets, hashlib, time, os
 from pathlib import Path
 from core import log
+from storage import kv_json
 
 UFILE = Path(r"D:\AI\tools\agent\data\users.json")
 TOKENS = {}
@@ -10,29 +11,20 @@ ROLES = ["Инженер", "CREO-Программист", "Программис�
 
 def _load():
     if not UFILE.exists():
-        UFILE.parent.mkdir(parents=True, exist_ok=True)
-        tmp = UFILE.with_suffix(".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"users": []}, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, UFILE)
-    text = UFILE.read_text(encoding="utf-8", errors="replace")
+        with kv_json.lock_for(UFILE):
+            kv_json.write_json_atomic(UFILE, {"users": []})
     try:
-        d = json.loads(text)
-    except Exception as e:
-        ts = time.strftime("%Y%m%d_%H%M%S")
-        dst = UFILE.with_name(UFILE.name + ".corrupt_" + ts)
-        dst.write_text(text, encoding="utf-8")
-        log("users: БИТЫЙ JSON, копия сохранена: %s" % dst)
-        raise ValueError("users.json повреждён, копия: %s" % dst) from e
+        d = kv_json.read_json(UFILE)
+    except kv_json.CorruptJsonError as e:
+        log("users: БИТЫЙ JSON, копия сохранена: %s" % e.corrupt_copy)
+        raise ValueError("users.json повреждён, копия: %s" % e.corrupt_copy) from e
     if not isinstance(d, dict) or not isinstance(d.get("users"), list):
         raise ValueError("users.json имеет неверную форму (не dict/users-list)")
     return d
 
 def _save(d):
-    tmp = UFILE.with_suffix(".tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, UFILE)
+    with kv_json.lock_for(UFILE):
+        kv_json.write_json_atomic(UFILE, d)
 
 def _hash(pw, salt):
     return hashlib.pbkdf2_hmac("sha256", (pw or "").encode("utf-8"), salt.encode("utf-8"), 120000).hex()
