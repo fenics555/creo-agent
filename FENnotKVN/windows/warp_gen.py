@@ -13,7 +13,10 @@ import base64
 import json
 import secrets
 import socket
+import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
@@ -32,6 +35,12 @@ def now_iso():
 
 
 T01_MARKER = "T01_UNIVERSAL_20261204"
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+IG_CHECK_URL = "https://www.instagram.com/"
+IG_LIVE_CODES = {200, 301, 302}
+IG_CHECK_PORT = 1082
+IG_CHECK_TIMEOUT = 12
+MAX_CANDIDATES = 8
 
 
 def parse_wg_conf(text):
@@ -150,7 +159,60 @@ def mock_profile():
     }
 
 
-def fetch_free_tunnel_node(proxy=None, timeout=15):
+def download_text(url, timeout):
+    req = urllib.request.Request(url, headers={"User-Agent": "FENnotKVN/1.6"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", "replace")
+
+
+def instagram_alive(profile, timeout=IG_CHECK_TIMEOUT, plain_socket=None):
+    # T01_IGCHECK_20261204 - real HTTP/TLS answer via launched sing-box test instance, stopped after
+    exe = BASE / "bin" / "sing-box.exe"
+    if not exe.exists():
+        return False
+    plain = plain_socket or socket.socket
+    patched = socket.socket
+    cfg = build_singbox(profile)
+    try:
+        cfg["inbounds"][0]["listen_port"] = IG_CHECK_PORT
+    except (KeyError, IndexError, TypeError):
+        return False
+    tmp = SETTINGS / "ig_check_config.json"
+    save_json(tmp, cfg)
+    code = None
+    proc = None
+    try:
+        socket.socket = plain
+        proc = subprocess.Popen([str(exe), "run", "-c", str(tmp)], creationflags=CREATE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(10):
+            try:
+                with plain(("127.0.0.1", IG_CHECK_PORT), timeout=2):
+                    break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            return False
+        proxy_url = "http://127.0.0.1:" + str(IG_CHECK_PORT)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+        try:
+            resp = opener.open(IG_CHECK_URL, timeout=timeout)
+            code = getattr(resp, "status", None) or resp.getcode()
+        except urllib.error.HTTPError as e:
+            code = e.code
+    except Exception:
+        return False
+    finally:
+        socket.socket = patched
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+    return code in IG_LIVE_CODES
+
+
+def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES):
     try:
         sources = json.loads(FREE_SOURCES_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -158,6 +220,7 @@ def fetch_free_tunnel_node(proxy=None, timeout=15):
     if not sources:
         return None
     orig_socket = socket.socket
+    checked = 0
     try:
         if proxy:
             import socks
@@ -166,11 +229,18 @@ def fetch_free_tunnel_node(proxy=None, timeout=15):
             socket.socket = socks.socksocket
         for url in sources:
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "FENnotKVN/1.6"})
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    text = resp.read().decode("utf-8", "replace")
+                text = download_text(url, timeout)
             except Exception:
-                continue
+                if proxy:
+                    continue
+                # T01_C03FALLBACK_20261204 - list download via local SOCKS5 :1080 when C03 is running
+                try:
+                    import socks
+                    socks.setdefaultproxy(socks.PROXY_TYPE_SOCKS5, "127.0.0.1", 1080)
+                    socket.socket = socks.socksocket
+                    text = download_text(url, timeout)
+                except Exception:
+                    continue
             for line in text.splitlines():
                 line = line.strip()
                 if line.startswith("vless://") or line.startswith("trojan://"):
@@ -182,10 +252,15 @@ def fetch_free_tunnel_node(proxy=None, timeout=15):
                     # T01_PING2S_20261204 — TCP-ping live candidate before save, offline-safe
                     try:
                         with socket.create_connection((profile["host"], profile["port"]), timeout=2):
-                            save_json(SETTINGS / "warp_profile.json", profile)
-                            return profile
+                            pass
                     except Exception:
                         continue
+                    checked += 1
+                    if checked > max_candidates:
+                        return None
+                    if instagram_alive(profile, plain_socket=orig_socket):
+                        save_json(SETTINGS / "warp_profile.json", profile)
+                        return profile
         return None
     finally:
         socket.socket = orig_socket

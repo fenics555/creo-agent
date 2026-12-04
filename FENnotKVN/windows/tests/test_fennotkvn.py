@@ -48,7 +48,7 @@ win_src = (TOOL / "fennotkvn_win.py").read_text(encoding="utf-8", errors="replac
 rec(7, "windivert warmup is 2.8s", "else 2.8" in win_src, "anchor line ok")
 gui_src = (TOOL / "fennotkvn_gui.py").read_text(encoding="utf-8", errors="replace")
 rec(7, "gui binds iconbitmap and guards Pillow import", "iconbitmap" in gui_src and "ImportError" in gui_src, "iconbitmap=%s guard=%s" % ("iconbitmap" in gui_src, "ImportError" in gui_src))
-rec(7, "start bat prefers runtime pythonw", "%~dp0runtime\\pythonw.exe" in (TOOL / "start_kvn.bat").read_text(encoding="utf-8", errors="replace"), "bat ok")
+rec(7, "start bat prefers runtime pythonw (main launcher start_FENnotKVN.bat)", "%~dp0runtime\\pythonw.exe" in (TOOL / "start_FENnotKVN.bat").read_text(encoding="utf-8", errors="replace"), "bat ok")
 
 root = tk.Tk()
 root.withdraw()
@@ -362,6 +362,59 @@ rec(11, "strategies.json W01 priority 1, W02 priority 99", prio11.get("W01") == 
 rec(11, "config.json active_profile W01", f.load_config().get("active_profile") == "W01", "")
 warp_src11 = (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace")
 rec(11, "warp_gen T01_PING2S_20261204 and socket.create_connection timeout=2", "T01_PING2S_20261204" in warp_src11 and 'socket.create_connection((profile["host"], profile["port"]), timeout=2)' in warp_src11, "marker=%s pingline=%s" % ("T01_PING2S_20261204" in warp_src11, 'socket.create_connection((profile["host"], profile["port"]), timeout=2)' in warp_src11))
+
+# S12: T01 direct system proxy + clean rollback (offline dry, fake winreg). Marker S12_T01_PROXY_20261204
+class FakeCtx12:
+    def __enter__(self):
+        return "k"
+    def __exit__(self, *a):
+        return False
+
+class FakeWinreg12:
+    HKEY_CURRENT_USER = 1
+    KEY_SET_VALUE = 2
+    REG_DWORD = 4
+    REG_SZ = 1
+    def OpenKey(self, *a, **kw):
+        return FakeCtx12()
+    def SetValueEx(self, k, name, t, typ, val):
+        CALLS12.append((name, val))
+    def QueryValueEx(self, k, name):
+        return ("",)
+    def DeleteValue(self, k, name):
+        CALLS12.append(("DEL", name))
+
+CALLS12 = []
+orig_winreg12 = f.winreg
+orig_notify12 = f.notify
+f.winreg = FakeWinreg12()
+f.notify = lambda: None
+f.set_proxy_direct(1080)
+ok12 = ("ProxyEnable", 1) in CALLS12 and ("ProxyServer", "127.0.0.1:1080") in CALLS12 and ("ProxyOverride", "<local>;localhost;127.*;10.*;172.16.*;192.168.*") in CALLS12
+rec(12, "S12_T01_PROXY_20261204 set_proxy_direct: ProxyEnable=1, ProxyServer=127.0.0.1:1080, ProxyOverride", ok12, "calls=%d" % len(CALLS12))
+CALLS12.clear()
+f.set_override("X")
+rec(12, "set_override writes ProxyOverride value", ("ProxyOverride", "X") in CALLS12, str(CALLS12))
+f.winreg = orig_winreg12
+f.notify = orig_notify12
+CALLS12.clear()
+orig_sp12, orig_sa12, orig_so12 = f.set_proxy, f.set_autoconfig, f.set_override
+f.set_proxy = lambda e, s: CALLS12.append(("proxy", e, s))
+f.set_autoconfig = lambda v: CALLS12.append(("ac", v))
+f.set_override = lambda v: CALLS12.append(("ov", v))
+f.restore_proxy({"proxy_enable": 1, "proxy_server": "old", "proxy_override": "oldov", "auto_config_url": ""})
+rec(12, "restore_proxy rolls back proxy_override from backup", ("ov", "oldov") in CALLS12, str(CALLS12))
+f.set_proxy, f.set_autoconfig, f.set_override = orig_sp12, orig_sa12, orig_so12
+stop12 = (TOOL / "STOP_ALL_NET.bat").read_text(encoding="utf-8", errors="replace")
+rec(12, "STOP_ALL_NET.bat T01_PROXY_ROLLBACK_20261204 restores from proxy_backup.json incl. ProxyOverride", "T01_PROXY_ROLLBACK_20261204" in stop12 and "ProxyOverride" in stop12 and "proxy_backup.json" in stop12, "ok" if "T01_PROXY_ROLLBACK_20261204" in stop12 else "marker missing")
+
+# S13: start_FENnotKVN.bat main launcher + start_kvn.bat wrapper. Marker S13_STARTBAT_20261204
+b13 = TOOL / "start_FENnotKVN.bat"
+t13 = b13.read_text(encoding="utf-8", errors="replace") if b13.is_file() else ""
+ok13 = b13.is_file() and "T01_STARTBAT_20261204" in t13 and "RunAs" in t13 and "runtime\\pythonw.exe" in t13
+rec(13, "S13_STARTBAT_20261204 start_FENnotKVN.bat exists with UAC + runtime pythonw", ok13, "exists=%s" % b13.is_file())
+w13 = (TOOL / "start_kvn.bat").read_text(encoding="utf-8", errors="replace")
+rec(13, "start_kvn.bat is wrapper: call %~dp0start_FENnotKVN.bat %*", 'call "%~dp0start_FENnotKVN.bat" %*' in w13, "ok" if 'call "%~dp0start_FENnotKVN.bat" %*' in w13 else "not wrapper")
 
 print("\n".join(OUT))
 root.destroy()

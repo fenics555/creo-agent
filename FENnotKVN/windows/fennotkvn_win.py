@@ -2,6 +2,7 @@
 import atexit
 import ctypes
 import json
+import secrets
 import socket
 import ssl
 import struct
@@ -22,8 +23,9 @@ CTRL_HOST = "youtube.com"
 CTRL_HOST2 = "i.ytimg.com"
 REDIR_HOST = "redirector.googlevideo.com"
 SOCKS_PORT = 1080
+PROXY_OVERRIDE = "<local>;localhost;127.*;10.*;172.16.*;192.168.*"  # T01_DIRECT_PROXY_20261204
 BIN = TOOL / "bin"
-EXE = {"ciadpi": BIN / "ciadpi.exe", "winws": BIN / "winws.exe", "winws2": BIN / "winws2.exe"}
+EXE = {"ciadpi": BIN / "ciadpi.exe", "winws": BIN / "winws.exe", "winws2": BIN / "winws2.exe", "sing-box": BIN / "sing-box.exe"}
 
 
 def log(line):
@@ -109,14 +111,16 @@ def attempt(profile, wait=5, retries=2, gap=0.5):
     exe = EXE.get(profile["engine"])
     if exe is None or not exe.exists():
         return None, time.time() - t0
-    proc = subprocess.Popen([str(exe)] + profile["args"], cwd=str(TOOL), creationflags=CREATE)
+    if profile["engine"] == "sing-box" and not ensure_warp():
+        return None, time.time() - t0
+    proc = subprocess.Popen([str(exe)] + engine_args(profile), cwd=str(TOOL), creationflags=CREATE)
     try:
         warmup = wait if profile["engine"] == "ciadpi" else 2.8
         n = 1 if profile["engine"] == "ciadpi" else retries
         time.sleep(warmup)
         ok = False
         for i in range(n):
-            if profile["engine"] == "ciadpi":
+            if profile["engine"] in ("ciadpi", "sing-box"):
                 ok = socks5_probe() and socks5_probe(probe_host=CTRL_HOST2) and socks5_probe(probe_host=REDIR_HOST)
             else:
                 ok = direct_probe() and direct_probe(host=CTRL_HOST2) and direct_probe(host=REDIR_HOST)
@@ -124,7 +128,7 @@ def attempt(profile, wait=5, retries=2, gap=0.5):
                 break
             time.sleep(gap)
     finally:
-        proc.terminate()
+        stop_proc(proc)
     return ok, time.time() - t0
 
 
@@ -150,11 +154,60 @@ def save_config(cfg):
     log("config saved, active_profile " + str(cfg.get("active_profile", "")))
 
 
+def filter_args_for_bypass(profile_args, bypass_ru):
+    if bypass_ru:
+        return list(profile_args)
+    return [a for a in profile_args if not str(a).startswith("--hostlist")]
+
+
+def engine_args(profile):
+    args = list(profile["args"])
+    if profile["engine"] in ("winws", "winws2"):
+        args = filter_args_for_bypass(args, load_config().get("bypass_ru", True))
+    return args
+
+
+def stop_proc(proc, timeout=5):
+    try:
+        proc.terminate()
+    except Exception as e:
+        log("stop terminate failed pid " + str(proc.pid) + ": " + str(e))
+        return None
+    try:
+        rc = proc.wait(timeout=timeout)
+    except Exception:
+        log("stop engine pid " + str(proc.pid) + " not exited within " + str(timeout) + "s")
+        return None
+    log("stop engine pid " + str(proc.pid) + " exit code " + str(rc))
+    return rc
+
+
 def load_backup():
     try:
         return json.loads(BACKUP.read_text(encoding="utf-8"))
     except Exception:
         return None
+
+
+def ensure_warp():
+    cfg_path = SETTINGS / "warp_config.json"
+    if cfg_path.exists():
+        return True
+    try:
+        import warp_gen
+        prof_path = SETTINGS / "warp_profile.json"
+        if prof_path.exists():
+            profile = json.loads(prof_path.read_text(encoding="utf-8"))
+        else:
+            profile = warp_gen.fetch_free_tunnel_node() or warp_gen.mock_profile()
+            log("warp profile via " + ("auto-picked free node " + str(profile.get("source", "")) if profile.get("source") else "mock profile"))
+            warp_gen.save_json(prof_path, profile)
+        warp_gen.save_json(cfg_path, warp_gen.build_singbox(profile))
+        log("warp config ensured via warp_gen (universal T01)")
+        return True
+    except Exception as e:
+        log("warp gen failed: " + str(e))
+        return False
 
 
 def get_proxy():
@@ -239,10 +292,40 @@ def start_pac_server(port=SOCKS_PORT):
     return srv
 
 
+def get_override():
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH) as k:
+            return winreg.QueryValueEx(k, "ProxyOverride")[0]
+    except (FileNotFoundError, OSError):
+        return ""
+
+
+def set_override(value):
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        if value:
+            winreg.SetValueEx(k, "ProxyOverride", 0, winreg.REG_SZ, str(value))
+        else:
+            try:
+                winreg.DeleteValue(k, "ProxyOverride")
+            except OSError:
+                pass
+    notify()
+
+
+def set_proxy_direct(port=SOCKS_PORT):
+    # T01_DIRECT_PROXY_20261204: direct system proxy via sing-box mixed inbound
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH, 0, winreg.KEY_SET_VALUE) as k:
+        winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, 1)
+        winreg.SetValueEx(k, "ProxyServer", 0, winreg.REG_SZ, "127.0.0.1:" + str(port))
+        winreg.SetValueEx(k, "ProxyOverride", 0, winreg.REG_SZ, PROXY_OVERRIDE)
+    notify()
+
+
 def restore_proxy(backup):
     set_proxy(backup.get("proxy_enable", 0), backup.get("proxy_server", ""))
     set_autoconfig(backup.get("auto_config_url", ""))
-    log("proxy restored from backup")
+    set_override(backup.get("proxy_override", ""))
+    log("proxy restored from backup (incl. override)")
 
 
 def fw_add():
@@ -256,10 +339,20 @@ def fw_del():
 
 
 def launch(profile, port):
-    exe = EXE[profile["engine"]]
-    args = [str(exe)] + profile["args"]
+    if profile is None:
+        log("launch: no profile given")
+        return None
+    exe = EXE.get(profile["engine"])
+    if exe is None or not exe.exists():
+        log("launch: engine binary missing for profile " + str(profile.get("id", "")))
+        return None
+    args = [str(exe)] + engine_args(profile)
     if profile["engine"] == "ciadpi":
         args += ["-p", str(port)]
+    if profile["engine"] == "sing-box":
+        if not ensure_warp():
+            log("launch sing-box failed: settings/warp_config.json absent and ensure_warp failed, profile " + str(profile.get("id", "")))
+            return None
     return subprocess.Popen(args, cwd=str(TOOL), creationflags=CREATE)
 
 
@@ -293,6 +386,11 @@ def run():
     req = arg_profile()
     if req:
         log("RUN requested profile " + req)
+        if req not in by_id:
+            log("RUN profile " + req + " not found in strategies.json")
+            return 1
+    bypass = cfg.get("bypass_ru", True)
+    log("RUN bypass_ru " + str(bypass) + " (default True, config.json not rewritten)")
     admin = is_admin()
     order = build_order(profiles, cfg, admin, req)
     proc = chosen = None
@@ -300,7 +398,9 @@ def run():
         if p is None or (p["mode"] == "admin" and not admin):
             continue
         proc = launch(p, port)
-        if p["engine"] == "ciadpi":
+        if proc is None:
+            continue
+        if p["engine"] in ("ciadpi", "sing-box"):
             ok = socks5_probe(timeout=8, port=port) and socks5_probe(timeout=8, port=port, probe_host=CTRL_HOST2)
         else:
             ok = direct_probe(timeout=8) and direct_probe(timeout=8, host=CTRL_HOST2)
@@ -331,11 +431,15 @@ def run():
     backup = load_backup()
     if backup is None:
         enable, server = get_proxy()
-        backup = {"proxy_enable": enable, "proxy_server": server, "auto_config_url": get_autoconfig(), "saved_at": datetime.now().isoformat()}
+        backup = {"proxy_enable": enable, "proxy_server": server, "proxy_override": get_override(), "auto_config_url": get_autoconfig(), "saved_at": datetime.now().isoformat()}
         BACKUP.write_text(json.dumps(backup, ensure_ascii=False), encoding="utf-8")
     log("RUN proxy backup: " + json.dumps(backup, ensure_ascii=False))
     atexit.register(restore_proxy, backup)
-    if chosen["engine"] == "ciadpi":
+    atexit.register(lambda: proc.terminate())
+    if chosen["engine"] == "sing-box":
+        set_proxy_direct(port)
+        log("RUN proxy ON direct 127.0.0.1:" + str(port) + " for " + chosen["id"] + " (T01_DIRECT_PROXY_20261204)")
+    elif chosen["engine"] == "ciadpi":
         start_pac_server(port)
         set_proxy_pac()
         log("RUN proxy ON via PAC, profile " + chosen["id"] + ", socks port " + str(port))
@@ -343,13 +447,16 @@ def run():
         restore_proxy(backup)
         set_proxy(0, "")
         set_autoconfig("")
+        set_override("")
         log("RUN transparent engine " + chosen["id"] + ", PAC proxy forced OFF")
     try:
         proc.wait()
     except KeyboardInterrupt:
         log("run interrupted")
     finally:
-        proc.terminate()
+        rc = stop_proc(proc)
+        if chosen and chosen["engine"] == "sing-box":
+            log("RUN sing-box terminated cleanly, exit code " + str(rc) + " (socks5-only config, no TUN routes)")
     return 0
 
 
@@ -358,6 +465,7 @@ def proxy_off():
     fw_del()
     restore_proxy(backup if backup is not None else {"proxy_enable": 0, "proxy_server": ""})
     subprocess.run(["taskkill", "/F", "/IM", "ciadpi.exe"], capture_output=True, creationflags=CREATE)
+    subprocess.run(["taskkill", "/F", "/IM", "sing-box.exe"], capture_output=True, creationflags=CREATE)
     log("proxy-off emergency done")
     return 0
 
