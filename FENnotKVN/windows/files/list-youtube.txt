@@ -13,3 +13,6 @@ youtube-ui.l.google.com
 yt-video-upload.l.google.com
 wide-youtube.l.google.com
 youtu.be
+ggpht.com
+gstatic.com
+googleapis.com

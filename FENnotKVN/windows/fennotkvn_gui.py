@@ -1,13 +1,22 @@
+import ctypes
 import json
+import math
 import queue
+import random
 import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
 from datetime import datetime
+from pathlib import Path
 
 import fennotkvn_win as f
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageTk
+except ImportError:
+    Image = ImageDraw = ImageFilter = ImageTk = None
 
 
 def now():
@@ -18,45 +27,217 @@ GREEN = "#2e7d32"
 RED = "#c62828"
 GRAY = "#616161"
 WHITE = "white"
+BG_HEX = "#050D1E"
+TXT = "#FFFBEB"
+ACCENT = "#D97706"
+GOLD = "#FDE68A"
+FADE = ["#0B1933", "#273C63", "#5A739E", "#9FB3D4", "#E2E8F0", "#FFFBEB"]
+BG_RGB = (5, 13, 30)
+
+
+def rot_pt(cx, cy, x, y, deg):
+    rad = math.radians(deg)
+    return cx + x * math.cos(rad) - y * math.sin(rad), cy + x * math.sin(rad) + y * math.cos(rad)
+
+
+class LivingPlanetGalaxy:
+    def __init__(self, root, size=240, n_frames=180):
+        self.size, self.n_frames = size, n_frames
+        self.s = size * 2 if Image is not None else size
+        self.cx = self.cy = self.s // 2
+        self.r_planet = int(self.s * 0.145)
+        self.orbits = [(self.s * 0.42, self.s * 0.135, -24, 1), (self.s * 0.40, self.s * 0.15, 30, -1), (self.s * 0.34, self.s * 0.18, 78, 2)]
+        rng = random.Random(99)
+        self.sparks = [(rx + rng.uniform(-0.025, 0.025) * self.s, ry + rng.uniform(-0.012, 0.012) * self.s, tilt, rng.uniform(0, 6.283), rng.uniform(1.0, 2.2), rng.randint(90, 220)) for rx, ry, tilt, _ in self.orbits for _ in range(34)]
+        self.f_idx = 0
+        if Image is not None:
+            self.planet_tex = self._build_planet_texture()
+            self.planet_mask, self.planet_shade, self.planet_rim = self._build_planet_lighting()
+            self.back_orbits, self.front_orbits = self._build_split_orbits()
+            self.frames = [self._render_one(i) for i in range(n_frames)]
+            self.widget = tk.Label(root, bg=BG_HEX, image=self.frames[0], cursor="hand2")
+        else:
+            self.frames = None
+            self.widget = tk.Canvas(root, width=size, height=size, bg=BG_HEX, highlightthickness=0, cursor="hand2")
+            self._draw(0)
+
+    def _build_planet_texture(self):
+        d = self.r_planet * 2
+        tex = Image.new("RGBA", (d * 2, d), (15, 38, 82, 255))
+        dt = ImageDraw.Draw(tex)
+        bands = [(0.08, 0.14, (28, 78, 145, 220)), (0.24, 0.12, (217, 145, 45, 175)), (0.40, 0.16, (56, 135, 195, 210)), (0.58, 0.11, (245, 185, 75, 185)), (0.72, 0.15, (24, 68, 130, 220))]
+        for yk, hk, col in bands:
+            y0, y1 = int(d * yk), int(d * (yk + hk))
+            dt.rectangle([0, y0, d * 2, y1], fill=col)
+        rng = random.Random(12)
+        for _ in range(45):
+            wx, wy = rng.randint(0, d * 2), rng.randint(int(d * 0.1), int(d * 0.9))
+            rw, rh = rng.randint(int(d * 0.18), int(d * 0.42)), rng.randint(4, 12)
+            col = (254, 240, 195, 135) if rng.random() > 0.45 else (96, 165, 250, 140)
+            for shift in (-d * 2, 0, d * 2):
+                dt.ellipse([wx + shift - rw, wy - rh, wx + shift + rw, wy + rh], fill=col)
+        return tex.filter(ImageFilter.GaussianBlur(radius=3))
+    def _build_planet_lighting(self):
+        d = self.r_planet * 2
+        mask = Image.new("L", (d, d), 0)
+        ImageDraw.Draw(mask).ellipse([0, 0, d - 1, d - 1], fill=255)
+        shade = Image.new("RGBA", (d, d), (0, 0, 0, 0))
+        px = shade.load()
+        for y in range(d):
+            for x in range(d):
+                nx, ny = (x - self.r_planet) / self.r_planet, (y - self.r_planet) / self.r_planet
+                r2 = nx * nx + ny * ny
+                if r2 <= 1.0:
+                    nz = math.sqrt(max(0.0, 1.0 - r2))
+                    light = max(0.0, -0.55 * nx - 0.45 * ny + 0.70 * nz)
+                    dark_alpha = int(135 * ((1.0 - light) ** 1.5))
+                    px[x, y] = (3, 8, 20, dark_alpha)
+        rim = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(rim)
+        r_out = self.r_planet + 3
+        dr.ellipse([self.cx - r_out, self.cy - r_out, self.cx + r_out, self.cy + r_out], outline=(125, 211, 252, 175), width=4)
+        dr.arc([self.cx - r_out, self.cy - r_out, self.cx + r_out, self.cy + r_out], start=170, end=295, fill=(254, 243, 199, 235), width=5)
+        return mask, shade, rim.filter(ImageFilter.GaussianBlur(radius=2.5))
+    def _build_split_orbits(self):
+        bg_glow, bg_core = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0)), Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
+        fg_glow, fg_core = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0)), Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
+        dbg, dbc, dfg, dfc = ImageDraw.Draw(bg_glow), ImageDraw.Draw(bg_core), ImageDraw.Draw(fg_glow), ImageDraw.Draw(fg_core)
+        for rx, ry, tilt, _ in self.orbits:
+            for off, ag, ac, w in [(-3, 75, 105, 2), (0, 155, 225, 3), (3, 80, 115, 2)]:
+                for i in range(180):
+                    t0, t1 = 6.283185 * i / 180, 6.283185 * (i + 1) / 180
+                    tm = 0.5 * (t0 + t1)
+                    p0 = rot_pt(self.cx, self.cy, (rx + off) * math.cos(t0), (ry + off * 0.5) * math.sin(t0), tilt)
+                    p1 = rot_pt(self.cx, self.cy, (rx + off) * math.cos(t1), (ry + off * 0.5) * math.sin(t1), tilt)
+                    is_front = math.sin(tm) > 0
+                    (dfg if is_front else dbg).line([p0, p1], fill=(245, 168, 42, ag), width=w + 4)
+                    (dfc if is_front else dbc).line([p0, p1], fill=(255, 246, 214, ac), width=max(1, w - 1))
+        for rx, ry, tilt, ang, sz, al in self.sparks:
+            px, py = rot_pt(self.cx, self.cy, rx * math.cos(ang), ry * math.sin(ang), tilt)
+            (dfc if math.sin(ang) > 0 else dbc).ellipse([px - sz, py - sz, px + sz, py + sz], fill=(255, 234, 175, al))
+        back = Image.alpha_composite(bg_glow.filter(ImageFilter.GaussianBlur(radius=8)), bg_core)
+        front = Image.alpha_composite(fg_glow.filter(ImageFilter.GaussianBlur(radius=8)), fg_core)
+        return back, front
+    def _render_one(self, idx):
+        tc = (idx / self.n_frames) * 6.283185
+        d = self.r_planet * 2
+        frame = Image.new("RGBA", (self.s, self.s), (*BG_RGB, 255))
+        neb = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
+        rn = int(self.s * 0.38)
+        ImageDraw.Draw(neb).ellipse([self.cx - rn, self.cy - rn, self.cx + rn, self.cy + rn], fill=(25, 55, 115, 75))
+        frame = Image.alpha_composite(frame, neb.filter(ImageFilter.GaussianBlur(radius=22)))
+        frame = Image.alpha_composite(frame, self.back_orbits)
+        dyn_back, dyn_front = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0)), Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
+        ddb, ddf = ImageDraw.Draw(dyn_back), ImageDraw.Draw(dyn_front)
+        for oi, (rx, ry, tilt, mult) in enumerate(self.orbits):
+            head, dir_s = mult * tc + oi * 1.4, (1 if mult > 0 else -1)
+            for ki in range(24, -1, -1):
+                ang = head - dir_s * (ki * 0.036)
+                px, py = rot_pt(self.cx, self.cy, rx * math.cos(ang), ry * math.sin(ang), tilt)
+                k = 1.0 - (ki / 25.0)
+                rad = (2.0 + 5.2 * (k ** 1.5)) if ki > 0 else 6.5
+                col = (255, int(198 + 57 * k), int(105 + 150 * k), int(245 * (k ** 1.3)))
+                (ddf if math.sin(ang) > 0 else ddb).ellipse([px - rad, py - rad, px + rad, py + rad], fill=col)
+        frame = Image.alpha_composite(frame, dyn_back.filter(ImageFilter.GaussianBlur(radius=3)))
+        frame = Image.alpha_composite(frame, dyn_back)
+        shift_x = int((idx / self.n_frames) * d * 2) % (d * 2)
+        crop = self.planet_tex.crop((shift_x, 0, shift_x + d, d))
+        planet_sphere = Image.alpha_composite(crop, self.planet_shade)
+        frame.paste(planet_sphere, (self.cx - self.r_planet, self.cy - self.r_planet), self.planet_mask)
+        frame = Image.alpha_composite(frame, self.planet_rim)
+        frame = Image.alpha_composite(frame, self.front_orbits)
+        frame = Image.alpha_composite(frame, dyn_front.filter(ImageFilter.GaussianBlur(radius=3)))
+        frame = Image.alpha_composite(frame, dyn_front)
+        return ImageTk.PhotoImage(frame.resize((self.size, self.size), Image.LANCZOS))
+
+    def next_frame(self):
+        self.f_idx = (self.f_idx + 1) % self.n_frames
+        if self.frames is not None:
+            self.widget.config(image=self.frames[self.f_idx])
+        else:
+            self._draw(self.f_idx)
+
+    def _draw(self, idx):
+        c = self.widget
+        c.delete("all")
+        for rx, ry, tilt, _ in self.orbits:
+            pts = []
+            for i in range(120):
+                t = 6.283185 * i / 120
+                x, y = rot_pt(self.cx, self.cy, rx * math.cos(t), ry * math.sin(t), tilt)
+                pts.extend((x, y))
+            c.create_polygon(pts, outline="#3E5F92", fill="")
+        for rx, ry, tilt, ang, sz, al in self.sparks:
+            px, py = rot_pt(self.cx, self.cy, rx * math.cos(ang), ry * math.sin(ang), tilt)
+            d = max(1.0, sz)
+            c.create_oval(px - d, py - d, px + d, py + d, fill="#EAD1A8", outline="")
+        r = self.r_planet
+        c.create_oval(self.cx - r, self.cy - r, self.cx + r, self.cy + r, fill="#16396E", outline="#7DD3FC", width=3)
+        tc = (idx / self.n_frames) * 6.283185
+        for oi, (rx, ry, tilt, mult) in enumerate(self.orbits):
+            ang = mult * tc + oi * 1.4
+            px, py = rot_pt(self.cx, self.cy, rx * math.cos(ang), ry * math.sin(ang), tilt)
+            c.create_oval(px - 4, py - 4, px + 4, py + 4, fill="#FFF6D6", outline="")
 
 
 class App:
     def __init__(self, root):
         self.root = root
         root.title("FENnotKVN — управление")
+        try:
+            root.iconbitmap(str(Path(__file__).parent / "fennotkvn.ico"))
+        except Exception:
+            pass
+        root.configure(bg=BG_HEX)
         self.profiles = json.loads((f.TOOL / "strategies.json").read_text(encoding="utf-8"))["profiles"]
         self.queue = queue.Queue()
         self.proc = None
         self.backup = None
         ids = [p["id"] for p in self.profiles]
-        top = tk.Frame(root)
-        top.pack(fill="x", padx=8, pady=4)
-        tk.Label(top, text="Профиль:").pack(side="left")
-        preselect = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ids else "C02"
+        preselect = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ids else ("W01" if "W01" in ids else ids[0])
         self.var = tk.StringVar(value=preselect)
-        tk.OptionMenu(top, self.var, *ids).pack(side="left")
-        self.btn_start = tk.Button(top, text="СТАРТ", command=self.start)
-        self.btn_stop = tk.Button(top, text="СТОП", command=self.stop_engine)
-        self.btn_start.pack(side="left", padx=4)
-        self.btn_stop.pack(side="left", padx=4)
-        tk.Button(top, text="СТОП ВСЁ (Сброс сети)", command=self.stop_all).pack(side="left", padx=4)
-        tk.Button(top, text="Автотест", command=self.autotest).pack(side="left", padx=4)
-        ind = tk.Frame(root)
-        ind.pack(fill="x", padx=8)
+        tk.Label(root, text="FENnotKVN", bg=BG_HEX, fg=TXT, font=("Segoe UI", 18, "bold")).pack(pady=(12, 0))
+        self.planet = LivingPlanetGalaxy(root, size=240, n_frames=180)
+        self.planet.widget.pack(pady=4)
+        self.planet.widget.bind("<Button-1>", lambda e: self.toggle_planet())
+        self.step_lbl = tk.Label(root, text="Остановлено", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 11))
+        self.step_lbl.pack(pady=(6, 10))
+        ctr = tk.Frame(root, bg=BG_HEX)
+        ctr.pack(pady=(0, 8))
+        self.btn_start = tk.Button(ctr, text="СТАРТ", command=self.start, bg=ACCENT, fg=TXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=22, pady=6, cursor="hand2")
+        self.btn_stop = tk.Button(ctr, text="СТОП", command=self.stop_engine, bg="#1E293B", fg=TXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=22, pady=6, cursor="hand2")
+        self.btn_start.pack(side="left", padx=6)
+        self.btn_stop.pack(side="left", padx=6)
+        panel = tk.Frame(root, bg=BG_HEX)
+        panel.pack(fill="x", padx=8, pady=(4, 2))
+        tk.Label(panel, text="Профиль:", bg=BG_HEX, fg=TXT).pack(side="left")
+        tk.OptionMenu(panel, self.var, *ids).pack(side="left", padx=4)
+        tk.Button(panel, text="Автотест", command=self.autotest).pack(side="left", padx=4)
+        self.btn_debug = tk.Button(panel, text="Лог / Отладка", command=self.toggle_debug)
+        self.btn_debug.pack(side="left", padx=4)
+        self.btn_stop_all = tk.Button(panel, text="СТОП ВСЁ (Сброс сети)", command=self.stop_all)
+        self.btn_copy = tk.Button(panel, text="Копировать лог", command=self.copy_log)
+        ind = tk.Frame(root, bg=BG_HEX)
+        self.ind_frame = ind
         self.lbl_engine = tk.Label(ind, text="Движок: —", bg=GRAY, fg=WHITE)
         self.lbl_proxy = tk.Label(ind, text="Системный прокси: ВЫКЛ", bg=GRAY, fg=WHITE)
         self.lbl_fw = tk.Label(ind, text="Блок QUIC: ВЫКЛ", bg=GRAY, fg=WHITE)
         self.lbl_test = tk.Label(ind, text="Тест сети: —", bg=GRAY, fg=WHITE)
         for lbl in (self.lbl_engine, self.lbl_proxy, self.lbl_fw, self.lbl_test):
             lbl.pack(side="left", padx=8, pady=4)
+        self.log = tk.Text(root, height=12, bg="#081326", fg="#CBD5E1")
         self.started = False
-        self.log = tk.Text(root, height=18)
-        self.log.pack(fill="both", expand=True, padx=8, pady=4)
-        tk.Button(root, text="Копировать лог", command=self.copy_log).pack(padx=8, pady=4)
+        self.debug_open = False
+        self._closing = False
+        self.step_text = "Остановлено"
+        self.step_tick = 0
+        self.step_final = False
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.write("gui started, admin=" + str(f.is_admin()))
         self.update_buttons(False)
-        root.after(300, self.drain)
+        self.animate()
+        self.root.after(48, self.tick_step)
+        self.root.after(300, self.drain)
 
     def write(self, line):
         f.log(line)
@@ -71,6 +252,46 @@ class App:
             pass
         self.update_indicators()
         self.root.after(300, self.drain)
+
+    def toggle_planet(self):
+        if self.proc is not None and self.proc.poll() is None:
+            self.stop_engine()
+        else:
+            self.start()
+
+    def set_step(self, text, final=False):
+        self.step_text = text
+        self.step_tick = 0
+        self.step_final = final
+
+    def tick_step(self):
+        if self._closing:
+            return
+        if self.step_final:
+            self.step_lbl.config(text=self.step_text, fg="#94A3B8" if self.step_text == "Остановлено" else GOLD)
+        else:
+            t = self.step_tick
+            col = FADE[t] if t <= 5 else ("#FFFBEB" if t <= 16 else FADE[max(0, 5 - (t - 16))])
+            self.step_lbl.config(text=self.step_text, fg=col)
+            self.step_tick += 1
+        self.root.after(48, self.tick_step)
+
+    def animate(self):
+        if self._closing:
+            return
+        self.planet.next_frame()
+        self.root.after(38, self.animate)
+
+    def toggle_debug(self):
+        if self.debug_open:
+            for w in (self.ind_frame, self.log, self.btn_stop_all, self.btn_copy):
+                w.pack_forget()
+        else:
+            self.ind_frame.pack(fill="x", padx=8)
+            self.log.pack(fill="both", expand=True, padx=8, pady=4)
+            self.btn_stop_all.pack(side="left", padx=4)
+            self.btn_copy.pack(side="left", padx=4)
+        self.debug_open = not self.debug_open
 
     def paint(self, lbl, text, state):
         lbl.config(text=text, bg={"on": GREEN, "err": RED}.get(state, GRAY), fg=WHITE)
@@ -135,6 +356,7 @@ class App:
         self.retries = 0
         self.user_stopped = False
         self.rolled_back = False
+        self.set_step("Прогрев драйвера...")
         self.launch(p)
         self.started = True
         self.update_buttons(True)
@@ -159,6 +381,7 @@ class App:
             f.set_autoconfig("")
             self.write("transparent engine, PAC proxy forced OFF")
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
+        self.set_step("Защита активна", final=True)
 
     def autotest(self):
         was_running = self.proc is not None and self.proc.poll() is None
@@ -173,14 +396,18 @@ class App:
         if f.is_admin():
             chain = [p for p in chain if p is not None and p.get("engine") in ("winws", "winws2")] + [p for p in chain if p is not None and p.get("engine") not in ("winws", "winws2")]
         winner = None
+        probed = 0
         for p in chain:
             if p is None or (p.get("mode") == "admin" and not f.is_admin()):
                 continue
+            self.set_step("Прогрев драйвера..." if probed == 0 else ("Тест " + str(probed) + "..."))
             ok, dt = f.attempt(p)
+            probed += 1
             self.write("autotest " + p["id"] + " youtube+i.ytimg " + ("OK" if ok else "FAIL") + " " + format(dt, ".1f") + "s")
             if ok:
                 winner = p
                 break
+        self.set_step("Отчёт...")
         self.paint(self.lbl_test, "Тест сети: " + ("OK" if winner else "FAIL"), "on" if winner else "err")
         if winner:
             cfg = f.load_config()
@@ -189,8 +416,11 @@ class App:
             self.var.set(winner["id"])
             self.write("smart switch: winner " + winner["id"] + " saved as active_profile")
             if was_running:
+                self.set_step("Защита активна", final=True)
                 self.write("smart switch: restarting engine on winner")
                 self.start()
+            else:
+                self.set_step("Остановлено", final=True)
 
     def stop_engine(self):
         if self.proc and self.proc.poll() is None:
@@ -202,6 +432,7 @@ class App:
         self.rolled_back = False
         self.cur_profile = None
         self.crash_t = None
+        self.set_step("Защита остановлена")
 
     def rollback(self):
         self.stop_engine()
@@ -223,6 +454,7 @@ class App:
         self.write("log copied to clipboard")
 
     def on_close(self):
+        self._closing = True
         self.write("window closing, guaranteed rollback")
         self.rollback()
         self.root.destroy()
@@ -230,6 +462,10 @@ class App:
 
 if __name__ == "__main__":
     import atexit
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("FENnotKVN.Client.1")
+    except Exception:
+        pass
     root = tk.Tk()
     app = App(root)
     atexit.register(app.rollback)

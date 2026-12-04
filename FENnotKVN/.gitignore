@@ -1,0 +1,10 @@
+windows/runtime/
+windows/data/
+dist/
+**/pre_*
+**/backup/
+android/.gradle/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+__pycache__/

@@ -28,6 +28,24 @@ b_ok = all(re.search(r"%~(dp0|f0)", p.read_text(encoding="utf-8", errors="replac
 p_ok = all("__file__" in p.read_text(encoding="utf-8", errors="replace") or "import fennotkvn_win" in p.read_text(encoding="utf-8", errors="replace") for p in sorted(TOOL.glob("*.py")))
 rec(1, "bat via %~dp0/%~f0, py via __file__", b_ok and p_ok, "bat=%s py=%s" % (b_ok, p_ok))
 
+# S7: brand design artifacts - ico present, runtime present, warmup 2.8s, iconbitmap and Pillow guard in gui
+ico = TOOL / "fennotkvn.ico"
+ico_ok = ico.is_file() and ico.stat().st_size > 2000
+sizes = []
+try:
+    from PIL import Image
+    im = Image.open(ico)
+    sizes = sorted(set(im.info.get("sizes", [])))
+except ImportError:
+    sizes = []
+rec(7, "fennotkvn.ico present with sizes 256/64/32/16", ico_ok and set(sizes) == {(256, 256), (64, 64), (32, 32), (16, 16)}, "sizes=%s" % sizes)
+rec(7, "runtime dir present with pythonw.exe", (TOOL / "runtime").is_dir() and (TOOL / "runtime" / "pythonw.exe").is_file(), "runtime=%s" % (TOOL / "runtime").is_dir())
+win_src = (TOOL / "fennotkvn_win.py").read_text(encoding="utf-8", errors="replace")
+rec(7, "windivert warmup is 2.8s", "else 2.8" in win_src, "anchor line ok")
+gui_src = (TOOL / "fennotkvn_gui.py").read_text(encoding="utf-8", errors="replace")
+rec(7, "gui binds iconbitmap and guards Pillow import", "iconbitmap" in gui_src and "ImportError" in gui_src, "iconbitmap=%s guard=%s" % ("iconbitmap" in gui_src, "ImportError" in gui_src))
+rec(7, "start bat prefers runtime pythonw", "%~dp0runtime\\pythonw.exe" in (TOOL / "start_kvn.bat").read_text(encoding="utf-8", errors="replace"), "bat ok")
+
 root = tk.Tk()
 root.withdraw()
 app = g.App(root)
@@ -39,6 +57,17 @@ def drain():
         lines.append(app.queue.get_nowait())
     return lines
 
+
+# S0: precheck - no external engine may run before the test (WinDivert handle is single-owner)
+ext_hits = []
+for img in ("ciadpi.exe", "winws.exe", "winws2.exe"):
+    out0 = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + img], capture_output=True, text=True, creationflags=f.CREATE).stdout
+    if img in out0:
+        ext_hits.append(img)
+rec(0, "no external engine before test", not ext_hits, "clean" if not ext_hits else "EXTERNAL ENGINE RUNNING: " + ",".join(ext_hits))
+if ext_hits:
+    print("\n".join(OUT))
+    sys.exit(1)
 
 # S2: live W01, autotest must soft-stop running engine before probing
 if not f.is_admin():

@@ -110,7 +110,7 @@ def attempt(profile, wait=5, retries=2, gap=0.5):
         return None, time.time() - t0
     proc = subprocess.Popen([str(exe)] + profile["args"], cwd=str(TOOL), creationflags=CREATE)
     try:
-        warmup = wait if profile["engine"] == "ciadpi" else 1.5
+        warmup = wait if profile["engine"] == "ciadpi" else 2.8
         n = 1 if profile["engine"] == "ciadpi" else retries
         time.sleep(warmup)
         ok = False
