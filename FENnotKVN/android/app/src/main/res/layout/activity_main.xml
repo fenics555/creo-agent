@@ -70,4 +70,45 @@
         android:layout_marginTop="8dp"
         tools:text="@string/strategy_result" />
 
+    <!-- fennotkvn -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/probes_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/strategy_text"
+        android:layout_marginTop="12dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp">
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/probes_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="12dp"
+            android:textSize="14sp"
+            tools:text="@string/probes_card_title" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- fennotkvn -->
+    <com.google.android.material.materialswitch.MaterialSwitch
+        android:id="@+id/bypass_ru_switch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/probes_card"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="12dp"
+        android:checked="true"
+        android:text="@string/bypass_ru_label" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/node_import_button"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/bypass_ru_switch"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="12dp"
+        android:textAllCaps="false"
+        android:text="@string/node_import_label" />
+
     </RelativeLayout>

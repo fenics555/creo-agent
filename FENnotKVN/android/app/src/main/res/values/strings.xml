@@ -80,4 +80,12 @@
     <string name="brand_name">FENnotKVN</string>
     <string name="status_connected">Подключено</string>
     <string name="status_disconnected">Отключено</string>
+    <string name="probes_card_title">Подсказка: сервисы для стратегии %1$s</string>
+    <string name="probes_group_social">Соцсети</string>
+    <string name="probes_group_messengers">Мессенджеры</string>
+    <string name="probes_hint_tunnel">Для Instagram/Facebook/Threads/LinkedIn нужен туннель T01</string>
+    <string name="bypass_ru_label">Обход РФ и локальной сети: ВКЛ (по умолчанию) / ВЫКЛ</string>
+    <string name="node_import_hint">Введите ключ/ссылку узла T01: vless://…, trojan://… или .conf</string>
+    <string name="node_import_label">Импорт узла T01 (vless:// / trojan:// / .conf)</string>
+    <string name="node_import_invalid">Невалидный ввод узла</string>
 </resources>

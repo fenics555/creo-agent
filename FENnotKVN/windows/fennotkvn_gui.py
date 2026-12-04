@@ -1,6 +1,7 @@
 import ctypes
 import json
 import math
+import os
 import queue
 import random
 import subprocess
@@ -8,10 +9,13 @@ import sys
 import threading
 import time
 import tkinter as tk
+from tkinter import simpledialog
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fennotkvn_win as f
+import warp_gen as wg
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageTk
@@ -33,6 +37,29 @@ ACCENT = "#D97706"
 GOLD = "#FDE68A"
 FADE = ["#0B1933", "#273C63", "#5A739E", "#9FB3D4", "#E2E8F0", "#FFFBEB"]
 BG_RGB = (5, 13, 30)
+
+
+# BYPASS_TOGGLE_20261204 — переключатель «Обход РФ и локальной сети» (bypass_ru)
+def apply_bypass(value, settings_dir=None):
+    value = bool(value)
+    settings = f.SETTINGS if settings_dir is None else Path(settings_dir)
+    cfg_path = settings / "config.json"
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        cfg = {}
+    cfg["bypass_ru"] = value
+    if settings_dir is None:
+        f.save_config(cfg)
+    else:
+        settings.mkdir(parents=True, exist_ok=True)
+        cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    prof_path = settings / "warp_profile.json"
+    if not prof_path.exists():
+        return "нужна регистрация WARP"
+    profile = json.loads(prof_path.read_text(encoding="utf-8"))
+    wg.save_json(settings / "warp_config.json", wg.build_singbox(profile, value))
+    return "warp_config.json regenerated"
 
 
 def rot_pt(cx, cy, x, y, deg):
@@ -207,6 +234,13 @@ class App:
         self.tip_lbl = tk.Label(tip_card, text="", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 10), wraplength=430, justify="left", padx=10, pady=8)
         self.tip_lbl.pack()
         self._update_tip()
+        bypass_card = tk.Frame(root, bg="#0B1933")
+        bypass_card.pack(fill="x", padx=12, pady=(0, 8))
+        self.bypass_var = tk.BooleanVar(value=bool(f.load_config().get("bypass_ru", True)))
+        self.chk_bypass = tk.Checkbutton(bypass_card, text="Обход РФ и локальной сети: ВКЛ / ВЫКЛ", variable=self.bypass_var, command=self.toggle_bypass, bg="#0B1933", fg="#CBD5E1", activebackground="#0B1933", activeforeground="#CBD5E1", selectcolor="#081326", font=("Segoe UI", 10), cursor="hand2", padx=10, pady=8)
+        self.chk_bypass.pack(side="left")
+        self.bypass_lbl = tk.Label(bypass_card, text=self.bypass_caption(), bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 10), wraplength=430, justify="left", padx=10, pady=8)
+        self.bypass_lbl.pack(side="left")
         ctr = tk.Frame(root, bg=BG_HEX)
         ctr.pack(pady=(0, 8))
         self.btn_start = tk.Button(ctr, text="СТАРТ", command=self.start, bg=ACCENT, fg=TXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=22, pady=6, cursor="hand2")
@@ -222,6 +256,10 @@ class App:
         self.btn_debug.pack(side="left", padx=4)
         self.btn_stop_all = tk.Button(panel, text="СТОП ВСЁ (Сброс сети)", command=self.stop_all)
         self.btn_copy = tk.Button(panel, text="Копировать лог", command=self.copy_log)
+        self.btn_t01 = tk.Button(panel, text="Ключ / Ссылка T01", command=self.t01_import)
+        self.btn_t01.pack(side="left", padx=4)
+        self.btn_t01_auto = tk.Button(panel, text="Автоподбор узла T01", command=self.t01_auto)
+        self.btn_t01_auto.pack(side="left", padx=4)
         ind = tk.Frame(root, bg=BG_HEX)
         self.ind_frame = ind
         self.lbl_engine = tk.Label(ind, text="Движок: —", bg=GRAY, fg=WHITE)
@@ -263,6 +301,47 @@ class App:
             self.stop_engine()
         else:
             self.start()
+
+    def bypass_caption(self):
+        return "РФ и локальные сети — напрямую" if self.bypass_var.get() else "весь трафик через WARP"
+
+    def toggle_bypass(self):
+        msg = apply_bypass(self.bypass_var.get())
+        self.bypass_lbl.config(text=self.bypass_caption())
+        self.write("bypass_ru=" + str(self.bypass_var.get()) + " saved: " + msg)
+
+    def t01_save(self, profile, src_label):
+        try:
+            settings = Path(f.SETTINGS)
+            wg.save_json(settings / "warp_profile.json", profile)
+            wg.save_json(settings / "warp_config.json", wg.build_singbox(profile, self.bypass_var.get()))
+            self.write("T01 saved (" + src_label + "): " + str(profile.get("kind", "?")))
+            return True
+        except Exception as e:
+            self.write("T01 save failed: " + str(e))
+            return False
+
+    def t01_import(self):
+        raw = simpledialog.askstring("Ключ / Ссылка T01", "vless:// или trojan:// ссылка, либо путь к .conf", parent=self.root)
+        if not raw:
+            return
+        raw = raw.strip()
+        try:
+            p = Path(raw)
+            profile = wg.parse_wg_conf(p.read_text(encoding="utf-8", errors="replace")) if p.exists() else wg.parse_link(raw)
+        except ValueError as e:
+            self.write("T01 parse error: " + str(e))
+            return
+        self.t01_save(profile, "import")
+
+    def t01_auto(self):
+        self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
+        proxy = "127.0.0.1:1080" if self.proc is not None else None
+        profile = wg.fetch_free_tunnel_node(proxy=proxy)
+        if profile is None:
+            self.write("T01 auto-pick: no sources or no network — add URLs to settings/free_node_sources.json")
+            return
+        self.t01_save(profile, "auto " + str(profile.get("source", "")))
 
     def set_step(self, text, final=False):
         self.step_text = text
@@ -389,8 +468,23 @@ class App:
         self.set_step("Защита активна", final=True)
 
     def _update_tip(self):
+        # TIPCARD_PROBES_20261204 — card reads files/probes_top.json (silent guard)
         pid = self.var.get()
-        if pid in ("W02", "W01"):
+        if not hasattr(self, "_tip_trace"):
+            self._tip_trace = self.var.trace_add("write", lambda *_: self._update_tip())
+        try:
+            probes = json.loads((f.TOOL / "files" / "probes_top.json").read_text(encoding="utf-8"))
+        except Exception:
+            probes = None
+        if probes:
+            parts = []
+            for cat in ("social", "messengers"):
+                svc = [s.get("name", "?") for s in probes.get(cat, []) if pid in s.get("supported_modes", [])]
+                if svc:
+                    parts.append(cat + ": " + ", ".join(svc))
+            tip = "Совет: активный режим " + pid + " — " + ("; ".join(parts) if parts else "сервисов в списке нет")
+            tip += "\nДля Instagram/Facebook/Threads/LinkedIn нужен T01 (туннель)."
+        elif pid in ("W02", "W01"):
             tip = "Совет: выбран быстрый DPI-режим (W02) — лучше всего для YouTube, видео и Discord на полной скорости. Для Instagram/Facebook нужен туннель."
         elif pid in ("C02", "C03"):
             tip = "Совет: активен резервный режим (C02) — подходит для базового доступа, если провайдер ограничивает W01/W02."

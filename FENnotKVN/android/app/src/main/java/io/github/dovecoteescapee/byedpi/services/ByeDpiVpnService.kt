@@ -181,6 +181,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
         val port = sharedPreferences.getString("byedpi_proxy_port", null)?.toInt() ?: 1080
         val dns = sharedPreferences.getStringNotNull("dns_ip", "1.1.1.1")
         val ipv6 = sharedPreferences.getBoolean("ipv6_enable", false)
+        val bypassRu = sharedPreferences.getBoolean("bypass_ru", true)
 
         val tun2socksConfig = """
         | misc:
@@ -201,7 +202,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
             throw e
         }
 
-        val fd = createBuilder(dns, ipv6).establish()
+        val fd = createBuilder(dns, ipv6, bypassRu).establish()
             ?: throw IllegalStateException("VPN connection failed")
 
         this.tunFd = fd
@@ -269,7 +270,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
             ByeDpiVpnService::class.java,
         )
 
-    private fun createBuilder(dns: String, ipv6: Boolean): Builder {
+    private fun createBuilder(dns: String, ipv6: Boolean, bypassRu: Boolean): Builder {
         Log.d(TAG, "DNS: $dns")
         val builder = Builder()
         builder.setSession("ByeDPI")
@@ -284,6 +285,13 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
         builder.addAddress("10.10.10.10", 32)
             .addRoute("0.0.0.0", 0)
+
+        if (bypassRu && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder
+                .excludeRoute("10.0.0.0", 8)
+                .excludeRoute("172.16.0.0", 12)
+                .excludeRoute("192.168.0.0", 16)
+        }
 
         if (ipv6) {
             builder.addAddress("fd00::1", 128)

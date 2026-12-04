@@ -14,11 +14,13 @@ import android.os.Bundle
 import android.util.Log
 import android.view.Menu
 import android.view.MenuItem
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.dovecoteescapee.byedpi.R
 import io.github.dovecoteescapee.byedpi.data.*
 import io.github.dovecoteescapee.byedpi.fragments.MainSettingsFragment
@@ -28,10 +30,13 @@ import io.github.dovecoteescapee.byedpi.services.appStatus
 // fennotkvn
 import io.github.dovecoteescapee.byedpi.strategy.StrategyAutoSelector
 import io.github.dovecoteescapee.byedpi.strategy.StrategyRepository
+import org.json.JSONArray
+import org.json.JSONObject
 import io.github.dovecoteescapee.byedpi.utility.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.Base64
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -153,6 +158,30 @@ class MainActivity : AppCompatActivity() {
 
         // fennotkvn
         binding.strategyCheckButton.setOnClickListener { checkStrategies() }
+        renderProbesHint()
+
+        val preferences = getPreferences()
+        binding.bypassRuSwitch.isChecked = preferences.getBoolean("bypass_ru", true)
+        binding.bypassRuSwitch.setOnCheckedChangeListener { _, checked ->
+            getPreferences().edit().putBoolean("bypass_ru", checked).apply()
+        }
+
+        binding.nodeImportButton.setOnClickListener {
+            val input = EditText(this)
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.node_import_label)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val value = input.text.toString().trim()
+                    if (validateNodeInput(value)) {
+                        getPreferences().edit().putString("node_key", value).apply()
+                    } else {
+                        Toast.makeText(this, R.string.node_import_invalid, Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
 
         if (StrategyRepository.load(this).isNotEmpty() &&
             appStatus.first == AppStatus.Running && appStatus.second == Mode.Proxy
@@ -232,6 +261,7 @@ class MainActivity : AppCompatActivity() {
                 binding.statusText.text = text
                 binding.strategyText.text = text
                 Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
+                 renderProbesHint()
             }
         }
     }
@@ -253,6 +283,63 @@ class MainActivity : AppCompatActivity() {
 
     private fun stop() {
         ServiceManager.stop(this)
+    }
+
+    // fennotkvn
+    private fun validateNodeInput(input: String): Boolean {
+        if (input.isEmpty()) return false
+        if (input.startsWith("vless://") || input.startsWith("trojan://")) return true
+        return try {
+            Base64.getDecoder().decode(input).size == 32
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun renderProbesHint() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val hint = try {
+                val root = JSONObject(
+                    assets.open("probes_top.json")
+                        .bufferedReader()
+                        .use { it.readText() }
+                )
+                val strategy = getPreferences().getString("active_strategy", null)
+                val sb = StringBuilder(
+                    getString(
+                        R.string.probes_card_title,
+                        strategy ?: getString(R.string.strategy_none)
+                    )
+                )
+                for ((group, label) in listOf(
+                    "social" to getString(R.string.probes_group_social),
+                    "messengers" to getString(R.string.probes_group_messengers),
+                )) {
+                    val items = root.optJSONArray(group) ?: continue
+                    val names = (0 until items.length())
+                        .map { items.getJSONObject(it) }
+                        .filter { service ->
+                            val modes = service.optJSONArray("supported_modes") ?: JSONArray()
+                            strategy != null &&
+                                (0 until modes.length()).any { modes.getString(it) == strategy }
+                        }
+                        .map { it.getString("name") }
+                    if (names.isNotEmpty()) {
+                        sb.append('\n').append(label).append(": ").append(names.joinToString(", "))
+                    }
+                }
+                sb.append('\n').append(getString(R.string.probes_hint_tunnel))
+                sb.toString()
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to read probes_top.json", e)
+                null
+            }
+            if (hint != null) {
+                runOnUiThread {
+                    binding.probesText.text = hint
+                }
+            }
+        }
     }
 
     private fun updateStatus() {

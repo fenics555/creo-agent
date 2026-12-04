@@ -120,14 +120,15 @@ class ByeDpiProxyUIPreferences(
             ?.toIntOrNull(),
         tlsRecordSplitAtSni = preferences.getBoolean("byedpi_tlsrec_at_sni", false),
         hostsMode = preferences.getString("byedpi_hosts_mode", null)
-            ?.let { HostsMode.fromName(it) },
+            ?.let { HostsMode.fromName(it) }
+            ?: if (preferences.getBoolean("bypass_ru", true)) HostsMode.Whitelist else null,
         hosts = preferences.getString("byedpi_hosts_mode", null)?.let {
             when (HostsMode.fromName(it)) {
                 HostsMode.Blacklist -> preferences.getString("byedpi_hosts_blacklist", null)
                 HostsMode.Whitelist -> preferences.getString("byedpi_hosts_whitelist", null)
                 else -> null
             }
-        },
+        } ?: if (preferences.getBoolean("bypass_ru", true)) ".ru" else null,
         tcpFastOpen = preferences.getBoolean("byedpi_tcp_fast_open", false),
         udpFakeCount = preferences.getString("byedpi_udp_fake_count", null)?.toIntOrNull(),
         dropSack = preferences.getBoolean("byedpi_drop_sack", false),

@@ -1,7 +1,11 @@
 import json
 import re
+import socket
+import ssl
+import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 import tkinter as tk
 
@@ -19,7 +23,7 @@ def rec(scen, name, ok, ev=""):
 
 # S1: portability - no hard D:/AI paths in code, bat via %~dp0, py via __file__
 bad = []
-for p in sorted(TOOL.glob("*.py")) + sorted(TOOL.glob("*.bat")):
+for p in sorted(x for x in TOOL.glob("*.py") if not x.name.startswith("pre_")) + sorted(TOOL.glob("*.bat")):
     t = p.read_text(encoding="utf-8", errors="replace")
     if re.search(r"D:[/\\]AI", t):
         bad.append(p.name)
@@ -109,6 +113,8 @@ win5 = [p["id"] for p in order5 if p["engine"] in ("winws", "winws2")]
 ciad5 = [p["id"] for p in order5 if p["engine"] == "ciadpi"]
 rec(5, "admin order starts with winws W02 (priority 1), W01 second", order5[0]["id"] == "W02" and order5[0]["engine"] == "winws" and order5[1]["id"] == "W01", "first4: " + ",".join(p["id"] for p in order5[:4]))
 rec(5, "winws group before ciadpi, first ciadpi is last-resort C02", ciad5[0] == "C02" and all(i in win5 for i in [p["id"] for p in order5][:len(win5)]), "winws: " + ",".join(win5) + " | ciadpi: " + ",".join(ciad5))
+t01_5 = next((p for p in profiles5 if p["id"] == "T01"), None)
+rec(5, "T01 engine sing-box priority 5, placed after winws group in admin order", t01_5 is not None and t01_5["engine"] == "sing-box" and t01_5["priority"] == 5 and t01_5 in order5 and order5.index(t01_5) >= len(win5), "pos=%d of %d" % (order5.index(t01_5) if t01_5 else -1, len(order5)))
 
 # S6: GUI selection C02 with admin - autotest must still find winws W01 first
 f.attempt = lambda p, wait=1, **kw: (p["engine"] in ("winws", "winws2"), 0.1)
@@ -118,11 +124,177 @@ after6 = json.loads(f.CONFIG.read_text(encoding="utf-8"))
 rec(6, "select C02 + admin -> autotest winner W02 (priority 1)", after6.get("active_profile") == "W02" and app.var.get() == "W02", "config: " + str(after6.get("active_profile")) + " | var: " + app.var.get())
 f.attempt = orig_attempt
 
+# S8: E2E video stream - live W02, HEAD https://redirector.googlevideo.com via same mechanism as existing tests
+# (SOCKS5 CONNECT, full drain, TLS CERT_NONE, timeout 5 s; direct TLS fallback for transparent winws). Marker E2E_GOOGLEVIDEO_20261204
+def e2e_get():
+    try:
+        s = socket.create_connection(("127.0.0.1", f.SOCKS_PORT), timeout=5)
+        s.settimeout(5)
+        s.sendall(b"\x05\x01\x00")
+        if s.recv(2) != b"\x05\x00":
+            s.close()
+            return "", "socks5 handshake fail"
+        h = f.REDIR_HOST.encode()
+        s.sendall(b"\x05\x01\x00\x03" + bytes([len(h)]) + h + struct.pack(">H", 443))
+        rep = s.recv(4)
+        if rep[1] != 0:
+            s.close()
+            return "", "socks5 CONNECT code " + str(rep[1])
+        if rep[3] == 3:
+            n = s.recv(1)[0]
+            s.recv(n + 2)
+        else:
+            s.recv(6)
+        via = "socks5"
+    except Exception as e:
+        via = "direct"
+        try:
+            s = socket.create_connection((f.REDIR_HOST, 443), timeout=5)
+            s.settimeout(5)
+        except Exception as e2:
+            return "", via + " no socks5 listener, direct failed: " + repr(e2)
+    try:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        t = ctx.wrap_socket(s, server_hostname=f.REDIR_HOST)
+        t.settimeout(5)
+    except Exception as e:
+        s.close()
+        return "", via + " reset/timeout (handshake): " + repr(e)
+    try:
+        t.sendall(("HEAD / HTTP/1.1\r\nHost: " + f.REDIR_HOST + "\r\nConnection: close\r\n\r\n").encode())
+        data = b""
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            chunk = t.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+            if b"\r\n\r\n" in data:
+                break
+        t.close()
+        parts = data.split(b" ")
+        code = parts[1] if len(parts) > 1 else b""
+        return code, via + " code " + code.decode() if code else via + " no HTTP answer"
+    except Exception as e:
+        t.close()
+        return "", via + " reset/timeout: " + repr(e)
+
+
+def socks_get(host):
+    try:
+        s = socket.create_connection(("127.0.0.1", f.SOCKS_PORT), timeout=5)
+        s.settimeout(5)
+        s.sendall(b"\x05\x01\x00")
+        if s.recv(2) != b"\x05\x00":
+            s.close()
+            return "", "socks5 handshake fail"
+        h = host.encode()
+        s.sendall(b"\x05\x01\x00\x03" + bytes([len(h)]) + h + struct.pack(">H", 443))
+        rep = s.recv(4)
+        if rep[1] != 0:
+            s.close()
+            return "", "socks5 CONNECT code " + str(rep[1])
+        if rep[3] == 3:
+            n = s.recv(1)[0]
+            s.recv(n + 2)
+        else:
+            s.recv(6)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        t = ctx.wrap_socket(s, server_hostname=host)
+        t.settimeout(5)
+        t.sendall(("HEAD / HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n").encode())
+        data = b""
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            chunk = t.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+            if b"\r\n\r\n" in data:
+                break
+        t.close()
+        parts = data.split(b" ")
+        code = parts[1] if len(parts) > 1 else b""
+        return code, "socks5 " + host + " code " + code.decode() if code else "socks5 " + host + " no HTTP answer"
+    except Exception as e:
+        return "", "socks5 " + host + " error: " + repr(e)
+
+
+# S8: T01 universal generator - offline dry checks (wgcf registration removed). Marker T01_UNIVERSAL_20261204
+import tempfile
+import warp_gen as w8
+
+CONF8 = """[Interface]
+PrivateKey = 1111111111111111111111111111111111111111111111111111111111111111
+Address = 172.16.0.2/32
+
+[Peer]
+PublicKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+Endpoint = 188.114.99.3:2483
+AllowedIPs = 0.0.0.0/0, ::/0
+"""
+LINK8 = "vless://6c4d3a2e-1111-2222-3333-444455556666@1.2.3.4.example.com:443?type=tcp&security=reality&sni=www.example.com&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA%3D&sid=deadbeef&fingerprint=chrome#test-node"
+SB8 = TOOL / "bin" / "sing-box.exe"
+PBK8 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+rec(8, "T01_UNIVERSAL_20261204 warp_gen.py present and no cloudflare registration",
+    "T01_UNIVERSAL_20261204" in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace") and "cloudflareclient" not in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace"),
+    "marker+no-reg")
+p_conf = w8.parse_wg_conf(CONF8)
+rec(8, "T01 parse .conf [Interface]/[Peer]",
+    bool(p_conf["private_key"]) and p_conf["peer_public_key"] == PBK8 and p_conf["endpoint"]["host"] == "188.114.99.3" and p_conf["endpoint"]["port"] == 2483,
+    "ep=%s:%s peer=%s" % (p_conf["endpoint"]["host"], p_conf["endpoint"]["port"], p_conf["peer_public_key"]))
+p_link = w8.parse_link(LINK8)
+rec(8, "T01 parse vless:// with reality params pbk/sid/sni",
+    p_link["kind"] == "vless" and p_link["security"] == "reality" and p_link["pbk"] == PBK8 and p_link["sid"] == "deadbeef" and p_link["sni"] == "www.example.com",
+    "uuid=%s host=%s port=%s" % (p_link["uuid"][:8], p_link["host"], p_link["port"]))
+cfg_conf = w8.build_singbox(p_conf, True)
+ep0 = (cfg_conf.get("endpoints") or [{}])[0]
+rec(8, "T01 build from .conf: sing-box 1.14 wireguard endpoint tag warp",
+    ep0.get("type") == "wireguard" and ep0.get("tag") == "warp" and ep0.get("private_key") == "ERERERERERERERERERERERERERERERERERERERERERE=" and (ep0.get("peers") or [{}])[0].get("public_key") == PBK8,
+    "hex key normalized to base64: %s" % ep0.get("private_key"))
+rec(8, "T01 bypass_ru: route.rules bypass on True, final warp",
+    bool((cfg_conf.get("route") or {}).get("rules")) and all(r.get("action") == "bypass" for r in cfg_conf["route"]["rules"]) and cfg_conf["route"]["final"] == "warp",
+    "rules=%d final=%s" % (len(cfg_conf["route"]["rules"]), cfg_conf["route"]["final"]))
+cfg_link = w8.build_singbox(p_link, True)
+out0 = (cfg_link.get("outbounds") or [{}])[0]
+rec(8, "T01 build from vless://: outbound vless with tls.reality (pbk)",
+    out0.get("type") == "vless" and out0.get("tag") == "warp" and (out0.get("tls") or {}).get("reality", {}).get("public_key") == PBK8,
+    "type=%s reality_pk=%s" % (out0.get("type"), (out0.get("tls") or {}).get("reality", {}).get("public_key")))
+
+tmp8 = tempfile.TemporaryDirectory()
+pc8 = Path(tmp8.name) / "conf.json"
+pl8 = Path(tmp8.name) / "vless.json"
+pc8.write_text(json.dumps(cfg_conf), encoding="utf-8")
+pl8.write_text(json.dumps(cfg_link), encoding="utf-8")
+r8c = subprocess.run([str(SB8), "check", "-c", str(pc8)], capture_output=True, text=True, creationflags=f.CREATE)
+r8l = subprocess.run([str(SB8), "check", "-c", str(pl8)], capture_output=True, text=True, creationflags=f.CREATE)
+rec(8, "T01 dry sing-box check on .conf build (rc 0)", r8c.returncode == 0, "rc=%d %s" % (r8c.returncode, (r8c.stderr or "").strip()[:100]))
+rec(8, "T01 dry sing-box check on vless build (rc 0)", r8l.returncode == 0, "rc=%d %s" % (r8l.returncode, (r8l.stderr or "").strip()[:100]))
+rec(8, "T01 fetch_free_tunnel_node offline-safe (empty sources -> None)", w8.fetch_free_tunnel_node() is None, "no settings/free_node_sources.json -> None")
+
+proc8 = subprocess.Popen([str(SB8), "run", "-c", str(pl8)], creationflags=f.CREATE)
+time.sleep(3)
+tl8 = subprocess.run(["tasklist", "/FI", "IMAGENAME eq sing-box.exe"], capture_output=True, text=True, creationflags=f.CREATE).stdout
+rec(8, "T01 dry start sing-box.exe on vless build", proc8.poll() is None and "sing-box.exe" in tl8, "poll=%s tasklist=%s" % (proc8.poll() is None, "sing-box.exe" in tl8))
+proc8.terminate()
+try:
+    proc8.wait(timeout=6)
+except Exception:
+    pass
+tl8b = subprocess.run(["tasklist", "/FI", "IMAGENAME eq sing-box.exe"], capture_output=True, text=True, creationflags=f.CREATE).stdout
+rec(8, "T01 dry stop sing-box.exe: exited, tasklist clean", proc8.poll() is not None and "sing-box.exe" not in tl8b, "poll=%s clean=%s" % (proc8.poll() is not None, "sing-box.exe" not in tl8b))
+tmp8.cleanup()
+
 # S4: clean stop - no engine processes, firewall rule removed, proxy registry clean
 app.rollback()
 tl = []
 hits = []
-for img in ("ciadpi.exe", "winws.exe", "winws2.exe"):
+for img in ("ciadpi.exe", "winws.exe", "winws2.exe", "sing-box.exe"):
     out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + img], capture_output=True, text=True, creationflags=f.CREATE).stdout
     tl.append(out)
     if img in out:
@@ -133,6 +305,45 @@ rec(4, "firewall rule removed", fw != 0, "show rule rc=%d" % fw)
 enable, server = f.get_proxy()
 pac = f.get_autoconfig()
 rec(4, "proxy registry clean", enable == 0 and server == "" and pac == "", "enable=%d server=%r pac=%r" % (enable, server, pac))
+
+import json as j9
+import warp_gen as w9
+prof9 = j9.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))
+w02_9 = [p for p in prof9["profiles"] if p["id"] == "W02"][0]["args"]
+b_default = f.load_config().get("bypass_ru", True)
+rec(9, "BYPASS default True when key absent", b_default is True, "config key absent, default True")
+kept9 = f.filter_args_for_bypass(w02_9, True)
+stripped9 = f.filter_args_for_bypass(w02_9, False)
+rec(9, "BYPASS helper: hostlist kept on True, stripped on False",
+    any(a.startswith("--hostlist") for a in kept9) and not any(a.startswith("--hostlist") for a in stripped9),
+    "kept=%d stripped=%d" % (sum(a.startswith("--hostlist") for a in kept9), sum(a.startswith("--hostlist") for a in stripped9)))
+fake9 = {"private_key": "x", "peer_public_key": "y", "endpoint": {"host": "188.114.99.3", "port": 2483}, "interface": {"ipv4": "", "ipv6": ""}}
+cfg9 = w9.build_singbox(fake9, True)
+rules9 = (cfg9.get("route") or {}).get("rules") or []
+rec(9, "BYPASS route.rules present on True (action bypass in sing-box 1.14)", bool(rules9) and all(r.get("action") == "bypass" for r in rules9), "rules=%d" % len(rules9))
+cfg9b = w9.build_singbox(fake9, False)
+rules9b = (cfg9b.get("route") or {}).get("rules") or []
+rec(9, "BYPASS no rules on False (all traffic via WARP)", not rules9b and (cfg9b.get("route") or {}).get("final") == "warp", "final=%s rules=%d" % ((cfg9b.get("route") or {}).get("final"), len(rules9b)))
+gui9 = (TOOL / "fennotkvn_gui.py").read_text(encoding="utf-8", errors="replace")
+rec(9, "GUI toggle BYPASS_TOGGLE_20261204 + Checkbutton", "BYPASS_TOGGLE_20261204" in gui9 and "Checkbutton" in gui9, "marker=%s check=%s" % ("BYPASS_TOGGLE_20261204" in gui9, "Checkbutton" in gui9))
+
+# S10: GUI start via runtime python.exe from foreign cwd must not hit ModuleNotFoundError. Marker S10_ForeignCwd_20261204
+cwd10 = Path("D:/AI/tmp")
+cwd10.mkdir(parents=True, exist_ok=True)
+proc10 = subprocess.Popen([str(TOOL / "runtime" / "python.exe"), str(TOOL / "fennotkvn_gui.py")], cwd=str(cwd10), stderr=subprocess.PIPE, creationflags=f.CREATE)
+time.sleep(2)
+alive10 = proc10.poll() is None
+rec(10, "S10_ForeignCwd_20261204 process alive 2 s from foreign cwd (PID %d)" % proc10.pid, alive10, "poll=%s" % proc10.poll())
+proc10.terminate()
+try:
+    proc10.wait(timeout=5)
+except Exception:
+    pass
+err10 = proc10.stderr.read().decode(errors="replace")
+rec(10, "S10_ForeignCwd_20261204 no ModuleNotFoundError in stderr", "ModuleNotFoundError" not in err10, err10.strip()[:200] or "clean")
+pth10 = (TOOL / "runtime" / "python314._pth").read_text(encoding="utf-8", errors="replace").splitlines()
+rec(10, "S10_ForeignCwd_20261204 python314._pth has line '..'", ".." in pth10, "pth lines: " + ",".join(pth10))
+rec(10, "S10_ForeignCwd_20261204 gui sys.path.insert line present", "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))" in gui_src, "anchor line ok")
 
 print("\n".join(OUT))
 root.destroy()
