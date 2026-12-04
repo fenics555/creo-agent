@@ -89,8 +89,8 @@ class LivingPlanetGalaxy:
                 r2 = nx * nx + ny * ny
                 if r2 <= 1.0:
                     nz = math.sqrt(max(0.0, 1.0 - r2))
-                    light = max(0.0, -0.55 * nx - 0.45 * ny + 0.70 * nz)
-                    dark_alpha = int(135 * ((1.0 - light) ** 1.5))
+                    light = 0.28 + 0.72 * max(0.0, min(1.0, (1.0 - 0.55 * nx - 0.45 * ny + 0.70 * nz) * 0.5))
+                    dark_alpha = int(95 * ((1.0 - light) ** 1.3))
                     px[x, y] = (3, 8, 20, dark_alpha)
         rim = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
         dr = ImageDraw.Draw(rim)
@@ -202,6 +202,11 @@ class App:
         self.planet.widget.bind("<Button-1>", lambda e: self.toggle_planet())
         self.step_lbl = tk.Label(root, text="Остановлено", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 11))
         self.step_lbl.pack(pady=(6, 10))
+        tip_card = tk.Frame(root, bg="#0B1933")
+        tip_card.pack(fill="x", padx=12, pady=(0, 8))
+        self.tip_lbl = tk.Label(tip_card, text="", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 10), wraplength=430, justify="left", padx=10, pady=8)
+        self.tip_lbl.pack()
+        self._update_tip()
         ctr = tk.Frame(root, bg=BG_HEX)
         ctr.pack(pady=(0, 8))
         self.btn_start = tk.Button(ctr, text="СТАРТ", command=self.start, bg=ACCENT, fg=TXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=22, pady=6, cursor="hand2")
@@ -383,6 +388,16 @@ class App:
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
         self.set_step("Защита активна", final=True)
 
+    def _update_tip(self):
+        pid = self.var.get()
+        if pid in ("W02", "W01"):
+            tip = "Совет: выбран быстрый DPI-режим (W02) — лучше всего для YouTube, видео и Discord на полной скорости. Для Instagram/Facebook нужен туннель."
+        elif pid in ("C02", "C03"):
+            tip = "Совет: активен резервный режим (C02) — подходит для базового доступа, если провайдер ограничивает W01/W02."
+        else:
+            tip = f"Совет: профиль {pid} — общий режим; для видео предпочтительнее W02."
+        self.tip_lbl.config(text=tip)
+
     def autotest(self):
         was_running = self.proc is not None and self.proc.poll() is None
         if was_running:
@@ -409,6 +424,7 @@ class App:
                 break
         self.set_step("Отчёт...")
         self.paint(self.lbl_test, "Тест сети: " + ("OK" if winner else "FAIL"), "on" if winner else "err")
+        self._update_tip()
         if winner:
             cfg = f.load_config()
             cfg["active_profile"] = winner["id"]

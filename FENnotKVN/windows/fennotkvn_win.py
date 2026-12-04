@@ -20,6 +20,7 @@ CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOG_LOCAL = TOOL / "data" / "log"
 CTRL_HOST = "youtube.com"
 CTRL_HOST2 = "i.ytimg.com"
+REDIR_HOST = "redirector.googlevideo.com"
 SOCKS_PORT = 1080
 BIN = TOOL / "bin"
 EXE = {"ciadpi": BIN / "ciadpi.exe", "winws": BIN / "winws.exe", "winws2": BIN / "winws2.exe"}
@@ -116,9 +117,9 @@ def attempt(profile, wait=5, retries=2, gap=0.5):
         ok = False
         for i in range(n):
             if profile["engine"] == "ciadpi":
-                ok = socks5_probe() and socks5_probe(probe_host=CTRL_HOST2)
+                ok = socks5_probe() and socks5_probe(probe_host=CTRL_HOST2) and socks5_probe(probe_host=REDIR_HOST)
             else:
-                ok = direct_probe() and direct_probe(host=CTRL_HOST2)
+                ok = direct_probe() and direct_probe(host=CTRL_HOST2) and direct_probe(host=REDIR_HOST)
             if ok or i + 1 >= n:
                 break
             time.sleep(gap)
