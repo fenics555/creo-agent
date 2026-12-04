@@ -111,7 +111,8 @@ profiles5 = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))["
 order5 = f.build_order(profiles5, {"active_profile": "W01", "fallback_profile": "C02"}, True)
 win5 = [p["id"] for p in order5 if p["engine"] in ("winws", "winws2")]
 ciad5 = [p["id"] for p in order5 if p["engine"] == "ciadpi"]
-rec(5, "admin order starts with winws W02 (priority 1), W01 second", order5[0]["id"] == "W02" and order5[0]["engine"] == "winws" and order5[1]["id"] == "W01", "first4: " + ",".join(p["id"] for p in order5[:4]))
+win5u = list(dict.fromkeys(win5))
+rec(5, "admin order starts with winws W01 (priority 1), W02 last in sorted winws group (priority 99), active W01 re-added after group", order5[0]["id"] == "W01" and order5[0]["engine"] == "winws" and order5[0]["priority"] == 1 and win5u[-1] == "W02" and order5[len(win5u)] is order5[0], "first4: " + ",".join(p["id"] for p in order5[:4]) + " | winws: " + ",".join(win5))
 rec(5, "winws group before ciadpi, first ciadpi is last-resort C02", ciad5[0] == "C02" and all(i in win5 for i in [p["id"] for p in order5][:len(win5)]), "winws: " + ",".join(win5) + " | ciadpi: " + ",".join(ciad5))
 t01_5 = next((p for p in profiles5 if p["id"] == "T01"), None)
 rec(5, "T01 engine sing-box priority 5, placed after winws group in admin order", t01_5 is not None and t01_5["engine"] == "sing-box" and t01_5["priority"] == 5 and t01_5 in order5 and order5.index(t01_5) >= len(win5), "pos=%d of %d" % (order5.index(t01_5) if t01_5 else -1, len(order5)))
@@ -121,7 +122,7 @@ f.attempt = lambda p, wait=1, **kw: (p["engine"] in ("winws", "winws2"), 0.1)
 app.var.set("C02")
 app.autotest()
 after6 = json.loads(f.CONFIG.read_text(encoding="utf-8"))
-rec(6, "select C02 + admin -> autotest winner W02 (priority 1)", after6.get("active_profile") == "W02" and app.var.get() == "W02", "config: " + str(after6.get("active_profile")) + " | var: " + app.var.get())
+rec(6, "select C02 + admin -> autotest winner W01 (winws group, priority 1)", after6.get("active_profile") == "W01" and app.var.get() == "W01", "config: " + str(after6.get("active_profile")) + " | var: " + app.var.get())
 f.attempt = orig_attempt
 
 # S8: E2E video stream - live W02, HEAD https://redirector.googlevideo.com via same mechanism as existing tests
@@ -275,7 +276,15 @@ r8c = subprocess.run([str(SB8), "check", "-c", str(pc8)], capture_output=True, t
 r8l = subprocess.run([str(SB8), "check", "-c", str(pl8)], capture_output=True, text=True, creationflags=f.CREATE)
 rec(8, "T01 dry sing-box check on .conf build (rc 0)", r8c.returncode == 0, "rc=%d %s" % (r8c.returncode, (r8c.stderr or "").strip()[:100]))
 rec(8, "T01 dry sing-box check on vless build (rc 0)", r8l.returncode == 0, "rc=%d %s" % (r8l.returncode, (r8l.stderr or "").strip()[:100]))
-rec(8, "T01 fetch_free_tunnel_node offline-safe (empty sources -> None)", w8.fetch_free_tunnel_node() is None, "no settings/free_node_sources.json -> None")
+orig8 = w8.FREE_SOURCES_FILE
+empty8 = Path(tmp8.name) / "empty_sources.json"
+empty8.write_text("[]", encoding="utf-8")
+w8.FREE_SOURCES_FILE = empty8
+res8 = w8.fetch_free_tunnel_node()
+w8.FREE_SOURCES_FILE = orig8
+rec(8, "T01 fetch_free_tunnel_node offline-safe (empty temp sources -> None)", res8 is None, "patched FREE_SOURCES_FILE to temp empty file, no network")
+src8 = json.loads(w8.SETTINGS.joinpath("free_node_sources.json").read_text(encoding="utf-8"))
+rec(8, "T01 sources file exactly 2 barry-far https raw.githubusercontent URLs (offline, no network)", len(src8) == 2 and all(u.startswith("https://raw.githubusercontent.com/barry-far/") for u in src8), "n=%d | %s" % (len(src8), " ; ".join(src8)))
 
 proc8 = subprocess.Popen([str(SB8), "run", "-c", str(pl8)], creationflags=f.CREATE)
 time.sleep(3)
@@ -344,6 +353,15 @@ rec(10, "S10_ForeignCwd_20261204 no ModuleNotFoundError in stderr", "ModuleNotFo
 pth10 = (TOOL / "runtime" / "python314._pth").read_text(encoding="utf-8", errors="replace").splitlines()
 rec(10, "S10_ForeignCwd_20261204 python314._pth has line '..'", ".." in pth10, "pth lines: " + ",".join(pth10))
 rec(10, "S10_ForeignCwd_20261204 gui sys.path.insert line present", "sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))" in gui_src, "anchor line ok")
+
+# S11: GUI combobox unfiltered ids, T01 present, priorities, config, warp_gen ping2s. Marker S11_COMBOBOX_NOFILTER_20261204
+rec(11, "S11_COMBOBOX_NOFILTER_20261204 gui marker + unfiltered ids listcomp (no engine filter)", "T01_START_AUTOFETCH_20261204" in gui_src and 'ids = [p["id"] for p in self.profiles]' in gui_src, "marker=%s idsline=%s" % ("T01_START_AUTOFETCH_20261204" in gui_src, 'ids = [p["id"] for p in self.profiles]' in gui_src))
+rec(11, "T01 present in combobox ids", "T01" in [p["id"] for p in app.profiles], "ids: " + ",".join(p["id"] for p in app.profiles))
+prio11 = {p["id"]: p["priority"] for p in app.profiles}
+rec(11, "strategies.json W01 priority 1, W02 priority 99", prio11.get("W01") == 1 and prio11.get("W02") == 99, "W01=%s W02=%s" % (prio11.get("W01"), prio11.get("W02")))
+rec(11, "config.json active_profile W01", f.load_config().get("active_profile") == "W01", "")
+warp_src11 = (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace")
+rec(11, "warp_gen T01_PING2S_20261204 and socket.create_connection timeout=2", "T01_PING2S_20261204" in warp_src11 and 'socket.create_connection((profile["host"], profile["port"]), timeout=2)' in warp_src11, "marker=%s pingline=%s" % ("T01_PING2S_20261204" in warp_src11, 'socket.create_connection((profile["host"], profile["port"]), timeout=2)' in warp_src11))
 
 print("\n".join(OUT))
 root.destroy()

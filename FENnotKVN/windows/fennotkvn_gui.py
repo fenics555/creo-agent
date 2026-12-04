@@ -434,6 +434,14 @@ class App:
 
     def start(self):
         p = next(x for x in self.profiles if x["id"] == self.var.get())
+        # T01_START_AUTOFETCH_20261204
+        if p["engine"] == "sing-box" and not (f.SETTINGS / "warp_profile.json").exists():
+            proxy = "127.0.0.1:1080" if self.proc is not None else None
+            auto = wg.fetch_free_tunnel_node(proxy=proxy)
+            if auto is None:
+                self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
+                return
+            self.t01_save(auto, "auto start")
         if self.proc and self.proc.poll() is None:
             self.stop_engine()
         self.cur_profile = p
