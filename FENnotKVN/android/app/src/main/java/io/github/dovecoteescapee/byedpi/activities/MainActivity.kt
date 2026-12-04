@@ -279,7 +279,7 @@ class MainActivity : AppCompatActivity() {
             AppStatus.Halted -> {
                 when (preferences.mode()) {
                     Mode.VPN -> {
-                        binding.statusText.setText(R.string.vpn_disconnected)
+                        binding.statusText.setText(R.string.status_disconnected)
                         binding.statusButton.setText(R.string.vpn_connect)
                     }
 
@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
             AppStatus.Running -> {
                 when (mode) {
                     Mode.VPN -> {
-                        binding.statusText.setText(R.string.vpn_connected)
+                        binding.statusText.setText(R.string.status_connected)
                         binding.statusButton.setText(R.string.vpn_disconnect)
                     }
 
