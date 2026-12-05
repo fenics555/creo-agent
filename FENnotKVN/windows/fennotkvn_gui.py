@@ -76,6 +76,8 @@ class LivingPlanetGalaxy:
         self.orbits = [(self.s * 0.42, self.s * 0.135, -24, 1), (self.s * 0.40, self.s * 0.15, 30, -1), (self.s * 0.34, self.s * 0.18, 78, 2)]
         rng = random.Random(99)
         self.sparks = [(rx + rng.uniform(-0.025, 0.025) * self.s, ry + rng.uniform(-0.012, 0.012) * self.s, tilt, rng.uniform(0, 6.283), rng.uniform(1.0, 2.2), rng.randint(90, 220)) for rx, ry, tilt, _ in self.orbits for _ in range(34)]
+        # ANIM_STATES_20261204 — машинка состояний планеты: IDLE / BUSY / ACTIVE
+        self.state = "IDLE"
         self.f_idx = 0
         if Image is not None:
             self.planet_tex = self._build_planet_texture()
@@ -177,7 +179,19 @@ class LivingPlanetGalaxy:
         frame = Image.alpha_composite(frame, dyn_front)
         return ImageTk.PhotoImage(frame.resize((self.size, self.size), Image.LANCZOS))
 
+    def set_state(self, name):
+        # ANIM_STATES_20261204 — IDLE: кадр 0 без сдвига; BUSY/ACTIVE: шаг по интервалу
+        self.state = name
+        if name == "IDLE":
+            self.f_idx = 0
+            if self.frames is not None:
+                self.widget.config(image=self.frames[0])
+            else:
+                self._draw(0)
+
     def next_frame(self):
+        if self.state == "IDLE":
+            return
         self.f_idx = (self.f_idx + 1) % self.n_frames
         if self.frames is not None:
             self.widget.config(image=self.frames[self.f_idx])
@@ -275,6 +289,8 @@ class App:
         self.step_text = "Остановлено"
         self.step_tick = 0
         self.step_final = False
+        # ANIM_STATES_20261204 — busy-флаг: идёт работа (set_step не-final)
+        self.busy = False
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.write("gui started, admin=" + str(f.is_admin()))
         self.update_buttons(False)
@@ -322,8 +338,11 @@ class App:
             return False
 
     def t01_import(self):
+        # ANIM_STATES_20261204 — BUSY до фактической работы
+        self.set_step("Настройка T01...")
         raw = simpledialog.askstring("Ключ / Ссылка T01", "vless:// или trojan:// ссылка, либо путь к .conf", parent=self.root)
         if not raw:
+            self.restore_step()
             return
         raw = raw.strip()
         try:
@@ -331,28 +350,68 @@ class App:
             profile = wg.parse_wg_conf(p.read_text(encoding="utf-8", errors="replace")) if p.exists() else wg.parse_link(raw)
         except ValueError as e:
             self.write("T01 parse error: " + str(e))
+            self.restore_step()
             return
         self.t01_save(profile, "import")
+        self.restore_step()
+
+    def _fetch_proxy(self):
+        # T01_FETCHPROXY_20261204 — SOCKS :1080 есть только у ciadpi (SOCKS5) и sing-box (mixed);
+        # winws/winws2 прозрачные → прокси нет, источники качаются напрямую
+        eng = (getattr(self, "cur_profile", None) or {}).get("engine")
+        if self.proc is not None and self.proc.poll() is None and eng in ("ciadpi", "sing-box"):
+            return "127.0.0.1:1080"
+        return None
 
     def t01_auto(self):
+        # ANIM_STATES_20261204 — BUSY до фактической работы
+        # T01_PROGRESS_CALLBACK_20261204 — callback прогресса fetch: строка под планетой + перерисовка при синхронном probe
+        seen = set()
+        def progress(i, n, a):
+            text = ("Узел T01: " + a) if a in seen else ("Проверка узла " + str(i) + "/" + str(n) + ": " + a)
+            seen.add(a)
+            self.set_step(text)
+            self.root.update_idletasks()
+        self.set_step("Подбор узла T01...")
         self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
-        proxy = "127.0.0.1:1080" if self.proc is not None else None
-        profile = wg.fetch_free_tunnel_node(proxy=proxy)
+        proxy = self._fetch_proxy()
+        profile = wg.fetch_free_tunnel_node(proxy=proxy, progress=progress)
         if profile is None:
             self.write("T01 auto-pick: no sources or no network — add URLs to settings/free_node_sources.json")
+            self.restore_step()
             return
         self.t01_save(profile, "auto " + str(profile.get("source", "")))
+        self.restore_step()
+
+    def restore_step(self):
+        # ANIM_STATES_20261204 — возврат статуса после завершения работы
+        running = self.proc is not None and self.proc.poll() is None
+        self.set_step("Защита активна" if running else "Остановлено", final=True)
 
     def set_step(self, text, final=False):
+        # ANIM_STATES_20261204 — hook состояния + мгновенная строка под планетой
+        if final and text != "Остановлено":
+            text = "Защита активна • Профиль " + (self.cur_profile["id"] if getattr(self, "cur_profile", None) else "?")
+            self.planet.set_state("ACTIVE")
+            self.busy = False
+        elif final:
+            self.planet.set_state("IDLE")
+            self.busy = False
+        else:
+            self.busy = True
+            self.planet.set_state("BUSY")
         self.step_text = text
         self.step_tick = 0
         self.step_final = final
+        col = "#4ADE80" if self.planet.state == "ACTIVE" else ("#FDE68A" if self.planet.state == "BUSY" else "#94A3B8")
+        self.step_lbl.config(text=text, fg=col)
 
     def tick_step(self):
         if self._closing:
             return
         if self.step_final:
-            self.step_lbl.config(text=self.step_text, fg="#94A3B8" if self.step_text == "Остановлено" else GOLD)
+            col = "#94A3B8" if self.step_text == "Остановлено" else ("#4ADE80" if self.planet.state == "ACTIVE" else GOLD)
+            self.step_lbl.config(text=self.step_text, fg=col)
         else:
             t = self.step_tick
             col = FADE[t] if t <= 5 else ("#FFFBEB" if t <= 16 else FADE[max(0, 5 - (t - 16))])
@@ -364,7 +423,13 @@ class App:
         if self._closing:
             return
         self.planet.next_frame()
-        self.root.after(38, self.animate)
+        # ANIM_STATES_20261204 — интервал по состоянию (тесты ищут after(24)/after(110))
+        if self.planet.state == "BUSY":
+            self.root.after(24, self.animate)
+        elif self.planet.state == "ACTIVE":
+            self.root.after(110, self.animate)
+        else:
+            self.root.after(38, self.animate)
 
     def toggle_debug(self):
         if self.debug_open:
@@ -381,11 +446,20 @@ class App:
         lbl.config(text=text, bg={"on": GREEN, "err": RED}.get(state, GRAY), fg=WHITE)
 
     def update_buttons(self, running):
-        self.btn_start.config(state="disabled" if running else "normal")
-        self.btn_stop.config(state="normal" if running else "disabled")
+        # ANIM_STATES_20261204 — СТАРТ активен в IDLE, СТОП — в ACTIVE/BUSY
+        st = self.planet.state
+        self.btn_start.config(state="normal" if st == "IDLE" and not running else "disabled")
+        self.btn_stop.config(state="normal" if st in ("ACTIVE", "BUSY") or running else "disabled")
 
     def update_indicators(self):
         running = self.proc is not None and self.proc.poll() is None
+        # ANIM_STATES_20261204 — единый источник truth: final+живой движок → ACTIVE, busy → BUSY, иначе IDLE
+        if running and self.step_final:
+            self.planet.set_state("ACTIVE")
+        elif self.busy:
+            self.planet.set_state("BUSY")
+        else:
+            self.planet.set_state("IDLE")
         if running:
             self.paint(self.lbl_engine, "Движок: PID " + str(self.proc.pid), "on")
         elif self.started:
@@ -435,8 +509,8 @@ class App:
     def start(self):
         p = next(x for x in self.profiles if x["id"] == self.var.get())
         # T01_START_AUTOFETCH_20261204
-        if p["engine"] == "sing-box" and not (f.SETTINGS / "warp_profile.json").exists():
-            proxy = "127.0.0.1:1080" if self.proc is not None else None
+        if p["engine"] == "sing-box" and not wg.has_real_node():
+            proxy = self._fetch_proxy()
             auto = wg.fetch_free_tunnel_node(proxy=proxy)
             if auto is None:
                 self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
@@ -550,7 +624,8 @@ class App:
         self.rolled_back = False
         self.cur_profile = None
         self.crash_t = None
-        self.set_step("Защита остановлена")
+        # ANIM_STATES_20261204 — остановка: IDLE, планета замирает на кадре 0
+        self.set_step("Остановлено", final=True)
 
     def rollback(self):
         self.stop_engine()

@@ -8,3 +8,5 @@ android/app/build/
 android/app/.cxx/
 android/local.properties
 __pycache__/
+**/warp_profile.json
+**/free_node_sources.json

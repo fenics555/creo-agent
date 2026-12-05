@@ -284,7 +284,21 @@ res8 = w8.fetch_free_tunnel_node()
 w8.FREE_SOURCES_FILE = orig8
 rec(8, "T01 fetch_free_tunnel_node offline-safe (empty temp sources -> None)", res8 is None, "patched FREE_SOURCES_FILE to temp empty file, no network")
 src8 = json.loads(w8.SETTINGS.joinpath("free_node_sources.json").read_text(encoding="utf-8"))
-rec(8, "T01 sources file exactly 2 barry-far https raw.githubusercontent URLs (offline, no network)", len(src8) == 2 and all(u.startswith("https://raw.githubusercontent.com/barry-far/") for u in src8), "n=%d | %s" % (len(src8), " ; ".join(src8)))
+src8_repos = ("0xRadikal/Free-v2ray-Configs", "Au1rxx/free-vpn-subscriptions", "barry-far/V2ray-Config")
+rec(8, "T01 sources file: verified repos present, all https (offline, no network)",
+    len(src8) >= 3 and all(u.startswith("https://") for u in src8) and all(any(r in u for u in src8) for r in src8_repos),
+    "n=%d | %s" % (len(src8), " ; ".join(src8)))
+rec(8, "T01 dns remote DoH with detour warp + strategy ipv4_only",
+    (cfg_link.get("dns") or {}).get("strategy") == "ipv4_only" and any(s.get("detour") == "warp" for s in (cfg_link.get("dns") or {}).get("servers", [])),
+    "strategy=%s" % (cfg_link.get("dns") or {}).get("strategy"))
+try:
+    w8.validate_outbound_type("bogus")
+    guard8 = False
+except ValueError:
+    guard8 = True
+rec(8, "T01 outbound type guard: vless/trojan ok, raises on unknown type",
+    w8.validate_outbound_type("vless") == "vless" and w8.validate_outbound_type("trojan") == "trojan" and guard8,
+    "guard_raises=%s" % guard8)
 
 proc8 = subprocess.Popen([str(SB8), "run", "-c", str(pl8)], creationflags=f.CREATE)
 time.sleep(3)
@@ -415,6 +429,34 @@ ok13 = b13.is_file() and "T01_STARTBAT_20261204" in t13 and "RunAs" in t13 and "
 rec(13, "S13_STARTBAT_20261204 start_FENnotKVN.bat exists with UAC + runtime pythonw", ok13, "exists=%s" % b13.is_file())
 w13 = (TOOL / "start_kvn.bat").read_text(encoding="utf-8", errors="replace")
 rec(13, "start_kvn.bat is wrapper: call %~dp0start_FENnotKVN.bat %*", 'call "%~dp0start_FENnotKVN.bat" %*' in w13, "ok" if 'call "%~dp0start_FENnotKVN.bat" %*' in w13 else "not wrapper")
+
+# S14: Stage2 offline checks - file lines + source anchors. Marker TESTS_20261204_STAGE2
+def src14(p):
+    return p.read_text(encoding="utf-8", errors="replace")
+
+hosts14 = ("x.com", "twitter.com", "twimg.com", "pbs.twimg.com", "abs.twimg.com", "t.co")
+lines14 = [l.strip() for l in src14(TOOL / "files" / "list-youtube.txt").splitlines() if l.strip()]
+bad14 = [h for h in hosts14 if lines14.count(h) != 1]
+rec(14, "TESTS_20261204_STAGE2 list-youtube.txt exactly 1 line per twitter host", not bad14, "bad: " + ",".join(bad14) if bad14 else "lines=%d ok" % len(lines14))
+g14 = src14(TOOL / "fennotkvn_gui.py")
+w14 = src14(TOOL / "warp_gen.py")
+rec(14, "gui states IDLE/BUSY/ACTIVE present", 'self.state = "IDLE"' in g14 and '"BUSY"' in g14 and '"ACTIVE"' in g14, "states ok")
+rec(14, "gui literal after(24) BUSY and after(110) ACTIVE", "after(24, self.animate)" in g14 and "after(110, self.animate)" in g14, "literals ok")
+guard14 = re.search(r'if name == "IDLE":\s*\n\s*self\.f_idx = 0', g14) and re.search(r'def next_frame\(self\):\s*\n\s*if self\.state == "IDLE":\s*\n\s*return', g14)
+rec(14, "guard IDLE frame 0 fixed in set_state, next_frame does not move", bool(guard14), "anchors ok" if guard14 else "guard missing")
+rec(14, "gui color #4ADE80 ACTIVE and #94A3B8 for step 'Остановлено'", '"#4ADE80" if self.planet.state == "ACTIVE"' in g14 and '"#94A3B8" if self.step_text == "Остановлено"' in g14, "colors ok")
+rec(14, "gui marker ANIM_STATES_20261204", "ANIM_STATES_20261204" in g14, "marker ok")
+i_reality14 = w14.find("reality = [p for p in candidates if is_reality_candidate(p)]")
+i_shuffle14 = w14.find("random.shuffle(rest)")
+i_queue14 = w14.find("(reality + rest)")
+rec(14, "warp_gen reality queue prioritized before random.shuffle, MAX_CANDIDATES = 25", i_reality14 != -1 and i_reality14 < i_shuffle14 and i_queue14 > i_shuffle14 and "MAX_CANDIDATES = 25" in w14, "pos reality=%d shuffle=%d queue=%d" % (i_reality14, i_shuffle14, i_queue14))
+rec(14, "warp_gen progress=None param in fetch_free_tunnel_node", bool(re.search(r'def fetch_free_tunnel_node\([^\n]*progress=None', w14)), "param ok")
+i_prog14 = w14.find("progress(idx, total, short_addr(profile))")
+i_probe14 = w14.find("if instagram_alive(profile")
+rec(14, "warp_gen progress call before IG probe", i_prog14 != -1 and i_probe14 != -1 and i_prog14 < i_probe14, "pos progress=%d probe=%d" % (i_prog14, i_probe14))
+rec(14, "warp_gen marker T01_REALITY_PRIORITY_20261204", "T01_REALITY_PRIORITY_20261204" in w14, "marker ok")
+t01_auto14 = re.search(r'def t01_auto\(self\):.*?(?=\n    def |\Z)', g14, re.S)
+rec(14, "gui t01_auto passes progress= to fetch_free_tunnel_node + marker T01_PROGRESS_CALLBACK_20261204", bool(t01_auto14) and "T01_PROGRESS_CALLBACK_20261204" in g14 and "fetch_free_tunnel_node(proxy=proxy, progress=progress)" in t01_auto14.group(0), "block ok" if t01_auto14 else "t01_auto missing")
 
 print("\n".join(OUT))
 root.destroy()

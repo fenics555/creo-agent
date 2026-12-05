@@ -11,6 +11,7 @@
 
 import base64
 import json
+import random
 import secrets
 import socket
 import subprocess
@@ -35,12 +36,22 @@ def now_iso():
 
 
 T01_MARKER = "T01_UNIVERSAL_20261204"
+OUTBOUND_TYPE_GUARD_20261204 = ("wireguard", "vless", "trojan", "shadowsocks")
+
+
+def validate_outbound_type(kind):
+    # OUTBOUND_TYPE_GUARD_20261204 - guard against sing-box 'unknown outbound type:'
+    if kind not in OUTBOUND_TYPE_GUARD_20261204:
+        raise ValueError("unknown outbound type: %s" % kind)
+    return kind
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 IG_CHECK_URL = "https://www.instagram.com/"
 IG_LIVE_CODES = {200, 301, 302}
 IG_CHECK_PORT = 1082
 IG_CHECK_TIMEOUT = 12
-MAX_CANDIDATES = 8
+MAX_CANDIDATES = 25
+COLLECT_CAP = 5000
+TCP_WORKERS = 64
 
 
 def parse_wg_conf(text):
@@ -111,7 +122,7 @@ def parse_vless_url(url):
         "pbk": params.get("pbk", ""),
         "sid": params.get("sid", ""),
         "flow": params.get("flow", ""),
-        "fingerprint": params.get("fingerprint", ""),
+        "fingerprint": params.get("fp", params.get("fingerprint", "")),
         "name": name or "auto-node",
         "created": now_iso(),
     }
@@ -133,6 +144,7 @@ def parse_trojan_url(url):
         "type": params.get("type", "tcp"),
         "security": params.get("security", "tls"),
         "sni": params.get("sni", ""),
+        "fingerprint": params.get("fp", params.get("fingerprint", "")),
         "name": name or "auto-node",
         "created": now_iso(),
     }
@@ -163,6 +175,20 @@ def download_text(url, timeout):
     req = urllib.request.Request(url, headers={"User-Agent": "FENnotKVN/1.6"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", "replace")
+
+
+def decode_source_text(text):
+    # T01_B64_SOURCE_20261204 - Au1rxx publishes a base64 subscription (v2ray-base64.txt)
+    if "vless://" in text or "trojan://" in text:
+        return text
+    try:
+        compact = "".join(text.split())
+        decoded = base64.b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8", "replace")
+        if "vless://" in decoded or "trojan://" in decoded:
+            return decoded
+    except Exception:
+        pass
+    return text
 
 
 def instagram_alive(profile, timeout=IG_CHECK_TIMEOUT, plain_socket=None):
@@ -212,7 +238,51 @@ def instagram_alive(profile, timeout=IG_CHECK_TIMEOUT, plain_socket=None):
     return code in IG_LIVE_CODES
 
 
-def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES):
+def short_addr(profile):
+    host = profile.get("host") or (profile.get("endpoint") or {}).get("host", "")
+    port = profile.get("port") or (profile.get("endpoint") or {}).get("port", 0)
+    return f"{host}:{port}"
+
+
+def is_reality_candidate(profile):
+    return profile.get("kind") == "vless" and profile.get("security") == "reality"
+
+
+def has_real_node():
+    # T01_REALNODE_GUARD_20261204 - a mock profile must not block re-fetch
+    p = SETTINGS / "warp_profile.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("source") != "mock"
+    except (OSError, ValueError):
+        return False
+
+
+def _tcp_alive(profile, timeout=2):
+    # T01_PING2S_20261204 + T01_TCP_PREFILTER_20261204 - fast parallel TCP-ping prefilter
+    try:
+        with socket.create_connection((profile["host"], profile["port"]), timeout=2):
+            return True
+    except Exception:
+        return False
+
+
+def _tcp_prefilter(candidates, workers=TCP_WORKERS):
+    import concurrent.futures as cf
+    alive = []
+    if not candidates:
+        return alive
+    with cf.ThreadPoolExecutor(max_workers=workers) as ex:
+        futs = {ex.submit(_tcp_alive, c): c for c in candidates}
+        for f in cf.as_completed(futs):
+            try:
+                if f.result():
+                    alive.append(futs[f])
+            except Exception:
+                pass
+    return alive
+
+
+def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES, progress=None):
     try:
         sources = json.loads(FREE_SOURCES_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -220,7 +290,7 @@ def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES
     if not sources:
         return None
     orig_socket = socket.socket
-    checked = 0
+    candidates = []
     try:
         if proxy:
             import socks
@@ -241,6 +311,7 @@ def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES
                     text = download_text(url, timeout)
                 except Exception:
                     continue
+            text = decode_source_text(text)
             for line in text.splitlines():
                 line = line.strip()
                 if line.startswith("vless://") or line.startswith("trojan://"):
@@ -249,18 +320,36 @@ def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES
                     except ValueError:
                         continue
                     profile["source"] = url
-                    # T01_PING2S_20261204 — TCP-ping live candidate before save, offline-safe
+                    candidates.append(profile)
+                    if len(candidates) >= COLLECT_CAP:
+                        break
+            if len(candidates) >= COLLECT_CAP:
+                break
+        # T01_REALITY_PRIORITY_20261204 — security=reality first, rest shuffled, queue <= max_candidates;
+        # progress(номер, всего, short-адрес) перед каждой живой IG-пробе, при успехе — победившим адресом
+        reality = [p for p in candidates if is_reality_candidate(p)]
+        rest = [p for p in candidates if not is_reality_candidate(p)]
+        random.shuffle(rest)
+        reality = _tcp_prefilter(reality)
+        rest = _tcp_prefilter(rest)
+        queue = (reality + rest)[:max_candidates]
+        total = len(queue)
+        for idx, profile in enumerate(queue, 1):
+            if idx > max_candidates:
+                return None
+            if progress is not None:
+                try:
+                    progress(idx, total, short_addr(profile))
+                except Exception:
+                    pass
+            if instagram_alive(profile, plain_socket=orig_socket):
+                if progress is not None:
                     try:
-                        with socket.create_connection((profile["host"], profile["port"]), timeout=2):
-                            pass
+                        progress(idx, total, short_addr(profile))
                     except Exception:
-                        continue
-                    checked += 1
-                    if checked > max_candidates:
-                        return None
-                    if instagram_alive(profile, plain_socket=orig_socket):
-                        save_json(SETTINGS / "warp_profile.json", profile)
-                        return profile
+                        pass
+                save_json(SETTINGS / "warp_profile.json", profile)
+                return profile
         return None
     finally:
         socket.socket = orig_socket
@@ -281,11 +370,24 @@ def load_bypass_ru():
     return bool(cfg.get("bypass_ru", True))
 
 
+def build_dns():
+    # REMOTE_DOH_DNS_20261204 - remote DoH through the tunnel outbound; RU/local suffixes -> local resolver
+    return {
+        "servers": [
+            {"type": "https", "tag": "remote", "server": "1.1.1.1", "detour": "warp"},
+            {"type": "local", "tag": "local"},
+        ],
+        "rules": [{"domain_suffix": RU_DOMAIN_SUFFIXES, "server": "local"}],
+        "final": "remote",
+        "strategy": "ipv4_only",
+    }
+
+
 def build_singbox(profile, bypass_ru=None):
     if bypass_ru is None:
         bypass_ru = load_bypass_ru()
-    kind = profile.get("kind", "wireguard")
-    route = {"final": "warp"}
+    kind = validate_outbound_type(profile.get("kind", "wireguard"))
+    route = {"final": "warp", "default_domain_resolver": {"server": "local"}}
     if bypass_ru:
         route["rules"] = [
             {"action": "bypass", "domain_suffix": RU_DOMAIN_SUFFIXES},
@@ -313,6 +415,7 @@ def build_singbox(profile, bypass_ru=None):
             "inbounds": [
                 {"type": "mixed", "listen": "127.0.0.1", "listen_port": 1080}
             ],
+            "dns": build_dns(),
             "endpoints": [
                 {
                     "type": "wireguard",
@@ -359,6 +462,7 @@ def build_singbox(profile, bypass_ru=None):
         "inbounds": [
             {"type": "mixed", "listen": "127.0.0.1", "listen_port": 1080}
         ],
+        "dns": build_dns(),
         "route": route,
         "outbounds": [outbound],
     }
@@ -411,8 +515,8 @@ def main(argv=None):
     if profile is None:
         profile = fetch_free_tunnel_node(proxy)
         if profile is None:
-            print("no sources saved: settings/free_node_sources.json empty, using mock profile")
-            profile = mock_profile()
+            print("no live node found; nothing saved (add a key via GUI)")
+            return 2
     save_json(prof_path, profile)
     save_json(SETTINGS / "warp_config.json", build_singbox(profile))
     print("saved:", prof_path.name)

@@ -196,12 +196,19 @@ def ensure_warp():
     try:
         import warp_gen
         prof_path = SETTINGS / "warp_profile.json"
+        profile = None
         if prof_path.exists():
             profile = json.loads(prof_path.read_text(encoding="utf-8"))
-        else:
-            profile = warp_gen.fetch_free_tunnel_node() or warp_gen.mock_profile()
-            log("warp profile via " + ("auto-picked free node " + str(profile.get("source", "")) if profile.get("source") else "mock profile"))
-            warp_gen.save_json(prof_path, profile)
+            if profile.get("source") == "mock":
+                profile = None
+        if profile is None:
+            profile = warp_gen.fetch_free_tunnel_node()
+            if profile is not None:
+                log("warp profile via auto-picked free node " + str(profile.get("source", "")))
+                warp_gen.save_json(prof_path, profile)
+        if profile is None:
+            log("warp: no live node found; T01 unavailable (import key via GUI)")
+            return False
         warp_gen.save_json(cfg_path, warp_gen.build_singbox(profile))
         log("warp config ensured via warp_gen (universal T01)")
         return True

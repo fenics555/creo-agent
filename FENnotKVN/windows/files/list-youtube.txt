@@ -17,3 +17,9 @@ youtu.be
 ggpht.com
 gstatic.com
 googleapis.com
+x.com
+twitter.com
+twimg.com
+pbs.twimg.com
+abs.twimg.com
+t.co

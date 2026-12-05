@@ -1,7 +1,7 @@
 # FENnotKVN V1 — локальный обход DPI без внешнего сервера
 
 Инструмент дома: `D:\AI\tools\FENnotKVN\`. Платформы: Windows, Android, iPhone.
-Внешних серверов нет: клиент сам формирует устойчивый к DPI трафик по локальным спискам (`shared\lists\`). Закон дома — `D:\AI\.clinerules`, шаблон инструмента — `Prog\SKILL_tool_template.md`, адреса — `CORE\CULTURE_files.md`.
+Внешних серверов нет: клиент сам формирует устойчивый к DPI трафик по локальным спискам (`windows\files\`). Закон дома — `D:\AI\.clinerules`, шаблон инструмента — `Prog\SKILL_tool_template.md`, адреса — `CORE\CULTURE_files.md`.
 
 ## 1. Назначение
 Обход DPI-систем провайдеров локальными средствами: фрагментация пакетов, подмена TLS/HTTP-сигнатур, обход SNI/ALPN-блокировок, фильтрованный tunnel по спискам доменов/IP. Никаких внешних VPN-серверов, прокси и чужих узлов — правила и списки живут только в папке инструмента.
@@ -10,14 +10,14 @@
 
 ### 2.1 Windows (`windows\`)
 - Референт-движок: ciadpi / zapret (WinDivert или TAP-ловушка пакетов).
-- Наш слой: CLI/python-движок + списки; движок читает `shared\lists\`, применяет правила к трафику по списку (split-route).
+- Наш слой: CLI/python-движок + списки; движок читает `windows\files\`, применяет правила к трафику по списку (split-route).
 - WinDivert требует драйвер (`WinDivert.dll` + `WinDivert64.sys`) — подпись/тестовый режим фиксируется в отчёте.
 - Руки (по SKILL_tool_template): библиотека + CLI + окно, один лог (`D:\AI\log\FENnotKVN\`).
 
 ### 2.2 Android (`android\`)
-- `VpnService` (локальный tunnel без root): маршруты добавляются из `shared\lists\` (split-tunnel).
+- `VpnService` (локальный tunnel без root): маршруты добавляются из `windows\files\` (split-tunnel).
 - Ядро обхода: `libbyedpi.so` (byedpi/ciadpi, сборка через Android NDK + CMake, abi `arm64-v8a`), вызывается из Kotlin-сервиса через JNI или Go-обёртку cgo.
-- UI: Kotlin + foreground Service; настройки — `settings\fennotkvn_settings.json`.
+- UI: Kotlin + foreground Service; настройки — `windows\settings\config.json`.
 
 ### 2.3 iPhone (`ios\`)
 - `NetworkExtension` / `NEPacketTunnelProvider`: пакетный туннель в пользовательском пространстве (без root).
@@ -32,13 +32,13 @@ D:\AI\tools\FENnotKVN\
 ├── windows\             движок Windows (WinDivert/zapret-слой)
 ├── android\             VpnService + сборка libbyedpi.so
 ├── ios\                 NEPacketTunnelProvider-модуль
-├── shared\lists\        списки: домены/IP, формат — строка = домен или CIDR
-└── settings\            fennotkvn_settings.json (settings_version + миграции)
+├── windows\files\       списки/шаблоны (list-youtube.txt, *.bin, probes_top.json)
+└── windows\settings\    config.json (active/fallback, port, auto_proxy, log_path)
 ```
 
 ## 4. Инструкция сборки
 
-**Windows:** Python 3.12+; `pip install pydivert`; запуск: `python windows\engine\fennotkvn.py --lists shared\lists\`. Тест без драйвера — dry-run (печать правил без записи).
+**Windows:** Python 3.12+; `pip install pydivert`; запуск: `python windows\fennotkvn_win.py`. Тест без драйвера — dry-run (печать правил без записи).
 
 **Android:** NDK r26 + CMake, `arm64-v8a`; `cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake`; сборка `libbyedpi.so`; APK через Gradle (`compileSdk 34`, minSdk 26).
 

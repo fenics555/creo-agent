@@ -1,0 +1,90 @@
+{
+  "log": {
+    "level": "warning"
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "listen": "127.0.0.1",
+      "listen_port": 1082
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "remote",
+        "server": "1.1.1.1",
+        "detour": "warp"
+      },
+      {
+        "type": "local",
+        "tag": "local"
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": [
+          ".ru",
+          ".\u0440\u0444",
+          ".su",
+          "yandex.ru",
+          "vk.com",
+          "gosuslugi.ru",
+          "sberbank.ru",
+          "tbank.ru",
+          "ozon.ru",
+          "wildberries.ru"
+        ],
+        "server": "local"
+      }
+    ],
+    "final": "remote",
+    "strategy": "ipv4_only"
+  },
+  "route": {
+    "final": "warp",
+    "default_domain_resolver": {
+      "server": "local"
+    },
+    "rules": [
+      {
+        "action": "bypass",
+        "domain_suffix": [
+          ".ru",
+          ".\u0440\u0444",
+          ".su",
+          "yandex.ru",
+          "vk.com",
+          "gosuslugi.ru",
+          "sberbank.ru",
+          "tbank.ru",
+          "ozon.ru",
+          "wildberries.ru"
+        ]
+      },
+      {
+        "action": "bypass",
+        "ip_is_private": true
+      }
+    ]
+  },
+  "outbounds": [
+    {
+      "type": "vless",
+      "tag": "warp",
+      "server": "api.videobereg.cc",
+      "server_port": 443,
+      "tls": {
+        "enabled": true,
+        "server_name": "api.videobereg.cc",
+        "reality": {
+          "public_key": "r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs",
+          "short_id": "a8"
+        }
+      },
+      "uuid": "0d7745e2-9d67-4040-9a42-bace0f2354ef",
+      "flow": "xtls-rprx-vision"
+    }
+  ]
+}
