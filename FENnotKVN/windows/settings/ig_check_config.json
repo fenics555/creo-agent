@@ -73,18 +73,21 @@
     {
       "type": "vless",
       "tag": "warp",
-      "server": "api.videobereg.cc",
+      "server": "195.189.97.12",
       "server_port": 443,
       "tls": {
         "enabled": true,
-        "server_name": "api.videobereg.cc",
+        "server_name": "reg.jarbook.net",
+        "utls": {
+          "enabled": true,
+          "fingerprint": "chrome"
+        },
         "reality": {
-          "public_key": "r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs",
-          "short_id": "a8"
+          "public_key": "SiyX5MHMfE_232cYFpidAhU4eBxaoNphSSnNbVc1xnc",
+          "short_id": "085f6d90"
         }
       },
-      "uuid": "0d7745e2-9d67-4040-9a42-bace0f2354ef",
-      "flow": "xtls-rprx-vision"
+      "uuid": "01a21e01-6098-4c3b-a6fd-1a04d64d0c7f"
     }
   ]
 }
