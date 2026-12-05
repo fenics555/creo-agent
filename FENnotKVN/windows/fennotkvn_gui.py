@@ -79,11 +79,13 @@ class LivingPlanetGalaxy:
         # ANIM_STATES_20261204 — машинка состояний планеты: IDLE / BUSY / ACTIVE
         self.state = "IDLE"
         self.f_idx = 0
+        self.fade = None
         if Image is not None:
             self.planet_tex = self._build_planet_texture()
             self.planet_mask, self.planet_shade, self.planet_rim = self._build_planet_lighting()
             self.back_orbits, self.front_orbits = self._build_split_orbits()
             self.frames = [self._render_one(i) for i in range(n_frames)]
+            self.fade = self._build_fade()
             self.widget = tk.Label(root, bg=BG_HEX, image=self.frames[0], cursor="hand2")
         else:
             self.frames = None
@@ -147,7 +149,7 @@ class LivingPlanetGalaxy:
         back = Image.alpha_composite(bg_glow.filter(ImageFilter.GaussianBlur(radius=8)), bg_core)
         front = Image.alpha_composite(fg_glow.filter(ImageFilter.GaussianBlur(radius=8)), fg_core)
         return back, front
-    def _render_one(self, idx):
+    def _render_one_pil(self, idx):
         tc = (idx / self.n_frames) * 6.283185
         d = self.r_planet * 2
         frame = Image.new("RGBA", (self.s, self.s), (*BG_RGB, 255))
@@ -177,7 +179,20 @@ class LivingPlanetGalaxy:
         frame = Image.alpha_composite(frame, self.front_orbits)
         frame = Image.alpha_composite(frame, dyn_front.filter(ImageFilter.GaussianBlur(radius=3)))
         frame = Image.alpha_composite(frame, dyn_front)
-        return ImageTk.PhotoImage(frame.resize((self.size, self.size), Image.LANCZOS))
+        return frame.resize((self.size, self.size), Image.LANCZOS)
+
+    def _render_one(self, idx):
+        return ImageTk.PhotoImage(self._render_one_pil(idx))
+
+    def _build_fade(self):
+        # BUSY_FADE_20261205 — плавное появление/исчезновение: затемнение кадра 0 к фону
+        base = self._render_one_pil(0)
+        bg = Image.new("RGBA", base.size, (*BG_RGB, 255))
+        levels = [0.0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0]
+        out = []
+        for a in levels + levels[-2::-1]:
+            out.append(ImageTk.PhotoImage(Image.blend(bg, base, a)))
+        return out
 
     def set_state(self, name):
         # ANIM_STATES_20261204 — IDLE: кадр 0 без сдвига; BUSY/ACTIVE: шаг по интервалу
@@ -188,9 +203,19 @@ class LivingPlanetGalaxy:
                 self.widget.config(image=self.frames[0])
             else:
                 self._draw(0)
+        elif name == "BUSY":
+            self.f_idx = 0
+            if self.fade:
+                self.widget.config(image=self.fade[0])
+        else:
+            self.f_idx = 0
 
     def next_frame(self):
         if self.state == "IDLE":
+            return
+        if self.state == "BUSY" and self.fade:
+            self.f_idx = (self.f_idx + 1) % len(self.fade)
+            self.widget.config(image=self.fade[self.f_idx])
             return
         self.f_idx = (self.f_idx + 1) % self.n_frames
         if self.frames is not None:
@@ -241,8 +266,12 @@ class App:
         self.planet = LivingPlanetGalaxy(root, size=240, n_frames=180)
         self.planet.widget.pack(pady=4)
         self.planet.widget.bind("<Button-1>", lambda e: self.toggle_planet())
-        self.step_lbl = tk.Label(root, text="Остановлено", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 11))
+        self.step_lbl = tk.Label(root, text="Выключено", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 11))
         self.step_lbl.pack(pady=(6, 10))
+        legend_card = tk.Frame(root, bg="#0B1933")
+        legend_card.pack(fill="x", padx=12, pady=(0, 6))
+        self.legend_lbl = tk.Label(legend_card, text="AUTO (Гибрид) — YouTube, X, Discord + Instagram/FB (по ключу T01)\nW01 (Быстрый DPI) — YouTube, X, Discord, Telegram без сервера\nT01 (Туннель) — Instagram, Facebook и зарубежный трафик по ключу", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 9), justify="left", padx=10, pady=8)
+        self.legend_lbl.pack()
         tip_card = tk.Frame(root, bg="#0B1933")
         tip_card.pack(fill="x", padx=12, pady=(0, 8))
         self.tip_lbl = tk.Label(tip_card, text="", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 10), wraplength=430, justify="left", padx=10, pady=8)
@@ -255,6 +284,17 @@ class App:
         self.chk_bypass.pack(side="left")
         self.bypass_lbl = tk.Label(bypass_card, text=self.bypass_caption(), bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 10), wraplength=430, justify="left", padx=10, pady=8)
         self.bypass_lbl.pack(side="left")
+        opt_card = tk.Frame(root, bg="#0B1933")
+        opt_card.pack(fill="x", padx=12, pady=(0, 8))
+        self.tunnel_var = tk.BooleanVar(value=bool(f.load_config().get("tunnel_only_ip_blocked", True)))
+        self.chk_tunnel = tk.Checkbutton(opt_card, text="В туннель T01: только Instagram/FB (экономия трафика)", variable=self.tunnel_var, command=self.toggle_tunnel_only, bg="#0B1933", fg="#CBD5E1", activebackground="#0B1933", activeforeground="#CBD5E1", selectcolor="#081326", font=("Segoe UI", 9), cursor="hand2")
+        self.chk_tunnel.pack(side="left")
+        self.autostart_var = tk.BooleanVar(value=bool(f.autostart_installed()))
+        self.chk_autostart = tk.Checkbutton(opt_card, text="Автозапуск при входе", variable=self.autostart_var, command=self.toggle_autostart, bg="#0B1933", fg="#CBD5E1", activebackground="#0B1933", activeforeground="#CBD5E1", selectcolor="#081326", font=("Segoe UI", 9), cursor="hand2")
+        self.chk_autostart.pack(side="left")
+        self.tray_var = tk.BooleanVar(value=False)
+        self.chk_tray = tk.Checkbutton(opt_card, text="Сворачивать в трей", variable=self.tray_var, command=self.toggle_tray, bg="#0B1933", fg="#CBD5E1", activebackground="#0B1933", activeforeground="#CBD5E1", selectcolor="#081326", font=("Segoe UI", 9), cursor="hand2")
+        self.chk_tray.pack(side="left")
         ctr = tk.Frame(root, bg=BG_HEX)
         ctr.pack(pady=(0, 8))
         self.btn_start = tk.Button(ctr, text="СТАРТ", command=self.start, bg=ACCENT, fg=TXT, font=("Segoe UI", 10, "bold"), relief="flat", padx=22, pady=6, cursor="hand2")
@@ -274,6 +314,10 @@ class App:
         self.btn_t01.pack(side="left", padx=4)
         self.btn_t01_auto = tk.Button(panel, text="Автоподбор узла T01", command=self.t01_auto)
         self.btn_t01_auto.pack(side="left", padx=4)
+        self.btn_t01_warp = tk.Button(panel, text="Сгенерировать WARP", command=self.t01_warp)
+        self.btn_t01_warp.pack(side="left", padx=4)
+        self.btn_t01_check = tk.Button(panel, text="Проверить ключ T01", command=self.t01_check)
+        self.btn_t01_check.pack(side="left", padx=4)
         ind = tk.Frame(root, bg=BG_HEX)
         self.ind_frame = ind
         self.lbl_engine = tk.Label(ind, text="Движок: —", bg=GRAY, fg=WHITE)
@@ -286,7 +330,7 @@ class App:
         self.started = False
         self.debug_open = False
         self._closing = False
-        self.step_text = "Остановлено"
+        self.step_text = "Выключено"
         self.step_tick = 0
         self.step_final = False
         # ANIM_STATES_20261204 — busy-флаг: идёт работа (set_step не-final)
@@ -326,6 +370,86 @@ class App:
         self.bypass_lbl.config(text=self.bypass_caption())
         self.write("bypass_ru=" + str(self.bypass_var.get()) + " saved: " + msg)
 
+    def toggle_tunnel_only(self):
+        cfg = f.load_config()
+        cfg["tunnel_only_ip_blocked"] = bool(self.tunnel_var.get())
+        f.save_config(cfg)
+        self.write("tunnel_only_ip_blocked=" + str(self.tunnel_var.get()))
+
+    def toggle_autostart(self):
+        ok = f.set_autostart(bool(self.autostart_var.get()))
+        self.write("autostart=" + str(self.autostart_var.get()) + " ok=" + str(ok))
+
+    def toggle_tray(self):
+        if self.tray_var.get():
+            self.setup_tray()
+        else:
+            self.remove_tray()
+
+    def _tray_image(self):
+        from PIL import Image, ImageDraw
+        img = Image.new("RGBA", (64, 64), (5, 13, 30, 255))
+        d = ImageDraw.Draw(img)
+        d.ellipse([14, 14, 50, 50], fill=(30, 70, 130, 255), outline=(125, 211, 252, 255), width=3)
+        d.ellipse([4, 24, 60, 40], outline=(245, 168, 42, 255), width=2)
+        d.ellipse([10, 18, 54, 46], outline=(245, 168, 42, 255), width=2)
+        return img
+
+    def setup_tray(self):
+        try:
+            import pystray
+            menu = pystray.Menu(
+                pystray.MenuItem("Открыть", lambda i, it: self.root.after(0, self.show_window)),
+                pystray.MenuItem("Старт", lambda i, it: self.root.after(0, self.start)),
+                pystray.MenuItem("Стоп", lambda i, it: self.root.after(0, self.stop_engine)),
+                pystray.MenuItem("Выход", lambda i, it: self.root.after(0, self.on_close)),
+            )
+            self.tray = pystray.Icon("FENnotKVN", self._tray_image(), "FENnotKVN", menu)
+            threading.Thread(target=self.tray.run, daemon=True).start()
+            self.root.withdraw()
+            self.write("tray: enabled")
+        except Exception as e:
+            self.tray = None
+            self.tray_var.set(False)
+            self.write("tray failed: " + str(e))
+
+    def remove_tray(self):
+        try:
+            if getattr(self, "tray", None) is not None:
+                self.tray.stop()
+        except Exception:
+            pass
+        self.tray = None
+        self.show_window()
+        self.write("tray: disabled")
+
+    def show_window(self):
+        self.root.deiconify()
+        self.root.lift()
+        try:
+            self.root.focus_force()
+        except Exception:
+            pass
+
+    def t01_check(self):
+        # T01_KEY_RTT_20261205 — замер отклика Instagram через текущий ключ T01
+        try:
+            prof = json.loads((f.SETTINGS / "warp_profile.json").read_text(encoding="utf-8"))
+        except Exception:
+            prof = None
+        if not prof or prof.get("source") == "mock":
+            self.tip_lbl.config(text="Нет ключа T01 — вставьте vless:// / trojan:// / .conf")
+            return
+        self.set_step("Проверка узла T01…")
+
+        def work():
+            ok, ms = wg.probe_instagram_rtt(prof)
+            txt = ("Узел готов • %d мс" % ms) if (ok and ms is not None) else "Узел не ответил"
+            self.root.after(0, lambda: self.tip_lbl.config(text=txt))
+            self.root.after(0, lambda: self._set_idle_status(("Туннель готов • " + txt) if ok else "Узел T01 не ответил — проверьте ключ"))
+
+        threading.Thread(target=work, daemon=True).start()
+
     def t01_save(self, profile, src_label):
         try:
             settings = Path(f.SETTINGS)
@@ -352,8 +476,10 @@ class App:
             self.write("T01 parse error: " + str(e))
             self.restore_step()
             return
-        self.t01_save(profile, "import")
-        self.restore_step()
+        if self.t01_save(profile, "import"):
+            self.t01_check()
+        else:
+            self.restore_step()
 
     def _fetch_proxy(self):
         # T01_FETCHPROXY_20261204 — SOCKS :1080 есть только у ciadpi (SOCKS5) и sing-box (mixed);
@@ -388,13 +514,31 @@ class App:
         self.t01_save(profile, "auto " + str(profile.get("source", "")))
         self._set_idle_status("Туннель готов • Профиль T01 — нажмите СТАРТ")
 
+    def t01_warp(self):
+        # WARP_REG_20261205 — авторегистрация WARP в фоне (через C03), окно не висит
+        self.set_step("Создание туннеля WARP…")
+        self.tip_lbl.config(text="Создание туннеля WARP…")
+        self.write("WARP reg: /" + wg.WARP_REG_ENDPOINT + "/reg via C03 ...")
+
+        def work():
+            try:
+                prof = wg.register_warp()
+            except Exception as e:
+                self.write("WARP reg failed: " + str(e))
+                self.root.after(0, self.restore_step)
+                return
+            self.root.after(0, lambda: self.t01_save(prof, "warp"))
+            self.root.after(0, lambda: self._set_idle_status("Туннель готов • Профиль T01 — нажмите СТАРТ"))
+
+        threading.Thread(target=work, daemon=True).start()
+
     def restore_step(self):
         # ANIM_STATES_20261204 — возврат статуса после завершения работы
         running = self.proc is not None and self.proc.poll() is None
-        self.set_step("Защита активна" if running else "Остановлено", final=True)
+        self.set_step("Защита активна" if running else "Выключено", final=True)
 
     def _set_idle_status(self, text):
-        # MODE_LABEL_20261205 — idle-статус с именем режима (без «Остановлено»)
+        # MODE_LABEL_20261205 — idle-статус с именем режима (без «Выключено»)
         self.busy = False
         self.step_final = True
         self.step_text = text
@@ -405,15 +549,16 @@ class App:
     def _mode_name(self, profile=None):
         # MODE_LABEL_20261205 — под картинкой имя режима, а не общее «Защита активна»
         p = profile if profile is not None else getattr(self, "cur_profile", None)
-        return "Туннель" if (p or {}).get("engine") == "sing-box" else "DPI-защита"
+        eng = (p or {}).get("engine")
+        if eng == "hybrid":
+            return "Гибрид"
+        return "Туннель" if eng == "sing-box" else "DPI-защита"
 
     def set_step(self, text, final=False):
         # ANIM_STATES_20261204 — hook состояния + мгновенная строка под планетой
-        if final and text != "Остановлено":
+        if final and text != "Выключено":
             p = getattr(self, "cur_profile", None) or {}
-            mode = self._mode_name(p)
-            verb = "активен" if mode == "Туннель" else "активна"
-            text = mode + " " + verb + " • Профиль " + p.get("id", "?")
+            text = "РЕЖИМ: " + str(p.get("id", "?"))
             self.planet.set_state("ACTIVE")
             self.busy = False
         elif final:
@@ -432,7 +577,7 @@ class App:
         if self._closing:
             return
         if self.step_final:
-            col = "#94A3B8" if self.step_text == "Остановлено" else ("#4ADE80" if self.planet.state == "ACTIVE" else GOLD)
+            col = "#94A3B8" if self.step_text == "Выключено" else ("#4ADE80" if self.planet.state == "ACTIVE" else GOLD)
             self.step_lbl.config(text=self.step_text, fg=col)
         else:
             t = self.step_tick
@@ -445,9 +590,9 @@ class App:
         if self._closing:
             return
         self.planet.next_frame()
-        # ANIM_STATES_20261204 — интервал по состоянию (тесты ищут after(24)/after(110))
+        # ANIM_STATES_20261204 — интервал по состоянию: BUSY fade (медленно), ACTIVE вращение
         if self.planet.state == "BUSY":
-            self.root.after(24, self.animate)
+            self.root.after(90, self.animate)
         elif self.planet.state == "ACTIVE":
             self.root.after(110, self.animate)
         else:
@@ -530,18 +675,16 @@ class App:
 
     def start(self):
         p = next(x for x in self.profiles if x["id"] == self.var.get())
-        # T01_START_AUTOFETCH_20261204 + T01_ASYNC_FETCH_20261205 — подбор узла в фоне, окно не висит
+        # HYBRID_AUTO_20261205 — AUTO: W01 + опциональный туннель T01
+        if p.get("engine") == "hybrid":
+            self._start_auto(p)
+            return
+        # T01_START_AUTOFETCH_20261204 → T01_KEY_IMPORT_20261205: без ключа T01 не сканируем списки,
+        # сразу диалог вставки личного ключа или кнопка «Сгенерировать WARP»
         if p["engine"] == "sing-box" and not wg.has_real_node():
-            self.set_step("Включается туннель, ждите…")
-            self.tip_lbl.config(text="Включается туннель, ждите…")
-            self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
-            proxy = self._fetch_proxy()
-
-            def work():
-                auto = wg.fetch_free_tunnel_node(proxy=proxy)
-                self.root.after(0, lambda: self._start_with_node(p, auto))
-
-            threading.Thread(target=work, daemon=True).start()
+            self.tip_lbl.config(text="T01 без ключа: вставьте vless:// / trojan:// / .conf или нажмите «Сгенерировать WARP»")
+            self.set_step("Нужен ключ T01")
+            self.t01_import()
             return
         self._start_with_node(p, None)
 
@@ -585,6 +728,34 @@ class App:
             self.write("transparent engine, PAC proxy forced OFF")
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
         self.set_step("Защита активна", final=True)
+
+    def _start_auto(self, p):
+        # HYBRID_AUTO_20261205 — W01 всегда + sing-box tunnel_only по ключу
+        if self.proc and self.proc.poll() is None:
+            self.stop_engine()
+        self.cur_profile = p
+        self.retries = 0
+        self.user_stopped = False
+        self.rolled_back = False
+        self.set_step("Гибрид: запуск W01 + туннель…")
+        w01, sb = f.start_hybrid(f.SOCKS_PORT)
+        self.proc = w01
+        self.proc2 = sb
+        if w01 is not None:
+            threading.Thread(target=self.stream, args=(w01,), daemon=True).start()
+        self.started = True
+        self.update_buttons(True)
+        f.SETTINGS.mkdir(parents=True, exist_ok=True)
+        self.backup = f.load_backup()
+        if self.backup is None:
+            enable, server = f.get_proxy()
+            self.backup = {"proxy_enable": enable, "proxy_server": server, "auto_config_url": f.get_autoconfig(), "saved_at": datetime.now().isoformat()}
+            f.BACKUP.write_text(json.dumps(self.backup, ensure_ascii=False), encoding="utf-8")
+            self.write("proxy backup saved: " + json.dumps(self.backup, ensure_ascii=False))
+        if f.is_admin():
+            f.fw_add()
+        self.tip_lbl.config(text=("Гибрид активен: DPI + Туннель T01" if sb is not None else "YouTube и X активны; для Instagram вставьте ключ T01"))
+        self.set_step("Гибрид активен", final=True)
 
     def _update_tip(self):
         # TIPCARD_PROBES_20261204 — card reads files/probes_top.json (silent guard)
@@ -649,7 +820,7 @@ class App:
                 self.write("smart switch: restarting engine on winner")
                 self.start()
             else:
-                self.set_step("Остановлено", final=True)
+                self.set_step("Выключено", final=True)
 
     def stop_engine(self):
         if self.proc and self.proc.poll() is None:
@@ -657,12 +828,16 @@ class App:
             self.proc.terminate()
             self.write("engine PID " + str(self.proc.pid) + " stopped")
             self.update_buttons(False)
+        if getattr(self, "proc2", None) is not None and self.proc2.poll() is None:
+            self.proc2.terminate()
+            self.write("hybrid sing-box PID " + str(self.proc2.pid) + " stopped")
+        self.proc2 = None
         self.retries = 0
         self.rolled_back = False
         self.cur_profile = None
         self.crash_t = None
         # ANIM_STATES_20261204 — остановка: IDLE, планета замирает на кадре 0
-        self.set_step("Остановлено", final=True)
+        self.set_step("Выключено", final=True)
 
     def rollback(self):
         self.stop_engine()
@@ -686,6 +861,11 @@ class App:
     def on_close(self):
         self._closing = True
         self.write("window closing, guaranteed rollback")
+        try:
+            if getattr(self, "tray", None) is not None:
+                self.tray.stop()
+        except Exception:
+            pass
         self.rollback()
         self.root.destroy()
 

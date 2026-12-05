@@ -80,8 +80,13 @@
     <string name="brand_name">FENnotKVN</string>
     <string name="status_connected">Подключено</string>
     <string name="status_disconnected">Отключено</string>
-    <string name="status_protecting">Защита активна • %1$s</string>
-    <string name="status_stopped">Остановлено</string>
+    <string name="status_protecting">РЕЖИМ: %1$s</string>
+    <string name="status_stopped">Выключено</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="export_link">Экспорт ссылки T01</string>
+    <string name="export_copied">Ссылка T01 скопирована в буфер</string>
+    <string name="export_none">Нет ключа T01 для экспорта</string>
+    <string name="export_open_hint">Открыть во внешнем клиенте?</string>
     <string name="probes_card_title">Подсказка: сервисы для стратегии %1$s</string>
     <string name="probes_group_social">Соцсети</string>
     <string name="probes_group_messengers">Мессенджеры</string>

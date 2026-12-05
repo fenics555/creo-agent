@@ -108,6 +108,16 @@ def is_admin():
 
 def attempt(profile, wait=5, retries=2, gap=0.5):
     t0 = time.time()
+    if profile.get("engine") == "hybrid":
+        # HYBRID_AUTO_20261205 — AUTO тестируется как W01 (DPI-контур)
+        try:
+            profs = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))["profiles"]
+            w01 = next((x for x in profs if x["id"] == "W01"), None)
+        except Exception:
+            w01 = None
+        if w01 is None:
+            return None, time.time() - t0
+        profile = w01
     exe = EXE.get(profile["engine"])
     if exe is None or not exe.exists():
         return None, time.time() - t0
@@ -143,15 +153,38 @@ PAC_URL = "http://127.0.0.1:1081/proxy.pac"
 
 def load_config():
     try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
+        cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     except Exception:
-        return {}
+        cfg = {}
+    cfg.setdefault("active_profile", "AUTO")
+    return cfg
 
 
 def save_config(cfg):
     SETTINGS.mkdir(parents=True, exist_ok=True)
     CONFIG.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
     log("config saved, active_profile " + str(cfg.get("active_profile", "")))
+
+
+AUTOSTART_TASK = "FENnotKVN_AutoStart"
+
+
+def autostart_installed():
+    r = subprocess.run(["schtasks", "/Query", "/TN", AUTOSTART_TASK], capture_output=True, creationflags=CREATE)
+    return r.returncode == 0
+
+
+def set_autostart(enable):
+    if enable:
+        target = TOOL / "start_FENnotKVN.bat"
+        cmd = '"' + str(target) + '"'
+        r = subprocess.run(["schtasks", "/Create", "/TN", AUTOSTART_TASK, "/SC", "ONLOGON", "/RL", "HIGHEST", "/TR", cmd, "/F"],
+                           capture_output=True, text=True, creationflags=CREATE)
+    else:
+        r = subprocess.run(["schtasks", "/Delete", "/TN", AUTOSTART_TASK, "/F"],
+                           capture_output=True, text=True, creationflags=CREATE)
+    log("autostart set=" + str(enable) + " rc=" + str(r.returncode))
+    return r.returncode == 0
 
 
 def filter_args_for_bypass(profile_args, bypass_ru):
@@ -297,6 +330,67 @@ def start_pac_server(port=SOCKS_PORT):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     log("pac server on 127.0.0.1:" + str(PAC_PORT))
     return srv
+
+
+def start_t01_pac_server(port=SOCKS_PORT):
+    # HYBRID_AUTO_20261205 — PAC: в SOCKS5 только домены класса T01, остальное DIRECT
+    try:
+        import warp_gen
+        doms = warp_gen.load_t01_domains()
+    except Exception:
+        doms = []
+    arr = ",".join('"' + d + '"' for d in doms)
+    body = ('var T=[' + arr + '];'
+            'function FindProxyForURL(url,host){'
+            'for(var i=0;i<T.length;i++){if(dnsDomainIs(host,T[i]))return "SOCKS5 127.0.0.1:' + str(port) + '";}'
+            'return "DIRECT";}').encode()
+
+    class T01PacHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/proxy.pac":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ns-proxy-autoconfig")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, fmt, *args):
+            pass
+    try:
+        srv = HTTPServer(("127.0.0.1", PAC_PORT), T01PacHandler)
+    except OSError as e:
+        log("t01 pac server failed: " + str(e))
+        return None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log("t01 pac server on 127.0.0.1:" + str(PAC_PORT) + " domains=" + str(len(doms)))
+    return srv
+
+
+def start_hybrid(port=SOCKS_PORT):
+    # HYBRID_AUTO_20261205 — AUTO: W01 всегда; sing-box tunnel_only при наличии ключа T01.
+    # Возвращает (w01_proc, sb_proc|None).
+    profiles = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))["profiles"]
+    w01 = next((p for p in profiles if p["id"] == "W01"), None)
+    w01_proc = None
+    if w01 and EXE["winws"].exists():
+        w01_proc = subprocess.Popen([str(EXE["winws"])] + engine_args(w01), cwd=str(TOOL), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", creationflags=CREATE)
+        log("hybrid: W01 DPI pid " + str(w01_proc.pid))
+    sb_proc = None
+    try:
+        import warp_gen
+        if warp_gen.has_real_node() and ensure_warp():
+            sb_proc = subprocess.Popen([str(EXE["sing-box"]), "run", "-c", str(SETTINGS / "warp_config.json")], cwd=str(TOOL), creationflags=CREATE)
+            log("hybrid: sing-box tunnel pid " + str(sb_proc.pid))
+            start_t01_pac_server(port)
+            set_proxy_pac()
+        else:
+            log("hybrid: no T01 key - W01 only")
+    except Exception as e:
+        log("hybrid: tunnel part failed: " + str(e))
+    return w01_proc, sb_proc
 
 
 def get_override():

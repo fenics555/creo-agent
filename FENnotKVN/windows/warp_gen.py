@@ -171,6 +171,86 @@ def mock_profile():
     }
 
 
+WARP_REG_ENDPOINT = "v0a2483"
+WARP_REG_API = "api.cloudflareclient.com"
+WARP_REG_MARKER = "WARP_REG_20261205"
+
+
+def _port_open(host, port, timeout=0.4):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def register_warp(timeout=25, engine_port=1080):
+    # WARP_REG_20261205 — авторегистрация Cloudflare WARP через /v0a2483/reg.
+    # SNI api.cloudflareclient.com режется DPI, поэтому запрос идёт через локальный SOCKS5 ciadpi (C03),
+    # который поднимается сам при необходимости и глушится после.
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from cryptography.hazmat.primitives import serialization as _ser
+    priv = X25519PrivateKey.generate()
+    priv_b64 = base64.b64encode(priv.private_bytes(_ser.Encoding.Raw, _ser.PrivateFormat.Raw, _ser.NoEncryption())).decode()
+    key_b64 = base64.b64encode(priv.public_key().public_bytes(_ser.Encoding.Raw, _ser.PublicFormat.Raw)).decode()
+    body = {"key": key_b64, "install_id": "", "fcm_token": "", "tos": "2021-09-14T00:00:00.000+00:00",
+            "model": "PC", "serial_number": "", "locale": "en_US"}
+    data = json.dumps(body).encode()
+    orig = socket.socket
+    engine = None
+    try:
+        if not _port_open("127.0.0.1", engine_port):
+            exe = BASE / "bin" / "ciadpi.exe"
+            if exe.exists():
+                engine = subprocess.Popen([str(exe), "-b", "16384", "--split", "2", "--disorder", "1", "--tlsrec", "1+s", "-p", str(engine_port)],
+                                          cwd=str(BASE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=CREATE)
+                for _ in range(40):
+                    if _port_open("127.0.0.1", engine_port):
+                        break
+                    time.sleep(0.25)
+        import socks
+        socks.setdefaultproxy(socks.PROXY_TYPE_SOCKS5, "127.0.0.1", engine_port)
+        socket.socket = socks.socksocket
+        url = "https://%s/%s/reg" % (WARP_REG_API, WARP_REG_ENDPOINT)
+        req = urllib.request.Request(url, data=data, method="POST", headers={
+            "Content-Type": "application/json; charset=UTF-8", "User-Agent": "okhttp/3.12.1",
+            "CF-Client-Version": "a-6.30-2158", "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            reg = json.loads(resp.read().decode("utf-8", "ignore"))
+    finally:
+        socket.socket = orig
+        if engine is not None:
+            engine.terminate()
+            try:
+                engine.wait(timeout=5)
+            except Exception:
+                engine.kill()
+    c = reg.get("config") or {}
+    peers = c.get("peers") or []
+    if not peers:
+        raise ValueError("warp reg: no peers in response")
+    peer = peers[0]
+    addr = (c.get("interface") or {}).get("addresses") or {}
+    local = []
+    if addr.get("v4"):
+        local.append(addr["v4"] if "/" in addr["v4"] else addr["v4"] + "/32")
+    if addr.get("v6"):
+        local.append(addr["v6"] if "/" in addr["v6"] else addr["v6"] + "/128")
+    ep = peer.get("endpoint") or {}
+    hp = ep.get("host", "")
+    h, _, p = hp.rpartition(":")
+    return {
+        "kind": "wireguard",
+        "private_key": priv_b64,
+        "peer_public_key": peer.get("public_key", ""),
+        "local_address": local or ["172.16.0.2/32"],
+        "allowed_ips": ["0.0.0.0/0", "::/0"],
+        "endpoint": {"host": h or hp, "port": int(p) if p.isdigit() else 2408},
+        "source": "warp",
+        "created": now_iso(),
+    }
+
+
 def download_text(url, timeout):
     req = urllib.request.Request(url, headers={"User-Agent": "FENnotKVN/1.6"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -236,6 +316,52 @@ def instagram_alive(profile, timeout=IG_CHECK_TIMEOUT, plain_socket=None):
             except Exception:
                 pass
     return code in IG_LIVE_CODES
+
+
+def probe_instagram_rtt(profile, timeout=IG_CHECK_TIMEOUT, port=IG_CHECK_PORT):
+    # T01_KEY_RTT_20261205 — быстрый замер отклика https://www.instagram.com/ через временный sing-box
+    exe = BASE / "bin" / "sing-box.exe"
+    if not exe.exists():
+        return False, None
+    cfg = build_singbox(profile)
+    try:
+        cfg["inbounds"][0]["listen_port"] = port
+    except (KeyError, IndexError, TypeError):
+        return False, None
+    tmp = SETTINGS / "ig_check_config.json"
+    save_json(tmp, cfg)
+    proc = None
+    code = None
+    ms = None
+    try:
+        proc = subprocess.Popen([str(exe), "run", "-c", str(tmp)], creationflags=CREATE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(12):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=2):
+                    break
+            except Exception:
+                time.sleep(0.4)
+        else:
+            return False, None
+        proxy_url = "http://127.0.0.1:" + str(port)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+        t0 = time.time()
+        try:
+            resp = opener.open(IG_CHECK_URL, timeout=timeout)
+            code = getattr(resp, "status", None) or resp.getcode()
+        except urllib.error.HTTPError as e:
+            code = e.code
+        ms = int((time.time() - t0) * 1000)
+    except Exception:
+        return False, None
+    finally:
+        if proc is not None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
+    return code in IG_LIVE_CODES, ms
 
 
 def short_addr(profile):
@@ -371,6 +497,29 @@ def load_bypass_ru():
     return bool(cfg.get("bypass_ru", True))
 
 
+def load_tunnel_only():
+    cfg_path = SETTINGS / "config.json"
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return bool(cfg.get("tunnel_only_ip_blocked", True))
+
+
+def load_t01_domains():
+    # TUNNEL_ONLY_IP_BLOCKED_20261205 — домены сервисов класса T01 (только T01) из probes_top.json
+    try:
+        data = json.loads((BASE / "files" / "probes_top.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for cat in ("social", "messengers"):
+        for svc in data.get(cat, []):
+            if svc.get("supported_modes", []) == ["T01"]:
+                out += [d for d in svc.get("domains", []) if d]
+    return out
+
+
 def build_dns():
     # REMOTE_DOH_DNS_20261204 - remote DoH through the tunnel outbound; RU/local suffixes -> local resolver
     return {
@@ -384,16 +533,23 @@ def build_dns():
     }
 
 
-def build_singbox(profile, bypass_ru=None):
+def build_singbox(profile, bypass_ru=None, tunnel_only=None):
     if bypass_ru is None:
         bypass_ru = load_bypass_ru()
+    if tunnel_only is None:
+        tunnel_only = load_tunnel_only()
     kind = validate_outbound_type(profile.get("kind", "wireguard"))
     route = {"final": "warp", "default_domain_resolver": {"server": "local"}}
+    rules = []
+    if tunnel_only:
+        # TUNNEL_ONLY_IP_BLOCKED_20261205 — в туннель только домены класса T01; остальное напрямую
+        rules.append({"domain_suffix": load_t01_domains(), "outbound": "warp"})
+        route["final"] = "direct"
     if bypass_ru:
-        route["rules"] = [
-            {"action": "bypass", "domain_suffix": RU_DOMAIN_SUFFIXES},
-            {"action": "bypass", "ip_is_private": True},
-        ]
+        rules.append({"action": "bypass", "domain_suffix": RU_DOMAIN_SUFFIXES})
+        rules.append({"action": "bypass", "ip_is_private": True})
+    if rules:
+        route["rules"] = rules
 
     def key_b64(key):
         if len(key) == 64 and all(c in "0123456789abcdefABCDEF" for c in key):
@@ -436,6 +592,8 @@ def build_singbox(profile, bypass_ru=None):
             ],
             "route": route,
         }
+        if tunnel_only:
+            config["outbounds"] = [{"type": "direct", "tag": "direct"}]
         return config
 
     outbound = {
@@ -458,6 +616,9 @@ def build_singbox(profile, bypass_ru=None):
             }
     elif kind == "trojan":
         outbound["password"] = profile.get("password", "")
+    outs = [outbound]
+    if tunnel_only:
+        outs.append({"type": "direct", "tag": "direct"})
     return {
         "log": {"level": "warning"},
         "inbounds": [
@@ -465,7 +626,7 @@ def build_singbox(profile, bypass_ru=None):
         ],
         "dns": build_dns(),
         "route": route,
-        "outbounds": [outbound],
+        "outbounds": outs,
     }
 
 

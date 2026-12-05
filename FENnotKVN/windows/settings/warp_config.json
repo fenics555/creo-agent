@@ -1,0 +1,95 @@
+{
+  "log": {
+    "level": "warning"
+  },
+  "inbounds": [
+    {
+      "type": "mixed",
+      "listen": "127.0.0.1",
+      "listen_port": 1080
+    }
+  ],
+  "dns": {
+    "servers": [
+      {
+        "type": "https",
+        "tag": "remote",
+        "server": "1.1.1.1",
+        "detour": "warp"
+      },
+      {
+        "type": "local",
+        "tag": "local"
+      }
+    ],
+    "rules": [
+      {
+        "domain_suffix": [
+          ".ru",
+          ".\u0440\u0444",
+          ".su",
+          "yandex.ru",
+          "vk.com",
+          "gosuslugi.ru",
+          "sberbank.ru",
+          "tbank.ru",
+          "ozon.ru",
+          "wildberries.ru"
+        ],
+        "server": "local"
+      }
+    ],
+    "final": "remote",
+    "strategy": "ipv4_only"
+  },
+  "endpoints": [
+    {
+      "type": "wireguard",
+      "tag": "warp",
+      "mtu": 1280,
+      "address": [
+        "172.16.0.2/32",
+        "2606:4700:110:8f13:ee3e:c374:52bd:ceaf/128"
+      ],
+      "private_key": "cF4S12i7t29nFFx3NNDB2O1u33XOa0u3HZKXTPvVS1g=",
+      "peers": [
+        {
+          "address": "engage.cloudflareclient.com",
+          "port": 2408,
+          "public_key": "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+          "allowed_ips": [
+            "0.0.0.0/0",
+            "::/0"
+          ]
+        }
+      ]
+    }
+  ],
+  "route": {
+    "final": "warp",
+    "default_domain_resolver": {
+      "server": "local"
+    },
+    "rules": [
+      {
+        "action": "bypass",
+        "domain_suffix": [
+          ".ru",
+          ".\u0440\u0444",
+          ".su",
+          "yandex.ru",
+          "vk.com",
+          "gosuslugi.ru",
+          "sberbank.ru",
+          "tbank.ru",
+          "ozon.ru",
+          "wildberries.ru"
+        ]
+      },
+      {
+        "action": "bypass",
+        "ip_is_private": true
+      }
+    ]
+  }
+}

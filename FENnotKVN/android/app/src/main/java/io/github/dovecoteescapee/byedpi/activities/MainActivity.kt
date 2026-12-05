@@ -183,6 +183,7 @@ class MainActivity : AppCompatActivity() {
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+        binding.exportButton.setOnClickListener { exportNodeLink() }
 
         if (StrategyRepository.load(this).isNotEmpty() &&
             appStatus.first == AppStatus.Running && appStatus.second == Mode.Proxy
@@ -210,6 +211,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopPulse()
+        stopPlanet()
         super.onDestroy()
         unregisterReceiver(receiver)
     }
@@ -372,6 +375,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 binding.statusButton.isEnabled = true
                 stopPulse()
+                stopPlanet()
             }
 
             AppStatus.Running -> {
@@ -385,6 +389,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 binding.statusButton.isEnabled = true
                 startPulse()
+                startPlanet()
             }
         }
     }
@@ -405,5 +410,43 @@ class MainActivity : AppCompatActivity() {
         pulse?.cancel()
         pulse = null
         binding.statusButton.alpha = 1f
+    }
+
+    private var planet: ObjectAnimator? = null
+
+    private fun startPlanet() {
+        // ANIM_STATES_20261205 — ACTIVE: непрерывное вращение планеты/орбит
+        if (planet != null) return
+        planet = ObjectAnimator.ofFloat(binding.planetImage, "rotation", 0f, 360f).apply {
+            duration = 12000
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
+    }
+
+    private fun stopPlanet() {
+        planet?.cancel()
+        planet = null
+        binding.planetImage.rotation = 0f
+    }
+
+    private fun exportNodeLink() {
+        // EXPORT_LINK_20261205 — экспорт ключа T01 во внешний клиент (буфер + Intent)
+        val key = getPreferences().getString("node_key", null)
+        if (key.isNullOrBlank()) {
+            Toast.makeText(this, R.string.export_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clip.setPrimaryClip(android.content.ClipData.newPlainText("T01", key))
+        Toast.makeText(this, R.string.export_copied, Toast.LENGTH_SHORT).show()
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(key)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(Intent.createChooser(intent, getString(R.string.export_open_hint)))
+        } catch (e: Exception) {
+            Log.i(TAG, "export: no external client for link")
+        }
     }
 }

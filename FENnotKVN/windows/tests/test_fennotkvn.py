@@ -242,9 +242,9 @@ LINK8 = "vless://6c4d3a2e-1111-2222-3333-444455556666@1.2.3.4.example.com:443?ty
 SB8 = TOOL / "bin" / "sing-box.exe"
 PBK8 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
-rec(8, "T01_UNIVERSAL_20261204 warp_gen.py present and no cloudflare registration",
-    "T01_UNIVERSAL_20261204" in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace") and "cloudflareclient" not in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace"),
-    "marker+no-reg")
+rec(8, "T01_UNIVERSAL_20261204 warp_gen.py present + WARP autoreg via v0a2483",
+    "T01_UNIVERSAL_20261204" in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace") and "v0a2483" in (TOOL / "warp_gen.py").read_text(encoding="utf-8", errors="replace"),
+    "marker+reg")
 p_conf = w8.parse_wg_conf(CONF8)
 rec(8, "T01 parse .conf [Interface]/[Peer]",
     bool(p_conf["private_key"]) and p_conf["peer_public_key"] == PBK8 and p_conf["endpoint"]["host"] == "188.114.99.3" and p_conf["endpoint"]["port"] == 2483,
@@ -253,7 +253,7 @@ p_link = w8.parse_link(LINK8)
 rec(8, "T01 parse vless:// with reality params pbk/sid/sni",
     p_link["kind"] == "vless" and p_link["security"] == "reality" and p_link["pbk"] == PBK8 and p_link["sid"] == "deadbeef" and p_link["sni"] == "www.example.com",
     "uuid=%s host=%s port=%s" % (p_link["uuid"][:8], p_link["host"], p_link["port"]))
-cfg_conf = w8.build_singbox(p_conf, True)
+cfg_conf = w8.build_singbox(p_conf, True, False)
 ep0 = (cfg_conf.get("endpoints") or [{}])[0]
 rec(8, "T01 build from .conf: sing-box 1.14 wireguard endpoint tag warp",
     ep0.get("type") == "wireguard" and ep0.get("tag") == "warp" and ep0.get("private_key") == "ERERERERERERERERERERERERERERERERERERERERERE=" and (ep0.get("peers") or [{}])[0].get("public_key") == PBK8,
@@ -341,10 +341,10 @@ rec(9, "BYPASS helper: hostlist kept on True, stripped on False",
     any(a.startswith("--hostlist") for a in kept9) and not any(a.startswith("--hostlist") for a in stripped9),
     "kept=%d stripped=%d" % (sum(a.startswith("--hostlist") for a in kept9), sum(a.startswith("--hostlist") for a in stripped9)))
 fake9 = {"private_key": "x", "peer_public_key": "y", "endpoint": {"host": "188.114.99.3", "port": 2483}, "interface": {"ipv4": "", "ipv6": ""}}
-cfg9 = w9.build_singbox(fake9, True)
+cfg9 = w9.build_singbox(fake9, True, False)
 rules9 = (cfg9.get("route") or {}).get("rules") or []
 rec(9, "BYPASS route.rules present on True (action bypass in sing-box 1.14)", bool(rules9) and all(r.get("action") == "bypass" for r in rules9), "rules=%d" % len(rules9))
-cfg9b = w9.build_singbox(fake9, False)
+cfg9b = w9.build_singbox(fake9, False, False)
 rules9b = (cfg9b.get("route") or {}).get("rules") or []
 rec(9, "BYPASS no rules on False (all traffic via WARP)", not rules9b and (cfg9b.get("route") or {}).get("final") == "warp", "final=%s rules=%d" % ((cfg9b.get("route") or {}).get("final"), len(rules9b)))
 gui9 = (TOOL / "fennotkvn_gui.py").read_text(encoding="utf-8", errors="replace")
@@ -441,11 +441,13 @@ rec(14, "TESTS_20261204_STAGE2 list-youtube.txt exactly 1 line per twitter host"
 g14 = src14(TOOL / "fennotkvn_gui.py")
 w14 = src14(TOOL / "warp_gen.py")
 rec(14, "gui states IDLE/BUSY/ACTIVE present", 'self.state = "IDLE"' in g14 and '"BUSY"' in g14 and '"ACTIVE"' in g14, "states ok")
-rec(14, "gui literal after(24) BUSY and after(110) ACTIVE", "after(24, self.animate)" in g14 and "after(110, self.animate)" in g14, "literals ok")
+rec(14, "gui literal after(90) BUSY fade and after(110) ACTIVE rotate", "after(90, self.animate)" in g14 and "after(110, self.animate)" in g14, "literals ok")
 guard14 = re.search(r'if name == "IDLE":\s*\n\s*self\.f_idx = 0', g14) and re.search(r'def next_frame\(self\):\s*\n\s*if self\.state == "IDLE":\s*\n\s*return', g14)
 rec(14, "guard IDLE frame 0 fixed in set_state, next_frame does not move", bool(guard14), "anchors ok" if guard14 else "guard missing")
-rec(14, "gui color #4ADE80 ACTIVE and #94A3B8 for step 'Остановлено'", '"#4ADE80" if self.planet.state == "ACTIVE"' in g14 and '"#94A3B8" if self.step_text == "Остановлено"' in g14, "colors ok")
+rec(14, "gui color #4ADE80 ACTIVE and #94A3B8 for step 'Выключено'", '"#4ADE80" if self.planet.state == "ACTIVE"' in g14 and '"#94A3B8" if self.step_text == "Выключено"' in g14, "colors ok")
 rec(14, "gui marker ANIM_STATES_20261204", "ANIM_STATES_20261204" in g14, "marker ok")
+rec(14, "gui BUSY fade (_build_fade/self.fade) + ACTIVE text РЕЖИМ:", "_build_fade" in g14 and "self.fade" in g14 and "РЕЖИМ: " in g14, "fade ok")
+rec(14, "warp_gen WARP autoreg v0a2483 marker WARP_REG_20261205", "v0a2483" in w14 and "WARP_REG_20261205" in w14 and "def register_warp(" in w14, "warp reg ok")
 i_reality14 = w14.find("reality = [p for p in candidates if is_reality_candidate(p)]")
 i_shuffle14 = w14.find("random.shuffle(rest)")
 i_queue14 = w14.find("(reality + rest)")
@@ -457,6 +459,30 @@ rec(14, "warp_gen progress call before IG probe", i_prog14 != -1 and i_probe14 !
 rec(14, "warp_gen marker T01_REALITY_PRIORITY_20261204", "T01_REALITY_PRIORITY_20261204" in w14, "marker ok")
 t01_auto14 = re.search(r'def t01_auto\(self\):.*?(?=\n    def |\Z)', g14, re.S)
 rec(14, "gui t01_auto passes progress= to fetch_free_tunnel_node + marker T01_PROGRESS_CALLBACK_20261204", bool(t01_auto14) and "T01_PROGRESS_CALLBACK_20261204" in g14 and "fetch_free_tunnel_node(proxy=proxy, progress=progress)" in t01_auto14.group(0), "block ok" if t01_auto14 else "t01_auto missing")
+
+# S15: удобства (05.12) - tunnel_only, RTT, tray, autostart. Marker UX_20261205
+w15 = src14(TOOL / "warp_gen.py")
+g15 = src14(TOOL / "fennotkvn_gui.py")
+win15 = src14(TOOL / "fennotkvn_win.py")
+rec(15, "warp_gen tunnel_only route markers", "TUNNEL_ONLY_IP_BLOCKED_20261205" in w15 and "def load_t01_domains(" in w15 and "def load_tunnel_only(" in w15, "tunnel_only ok")
+rec(15, "warp_gen probe_instagram_rtt marker T01_KEY_RTT_20261205", "T01_KEY_RTT_20261205" in w15 and "def probe_instagram_rtt(" in w15, "rtt ok")
+rec(15, "gui tunnel checkbox + tray(pystray) + autostart", "tunnel_only_ip_blocked" in g15 and "def setup_tray(" in g15 and "pystray" in g15 and "def toggle_autostart(" in g15 and "Проверить ключ T01" in g15, "ux ok")
+rec(15, "win autostart schtasks helpers", "def set_autostart(" in win15 and "FENnotKVN_AutoStart" in win15 and "def autostart_installed(" in win15, "autostart ok")
+p15 = {"kind": "vless", "host": "1.2.3.4", "port": 443, "uuid": "u", "security": "tls", "sni": "a.com"}
+c15 = w8.build_singbox(p15, bypass_ru=True, tunnel_only=True)
+rec(15, "build_singbox tunnel_only: final direct + T01 domains -> warp", c15["route"]["final"] == "direct" and any(r.get("outbound") == "warp" for r in c15["route"].get("rules", [])), "route ok")
+c15b = w8.build_singbox(p15, bypass_ru=True, tunnel_only=False)
+rec(15, "build_singbox full-tunnel: final warp", c15b["route"]["final"] == "warp", "route full ok")
+
+# S16: гибридный AUTO + постоянная шпаргалка. Marker HYBRID_AUTO_20261205
+strat16 = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))
+auto16 = next((p for p in strat16["profiles"] if p.get("id") == "AUTO"), None)
+rec(16, "strategies.json AUTO hybrid profile priority 0", bool(auto16) and auto16.get("engine") == "hybrid" and auto16.get("priority") == 0, "auto=%s" % (auto16 and auto16.get("engine")))
+win16 = src14(TOOL / "fennotkvn_win.py")
+rec(16, "config default active_profile AUTO (load_config setdefault)", '"active_profile", "AUTO"' in win16, "default ok")
+rec(16, "win hybrid start_hybrid + t01 PAC + attempt hybrid", "def start_hybrid(" in win16 and "def start_t01_pac_server(" in win16 and 'profile.get("engine") == "hybrid"' in win16, "hybrid ok")
+g16 = src14(TOOL / "fennotkvn_gui.py")
+rec(16, "gui permanent legend card + AUTO start", "legend_lbl" in g16 and "AUTO (Гибрид)" in g16 and "def _start_auto(" in g16, "legend ok")
 
 print("\n".join(OUT))
 root.destroy()
