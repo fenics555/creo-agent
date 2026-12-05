@@ -37,7 +37,7 @@ import io.github.dovecoteescapee.byedpi.utility.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.IOException
-import java.util.Base64
+import android.util.Base64
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -185,15 +185,21 @@ class MainActivity : AppCompatActivity() {
         }
         binding.exportButton.setOnClickListener { exportNodeLink() }
 
-        if (StrategyRepository.load(this).isNotEmpty() &&
-            appStatus.first == AppStatus.Running && appStatus.second == Mode.Proxy
-        ) {
-            checkStrategies()
-        }
+        runCatching {
+            if (StrategyRepository.load(this).isNotEmpty() &&
+                appStatus.first == AppStatus.Running && appStatus.second == Mode.Proxy
+            ) {
+                checkStrategies()
+            }
+        }.onFailure { Log.e(TAG, "strategy init failed", it) }
 
-        val theme = getPreferences()
-            .getString("app_theme", null)
-        MainSettingsFragment.setTheme(theme ?: "system")
+        runCatching {
+            val theme = getPreferences().getString("app_theme", null)
+            MainSettingsFragment.setTheme(theme ?: "system")
+        }.onFailure {
+            Log.e(TAG, "theme init failed, fallback to system", it)
+            runCatching { MainSettingsFragment.setTheme("system") }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -214,7 +220,11 @@ class MainActivity : AppCompatActivity() {
         stopPulse()
         stopPlanet()
         super.onDestroy()
-        unregisterReceiver(receiver)
+        try {
+            unregisterReceiver(receiver)
+        } catch (e: Throwable) {
+            Log.w(TAG, "unregisterReceiver failed", e)
+        }
     }
 
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
@@ -256,16 +266,20 @@ class MainActivity : AppCompatActivity() {
     // fennotkvn
     private fun checkStrategies() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val winner = StrategyAutoSelector.select(this@MainActivity)
-            val text = getString(
-                R.string.strategy_result,
-                winner ?: getString(R.string.strategy_none)
-            )
-            runOnUiThread {
-                binding.statusText.text = text
-                binding.strategyText.text = text
-                Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
-                 renderProbesHint()
+            try {
+                val winner = StrategyAutoSelector.select(this@MainActivity)
+                val text = getString(
+                    R.string.strategy_result,
+                    winner ?: getString(R.string.strategy_none)
+                )
+                runOnUiThread {
+                    binding.statusText.text = text
+                    binding.strategyText.text = text
+                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_SHORT).show()
+                    renderProbesHint()
+                }
+            } catch (e: Throwable) {
+                Log.e(TAG, "checkStrategies failed", e)
             }
         }
     }
@@ -294,7 +308,7 @@ class MainActivity : AppCompatActivity() {
         if (input.isEmpty()) return false
         if (input.startsWith("vless://") || input.startsWith("trojan://")) return true
         return try {
-            Base64.getDecoder().decode(input).size == 32
+            Base64.decode(input, Base64.DEFAULT).size == 32
         } catch (e: Exception) {
             false
         }
@@ -340,13 +354,24 @@ class MainActivity : AppCompatActivity() {
             }
             if (hint != null) {
                 runOnUiThread {
-                    binding.probesText.text = hint
+                    if (::binding.isInitialized) {
+                        binding.probesText.text = hint
+                    }
                 }
             }
         }
     }
 
     private fun updateStatus() {
+        if (!::binding.isInitialized) return
+        try {
+            updateStatusInternal()
+        } catch (e: Throwable) {
+            Log.e(TAG, "updateStatus failed", e)
+        }
+    }
+
+    private fun updateStatusInternal() {
         val (status, mode) = appStatus
 
         Log.i(TAG, "Updating status: $status, $mode")
@@ -409,7 +434,9 @@ class MainActivity : AppCompatActivity() {
     private fun stopPulse() {
         pulse?.cancel()
         pulse = null
-        binding.statusButton.alpha = 1f
+        if (::binding.isInitialized) {
+            binding.statusButton.alpha = 1f
+        }
     }
 
     private var planet: ObjectAnimator? = null
@@ -427,7 +454,9 @@ class MainActivity : AppCompatActivity() {
     private fun stopPlanet() {
         planet?.cancel()
         planet = null
-        binding.planetImage.rotation = 0f
+        if (::binding.isInitialized) {
+            binding.planetImage.rotation = 0f
+        }
     }
 
     private fun exportNodeLink() {

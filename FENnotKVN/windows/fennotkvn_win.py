@@ -106,6 +106,9 @@ def is_admin():
         return False
 
 
+WARMUP_S = 2.8  # прогрев прозрачного DPI-движка (winws/winws2); единый источник для GUI
+
+
 def attempt(profile, wait=5, retries=2, gap=0.5):
     t0 = time.time()
     if profile.get("engine") == "hybrid":

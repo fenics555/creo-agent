@@ -249,7 +249,7 @@ class LivingPlanetGalaxy:
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("FENnotKVN v1.0.0 — управление")
+        root.title("FENnotKVN v1.0.1 — управление")
         try:
             root.iconbitmap(str(Path(__file__).parent / "fennotkvn.ico"))
         except Exception:
@@ -335,6 +335,9 @@ class App:
         self.step_final = False
         # ANIM_STATES_20261204 — busy-флаг: идёт работа (set_step не-final)
         self.busy = False
+        # FW_POLL_BG_20261205 — статус firewall-правила опрашивается в фоне (не блокирует UI)
+        self._fw_rule_on = False
+        threading.Thread(target=self._poll_fw_rule, daemon=True).start()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.write("gui started, admin=" + str(f.is_admin()))
         self.update_buttons(False)
@@ -355,6 +358,16 @@ class App:
             pass
         self.update_indicators()
         self.root.after(300, self.drain)
+
+    def _poll_fw_rule(self):
+        # FW_POLL_BG_20261205 — netsh в фоне; UI читает self._fw_rule_on без блокировки
+        while not self._closing:
+            try:
+                r = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", "name=" + f.FW_RULE], capture_output=True, creationflags=f.CREATE)
+                self._fw_rule_on = r.returncode == 0
+            except Exception:
+                pass
+            time.sleep(3)
 
     def toggle_planet(self):
         if self.proc is not None and self.proc.poll() is None:
@@ -653,8 +666,9 @@ class App:
         enable, _ = f.get_proxy()
         pac = f.get_autoconfig()
         self.paint(self.lbl_proxy, "Системный прокси: " + ("ВКЛ PAC" if enable and pac else ("ВКЛ" if enable else "ВЫКЛ")), "on" if enable else "off")
-        rule = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", "name=" + f.FW_RULE], capture_output=True, creationflags=f.CREATE).returncode == 0
-        self.paint(self.lbl_fw, "Блок QUIC: " + ("ВКЛ" if rule else "ВЫКЛ"), "on" if rule else "off")
+        # FW_POLL_BG_20261205 — netsh вне главного потока (кэш), иначе анимация дёргается каждые 300 мс
+        fw_rule = self._fw_rule_on
+        self.paint(self.lbl_fw, "Блок QUIC: " + ("ВКЛ" if fw_rule else "ВЫКЛ"), "on" if fw_rule else "off")
         self.update_buttons(running)
 
     def stream(self, proc):
@@ -703,6 +717,9 @@ class App:
         self.user_stopped = False
         self.rolled_back = False
         self.set_step("Прогрев драйвера...")
+        # UI_ASYNC_START_20261205 — движок стартует сразу (быстрый Popen, self.proc доступен),
+        # а прогрев 2.8 с, netsh и PAC-настройка уходят в фон; переход в ACTIVE — только через
+        # self.after(0, ...), чтобы fade-анимация и вращение планеты не дёргались
         self.launch(p)
         self.started = True
         self.update_buttons(True)
@@ -713,19 +730,37 @@ class App:
             self.backup = {"proxy_enable": enable, "proxy_server": server, "auto_config_url": f.get_autoconfig(), "saved_at": datetime.now().isoformat()}
             f.BACKUP.write_text(json.dumps(self.backup, ensure_ascii=False), encoding="utf-8")
             self.write("proxy backup saved: " + json.dumps(self.backup, ensure_ascii=False))
-        if f.is_admin():
-            f.fw_add()
-        else:
-            self.write("not-admin, firewall QUIC rule skipped")
-        if p["engine"] == "ciadpi":
-            f.start_pac_server(f.SOCKS_PORT)
-            f.set_proxy_pac()
-            self.write("system proxy ON via PAC (SOCKS5), browsers connect transparently")
-        else:
-            f.restore_proxy(self.backup)
-            f.set_proxy(0, "")
-            f.set_autoconfig("")
-            self.write("transparent engine, PAC proxy forced OFF")
+
+        def work():
+            ok = True
+            try:
+                time.sleep(f.WARMUP_S if p["engine"] != "ciadpi" else 0)
+                if f.is_admin():
+                    f.fw_add()
+                else:
+                    self.write("not-admin, firewall QUIC rule skipped")
+                if p["engine"] == "ciadpi":
+                    f.start_pac_server(f.SOCKS_PORT)
+                    f.set_proxy_pac()
+                    self.write("system proxy ON via PAC (SOCKS5), browsers connect transparently")
+                else:
+                    f.restore_proxy(self.backup)
+                    f.set_proxy(0, "")
+                    f.set_autoconfig("")
+                    self.write("transparent engine, PAC proxy forced OFF")
+            except Exception as e:
+                ok = False
+                self.write("start failed: " + str(e))
+            try:
+                done = self._start_with_node_done if ok else (lambda: self.set_step("Ошибка запуска", final=True))
+                self.root.after(0, done)
+            except Exception:
+                pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _start_with_node_done(self):
+        if (self.cur_profile or {}).get("engine") != "ciadpi":
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
         self.set_step("Защита активна", final=True)
 
@@ -738,13 +773,7 @@ class App:
         self.user_stopped = False
         self.rolled_back = False
         self.set_step("Гибрид: запуск W01 + туннель…")
-        w01, sb = f.start_hybrid(f.SOCKS_PORT)
-        self.proc = w01
-        self.proc2 = sb
-        if w01 is not None:
-            threading.Thread(target=self.stream, args=(w01,), daemon=True).start()
-        self.started = True
-        self.update_buttons(True)
+        # UI_ASYNC_START_20261205 — гибрид запускается в фоне, UI только через after
         f.SETTINGS.mkdir(parents=True, exist_ok=True)
         self.backup = f.load_backup()
         if self.backup is None:
@@ -752,8 +781,30 @@ class App:
             self.backup = {"proxy_enable": enable, "proxy_server": server, "auto_config_url": f.get_autoconfig(), "saved_at": datetime.now().isoformat()}
             f.BACKUP.write_text(json.dumps(self.backup, ensure_ascii=False), encoding="utf-8")
             self.write("proxy backup saved: " + json.dumps(self.backup, ensure_ascii=False))
-        if f.is_admin():
-            f.fw_add()
+
+        def work():
+            try:
+                w01, sb = f.start_hybrid(f.SOCKS_PORT)
+                time.sleep(f.WARMUP_S)
+                if f.is_admin():
+                    f.fw_add()
+            except Exception as e:
+                self.write("hybrid start failed: " + str(e))
+                w01, sb = None, None
+            try:
+                self.root.after(0, lambda: self._start_auto_done(w01, sb))
+            except Exception:
+                pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _start_auto_done(self, w01, sb):
+        self.proc = w01
+        self.proc2 = sb
+        if w01 is not None:
+            threading.Thread(target=self.stream, args=(w01,), daemon=True).start()
+        self.started = True
+        self.update_buttons(True)
         self.tip_lbl.config(text=("Гибрид активен: DPI + Туннель T01" if sb is not None else "YouTube и X активны; для Instagram вставьте ключ T01"))
         self.set_step("Гибрид активен", final=True)
 

@@ -1,6 +1,6 @@
-# FENnotKVN v1.0.0 — обход DPI «всё в одном окне» (Windows + Android + iOS)
+# FENnotKVN v1.0.1 — обход DPI «всё в одном окне» (Windows + Android + iOS)
 
-Инструмент дома: `D:\AI\tools\FENnotKVN\`. Версия **1.0.0** (05.12.2026).
+Инструмент дома: `D:\AI\tools\FENnotKVN\`. Версия **1.0.1** (05.12.2026).
 Закон дома — `D:\AI\.clinerules`; карта скиллов — `D:\AI\repo\SKILL_index.md`.
 
 ## 1. Что это
