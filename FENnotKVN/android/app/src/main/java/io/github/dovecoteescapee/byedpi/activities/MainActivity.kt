@@ -218,8 +218,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         stopPulse()
-        stopPlanet()
-        stopConnecting()
+        stopPlanetLoop()
+        planetBmp?.recycle()
+        planetBmp = null
         super.onDestroy()
         try {
             unregisterReceiver(receiver)
@@ -286,8 +287,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun start() {
-        // ANIM_STATES_20261205 — ACTIVE_STD: при старте планета «дышит» (Подключение), затем вращается
-        startConnecting()
+        // ANIM_STATES_20261205 — ACTIVE_STD: при старте планета «дышит» (Подключение), затем ACTIVE
+        setPlanetState("BUSY")
         when (getPreferences().mode()) {
             Mode.VPN -> {
                 val intentPrepare = VpnService.prepare(this)
@@ -403,8 +404,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 binding.statusButton.isEnabled = true
                 stopPulse()
-                stopPlanet()
-                stopConnecting()
+                setPlanetState("IDLE")
             }
 
             AppStatus.Running -> {
@@ -417,9 +417,8 @@ class MainActivity : AppCompatActivity() {
                     Mode.Proxy -> binding.statusButton.setText(R.string.proxy_stop)
                 }
                 binding.statusButton.isEnabled = true
-                stopConnecting()
                 startPulse()
-                startPlanet()
+                setPlanetState("ACTIVE")
             }
         }
     }
@@ -444,46 +443,73 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var planet: ObjectAnimator? = null
+    // PLANET_FRAMES_20261205 — АБСОЛЮТНО та же анимация, что в Windows-окне (fennotkvn_gui.py):
+    // те же отрендеренные кадры (assets/planet/*.webp, size=240, n_frames=180), те же цвета и скорость.
+    // IDLE — кадр 0 (статично); BUSY (Подключение) — fade-кадры каждые 90 мс; ACTIVE (Активно) — 180 кадров каждые 110 мс.
+    private val planetHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var planetFrame = 0
+    private var planetState = ""
+    private var planetRunnable: Runnable? = null
+    private var planetBmp: android.graphics.Bitmap? = null
 
-    private fun startPlanet() {
-        // ANIM_STATES_20261205 — ACTIVE: непрерывное вращение планеты/орбит
-        if (planet != null) return
-        planet = ObjectAnimator.ofFloat(binding.planetImage, "rotation", 0f, 360f).apply {
-            duration = 12000
-            repeatCount = ObjectAnimator.INFINITE
-            start()
-        }
+    private fun planetFrameBitmap(name: String): android.graphics.Bitmap? = try {
+        assets.open("planet/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
+    } catch (e: Exception) {
+        Log.e(TAG, "planet frame missing: $name", e)
+        null
     }
 
-    private fun stopPlanet() {
-        planet?.cancel()
-        planet = null
+    private fun showPlanetFrame(name: String) {
+        val bmp = planetFrameBitmap(name) ?: return
         if (::binding.isInitialized) {
-            binding.planetImage.rotation = 0f
+            binding.planetImage.setImageBitmap(bmp)
+        }
+        val old = planetBmp
+        planetBmp = bmp
+        old?.recycle()
+    }
+
+    private fun setPlanetState(state: String) {
+        if (planetState == state) return
+        planetState = state
+        planetFrame = 0
+        when (state) {
+            "BUSY", "ACTIVE" -> startPlanetLoop()
+            else -> {
+                stopPlanetLoop()
+                showPlanetFrame("f000.webp")
+            }
         }
     }
 
-    // ANIM_STATES_20261205 — BUSY: планета плавно «дышит» при подключении (аналог fade, без рывков)
-    private var planetFade: ObjectAnimator? = null
+    private fun startPlanetLoop() {
+        if (planetRunnable != null) return
+        val r = object : Runnable {
+            override fun run() {
+                when (planetState) {
+                    "BUSY" -> {
+                        planetFrame = (planetFrame + 1) % 15
+                        showPlanetFrame("fade%02d.webp".format(planetFrame))
+                        planetHandler.postDelayed(this, 90)
+                    }
 
-    private fun startConnecting() {
-        if (!::binding.isInitialized || planetFade != null) return
-        binding.statusText.setText(R.string.status_connecting)
-        planetFade = ObjectAnimator.ofFloat(binding.planetImage, "alpha", 1f, 0.3f).apply {
-            duration = 900
-            repeatMode = ObjectAnimator.REVERSE
-            repeatCount = ObjectAnimator.INFINITE
-            start()
+                    "ACTIVE" -> {
+                        planetFrame = (planetFrame + 1) % 180
+                        showPlanetFrame("f%03d.webp".format(planetFrame))
+                        planetHandler.postDelayed(this, 110)
+                    }
+
+                    else -> Unit
+                }
+            }
         }
+        planetRunnable = r
+        planetHandler.post(r)
     }
 
-    private fun stopConnecting() {
-        planetFade?.cancel()
-        planetFade = null
-        if (::binding.isInitialized) {
-            binding.planetImage.alpha = 1f
-        }
+    private fun stopPlanetLoop() {
+        planetRunnable?.let { planetHandler.removeCallbacks(it) }
+        planetRunnable = null
     }
 
     private fun exportNodeLink() {
