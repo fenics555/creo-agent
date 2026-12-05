@@ -365,33 +365,55 @@ class App:
 
     def t01_auto(self):
         # ANIM_STATES_20261204 — BUSY до фактической работы
-        # T01_PROGRESS_CALLBACK_20261204 — callback прогресса fetch: строка под планетой + перерисовка при синхронном probe
-        seen = set()
+        # T01_PROGRESS_CALLBACK_20261204 — callback прогресса fetch; подбор в фоне (T01_ASYNC_FETCH_20261205), UI через after
+
         def progress(i, n, a):
-            text = ("Узел T01: " + a) if a in seen else ("Проверка узла " + str(i) + "/" + str(n) + ": " + a)
-            seen.add(a)
-            self.set_step(text)
-            self.root.update_idletasks()
-        self.set_step("Подбор узла T01...")
-        self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
+            self.root.after(0, lambda: self.set_step("Включается туннель, ждите… %d/%d" % (i, n)))
+
         proxy = self._fetch_proxy()
-        profile = wg.fetch_free_tunnel_node(proxy=proxy, progress=progress)
+
+        def work():
+            profile = wg.fetch_free_tunnel_node(proxy=proxy, progress=progress)
+            self.root.after(0, lambda: self._t01_auto_done(profile))
+
+        self.set_step("Включается туннель, ждите…")
+        self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _t01_auto_done(self, profile):
         if profile is None:
             self.write("T01 auto-pick: no sources or no network — add URLs to settings/free_node_sources.json")
             self.restore_step()
             return
         self.t01_save(profile, "auto " + str(profile.get("source", "")))
-        self.restore_step()
+        self._set_idle_status("Туннель готов • Профиль T01 — нажмите СТАРТ")
 
     def restore_step(self):
         # ANIM_STATES_20261204 — возврат статуса после завершения работы
         running = self.proc is not None and self.proc.poll() is None
         self.set_step("Защита активна" if running else "Остановлено", final=True)
 
+    def _set_idle_status(self, text):
+        # MODE_LABEL_20261205 — idle-статус с именем режима (без «Остановлено»)
+        self.busy = False
+        self.step_final = True
+        self.step_text = text
+        self.step_tick = 0
+        self.planet.set_state("IDLE")
+        self.step_lbl.config(text=text, fg=GOLD)
+
+    def _mode_name(self, profile=None):
+        # MODE_LABEL_20261205 — под картинкой имя режима, а не общее «Защита активна»
+        p = profile if profile is not None else getattr(self, "cur_profile", None)
+        return "Туннель" if (p or {}).get("engine") == "sing-box" else "DPI-защита"
+
     def set_step(self, text, final=False):
         # ANIM_STATES_20261204 — hook состояния + мгновенная строка под планетой
         if final and text != "Остановлено":
-            text = "Защита активна • Профиль " + (self.cur_profile["id"] if getattr(self, "cur_profile", None) else "?")
+            p = getattr(self, "cur_profile", None) or {}
+            mode = self._mode_name(p)
+            verb = "активен" if mode == "Туннель" else "активна"
+            text = mode + " " + verb + " • Профиль " + p.get("id", "?")
             self.planet.set_state("ACTIVE")
             self.busy = False
         elif final:
@@ -461,7 +483,7 @@ class App:
         else:
             self.planet.set_state("IDLE")
         if running:
-            self.paint(self.lbl_engine, "Движок: PID " + str(self.proc.pid), "on")
+            self.paint(self.lbl_engine, self._mode_name() + ": PID " + str(self.proc.pid), "on")
         elif self.started:
             code = self.proc.returncode
             if self.user_stopped:
@@ -508,14 +530,29 @@ class App:
 
     def start(self):
         p = next(x for x in self.profiles if x["id"] == self.var.get())
-        # T01_START_AUTOFETCH_20261204
+        # T01_START_AUTOFETCH_20261204 + T01_ASYNC_FETCH_20261205 — подбор узла в фоне, окно не висит
         if p["engine"] == "sing-box" and not wg.has_real_node():
+            self.set_step("Включается туннель, ждите…")
+            self.tip_lbl.config(text="Включается туннель, ждите…")
+            self.write("T01 auto-pick: loading sources from settings/free_node_sources.json ...")
             proxy = self._fetch_proxy()
-            auto = wg.fetch_free_tunnel_node(proxy=proxy)
+
+            def work():
+                auto = wg.fetch_free_tunnel_node(proxy=proxy)
+                self.root.after(0, lambda: self._start_with_node(p, auto))
+
+            threading.Thread(target=work, daemon=True).start()
+            return
+        self._start_with_node(p, None)
+
+    def _start_with_node(self, p, auto):
+        if p["engine"] == "sing-box" and not wg.has_real_node():
             if auto is None:
                 self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
                 return
-            self.t01_save(auto, "auto start")
+            if not self.t01_save(auto, "auto start"):
+                self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
+                return
         if self.proc and self.proc.poll() is None:
             self.stop_engine()
         self.cur_profile = p

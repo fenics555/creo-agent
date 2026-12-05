@@ -73,21 +73,22 @@
     {
       "type": "vless",
       "tag": "warp",
-      "server": "195.189.97.12",
+      "server": "frn10.mobileemdad.top",
       "server_port": 443,
       "tls": {
         "enabled": true,
-        "server_name": "reg.jarbook.net",
+        "server_name": "delivery.mp.microsoft.com",
         "utls": {
           "enabled": true,
-          "fingerprint": "chrome"
+          "fingerprint": "ios"
         },
         "reality": {
-          "public_key": "SiyX5MHMfE_232cYFpidAhU4eBxaoNphSSnNbVc1xnc",
-          "short_id": "085f6d90"
+          "public_key": "PjR-SM4fOm2fY4mTqWoqZDRyxontvpailM0gBqUxlUQ",
+          "short_id": "377d"
         }
       },
-      "uuid": "01a21e01-6098-4c3b-a6fd-1a04d64d0c7f"
+      "uuid": "0e1901cc-77b0-4415-b17f-bb2cc45a9a4b",
+      "flow": "xtls-rprx-vision"
     }
   ]
 }

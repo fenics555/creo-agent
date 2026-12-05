@@ -80,6 +80,8 @@
     <string name="brand_name">FENnotKVN</string>
     <string name="status_connected">Подключено</string>
     <string name="status_disconnected">Отключено</string>
+    <string name="status_protecting">Защита активна • %1$s</string>
+    <string name="status_stopped">Остановлено</string>
     <string name="probes_card_title">Подсказка: сервисы для стратегии %1$s</string>
     <string name="probes_group_social">Соцсети</string>
     <string name="probes_group_messengers">Мессенджеры</string>

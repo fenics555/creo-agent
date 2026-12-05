@@ -331,7 +331,8 @@ def fetch_free_tunnel_node(proxy=None, timeout=15, max_candidates=MAX_CANDIDATES
         rest = [p for p in candidates if not is_reality_candidate(p)]
         random.shuffle(rest)
         reality = _tcp_prefilter(reality)
-        rest = _tcp_prefilter(rest)
+        if len(reality) < max_candidates:
+            rest = _tcp_prefilter(rest)
         queue = (reality + rest)[:max_candidates]
         total = len(queue)
         for idx, profile in enumerate(queue, 1):

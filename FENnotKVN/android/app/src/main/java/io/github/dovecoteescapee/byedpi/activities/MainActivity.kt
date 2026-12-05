@@ -1,6 +1,7 @@
 package io.github.dovecoteescapee.byedpi.activities
 
 import android.Manifest
+import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -364,34 +365,45 @@ class MainActivity : AppCompatActivity() {
 
         when (status) {
             AppStatus.Halted -> {
+                binding.statusText.setText(R.string.status_stopped)
                 when (preferences.mode()) {
-                    Mode.VPN -> {
-                        binding.statusText.setText(R.string.status_disconnected)
-                        binding.statusButton.setText(R.string.vpn_connect)
-                    }
-
-                    Mode.Proxy -> {
-                        binding.statusText.setText(R.string.status_disconnected)
-                        binding.statusButton.setText(R.string.proxy_start)
-                    }
+                    Mode.VPN -> binding.statusButton.setText(R.string.vpn_connect)
+                    Mode.Proxy -> binding.statusButton.setText(R.string.proxy_start)
                 }
                 binding.statusButton.isEnabled = true
+                stopPulse()
             }
 
             AppStatus.Running -> {
+                binding.statusText.text = getString(
+                    R.string.status_protecting,
+                    activeStrategy ?: getString(R.string.strategy_none)
+                )
                 when (mode) {
-                    Mode.VPN -> {
-                        binding.statusText.setText(R.string.status_connected)
-                        binding.statusButton.setText(R.string.vpn_disconnect)
-                    }
-
-                    Mode.Proxy -> {
-                        binding.statusText.setText(R.string.status_connected)
-                        binding.statusButton.setText(R.string.proxy_stop)
-                    }
+                    Mode.VPN -> binding.statusButton.setText(R.string.vpn_disconnect)
+                    Mode.Proxy -> binding.statusButton.setText(R.string.proxy_stop)
                 }
                 binding.statusButton.isEnabled = true
+                startPulse()
             }
         }
+    }
+
+    private var pulse: ObjectAnimator? = null
+
+    private fun startPulse() {
+        if (pulse != null) return
+        pulse = ObjectAnimator.ofFloat(binding.statusButton, "alpha", 1f, 0.45f).apply {
+            duration = 900
+            repeatMode = ObjectAnimator.REVERSE
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
+    }
+
+    private fun stopPulse() {
+        pulse?.cancel()
+        pulse = null
+        binding.statusButton.alpha = 1f
     }
 }
