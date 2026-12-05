@@ -196,6 +196,11 @@ class LivingPlanetGalaxy:
 
     def set_state(self, name):
         # ANIM_STATES_20261204 — IDLE: кадр 0 без сдвига; BUSY/ACTIVE: шаг по интервалу
+        # STATE_NO_RESET_20261205 — повторный вызов ТОГО ЖЕ состояния НЕ обнуляет кадр:
+        # drain→update_indicators зовёт set_state каждые 300 мс и раньше сбрасывал анимацию
+        # (здесь и было «дёрганье»/обрыв цикла). Сброс кадра — только при смене состояния.
+        if name == self.state:
+            return
         self.state = name
         if name == "IDLE":
             self.f_idx = 0
