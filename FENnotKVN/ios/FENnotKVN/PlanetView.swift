@@ -6,6 +6,8 @@ struct PlanetView: View {
     var state: TunnelState
     @State private var angle: Double = 0
     @State private var pulse: Double = 1.0
+    // STATE_NO_RESET_20261205 — не перезапускать анимацию, если состояние не менялось
+    @State private var appliedState: TunnelState? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -42,6 +44,9 @@ struct PlanetView: View {
     }
 
     private func animate() {
+        // STATE_NO_RESET_20261205 — (пере)запуск только при смене состояния (аналог фикса Windows)
+        if appliedState == state { return }
+        appliedState = state
         angle = 0
         pulse = 1.0
         switch state {

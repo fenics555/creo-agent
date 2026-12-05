@@ -219,6 +219,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         stopPulse()
         stopPlanet()
+        stopConnecting()
         super.onDestroy()
         try {
             unregisterReceiver(receiver)
@@ -285,6 +286,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun start() {
+        // ANIM_STATES_20261205 — ACTIVE_STD: при старте планета «дышит» (Подключение), затем вращается
+        startConnecting()
         when (getPreferences().mode()) {
             Mode.VPN -> {
                 val intentPrepare = VpnService.prepare(this)
@@ -401,6 +404,7 @@ class MainActivity : AppCompatActivity() {
                 binding.statusButton.isEnabled = true
                 stopPulse()
                 stopPlanet()
+                stopConnecting()
             }
 
             AppStatus.Running -> {
@@ -413,6 +417,7 @@ class MainActivity : AppCompatActivity() {
                     Mode.Proxy -> binding.statusButton.setText(R.string.proxy_stop)
                 }
                 binding.statusButton.isEnabled = true
+                stopConnecting()
                 startPulse()
                 startPlanet()
             }
@@ -456,6 +461,28 @@ class MainActivity : AppCompatActivity() {
         planet = null
         if (::binding.isInitialized) {
             binding.planetImage.rotation = 0f
+        }
+    }
+
+    // ANIM_STATES_20261205 — BUSY: планета плавно «дышит» при подключении (аналог fade, без рывков)
+    private var planetFade: ObjectAnimator? = null
+
+    private fun startConnecting() {
+        if (!::binding.isInitialized || planetFade != null) return
+        binding.statusText.setText(R.string.status_connecting)
+        planetFade = ObjectAnimator.ofFloat(binding.planetImage, "alpha", 1f, 0.3f).apply {
+            duration = 900
+            repeatMode = ObjectAnimator.REVERSE
+            repeatCount = ObjectAnimator.INFINITE
+            start()
+        }
+    }
+
+    private fun stopConnecting() {
+        planetFade?.cancel()
+        planetFade = null
+        if (::binding.isInitialized) {
+            binding.planetImage.alpha = 1f
         }
     }
 

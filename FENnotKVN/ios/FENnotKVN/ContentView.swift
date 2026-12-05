@@ -1,7 +1,7 @@
 import SwiftUI
 
 // ANIM_STATES_20261205 — три состояния единого стандарта: Выключено / Подключение / Активно
-enum TunnelState { case idle, connecting, active }
+enum TunnelState: Equatable { case idle, connecting, active }
 
 struct ContentView: View {
     @State private var state: TunnelState = .idle
