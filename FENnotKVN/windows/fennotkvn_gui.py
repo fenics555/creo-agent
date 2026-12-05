@@ -249,7 +249,7 @@ class LivingPlanetGalaxy:
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("FENnotKVN — управление")
+        root.title("FENnotKVN v1.0.0 — управление")
         try:
             root.iconbitmap(str(Path(__file__).parent / "fennotkvn.ico"))
         except Exception:

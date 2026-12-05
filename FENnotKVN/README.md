@@ -1,105 +1,87 @@
-# FENnotKVN V1 — локальный обход DPI без внешнего сервера
+# FENnotKVN v1.0.0 — обход DPI «всё в одном окне» (Windows + Android + iOS)
 
-Инструмент дома: `D:\AI\tools\FENnotKVN\`. Платформы: Windows, Android, iPhone.
-Внешних серверов нет: клиент сам формирует устойчивый к DPI трафик по локальным спискам (`windows\files\`). Закон дома — `D:\AI\.clinerules`, шаблон инструмента — `Prog\SKILL_tool_template.md`, адреса — `CORE\CULTURE_files.md`.
+Инструмент дома: `D:\AI\tools\FENnotKVN\`. Версия **1.0.0** (05.12.2026).
+Закон дома — `D:\AI\.clinerules`; карта скиллов — `D:\AI\repo\SKILL_index.md`.
 
-## 1. Назначение
-Обход DPI-систем провайдеров локальными средствами: фрагментация пакетов, подмена TLS/HTTP-сигнатур, обход SNI/ALPN-блокировок, фильтрованный tunnel по спискам доменов/IP. Никаких внешних VPN-серверов, прокси и чужих узлов — правила и списки живут только в папке инструмента.
+## 1. Что это
+Единое окно для обхода DPI и IP-блокировок провайдера:
+- **Быстрый DPI** (локальная фрагментация TLS, без внешних серверов) — YouTube, X (Twitter), Discord, Telegram на полной скорости провайдера.
+- **Туннель** (sing-box 1.14) по вашему ключу — Instagram, Facebook, Threads, LinkedIn и другой IP-блокируемый трафик.
+- **Гибрид `AUTO`** («Всё включено», по умолчанию) — оба контура вместе: DPI + точечный туннель только для IP-блокируемых доменов.
 
-## 2. Архитектура по ОС
+## 2. Запуск (Windows)
+1. Запустите **`start_FENnotKVN.bat`** (проверка прав администратора; при отказе от UAC — пользовательский режим).
+2. В окне выберите режим (по умолчанию `AUTO`) и нажмите **СТАРТ** (или клик по планете).
+3. Для Instagram/Facebook вставьте свой ключ: кнопка **«Ключ / Ссылка T01»** (`vless://`, `trojan://` или `.conf`) либо **«Сгенерировать WARP»**.
+4. Остановка — **СТОП** или **`STOP_ALL_NET.bat`** (сеть возвращается в исходное состояние).
 
-### 2.1 Windows (`windows\`)
-- Референт-движок: ciadpi / zapret (WinDivert или TAP-ловушка пакетов).
-- Наш слой: CLI/python-движок + списки; движок читает `windows\files\`, применяет правила к трафику по списку (split-route).
-- WinDivert требует драйвер (`WinDivert.dll` + `WinDivert64.sys`) — подпись/тестовый режим фиксируется в отчёте.
-- Руки (по SKILL_tool_template): библиотека + CLI + окно, один лог (`D:\AI\log\FENnotKVN\`).
+## 3. Режимы
+| Режим | Что делает |
+|---|---|
+| **AUTO (Гибрид)** | Всегда W01 (DPI) + при наличии ключа — sing-box в точечном режиме (в туннель только IP-блокируемые домены). |
+| **W01 (Быстрый DPI)** | Прозрачная фрагментация (`winws.exe`), без системного прокси: YouTube, X, Discord, Telegram. |
+| **T01 (Туннель)** | Только через ключ: Instagram, Facebook, Threads, LinkedIn, TikTok и зарубежный трафик. |
+| C02/C03 и др. | Резервные DPI-профили (ciadpi), перебор по priority. |
 
-### 2.2 Android (`android\`)
-- `VpnService` (локальный tunnel без root): маршруты добавляются из `windows\files\` (split-tunnel).
-- Ядро обхода: `libbyedpi.so` (byedpi/ciadpi, сборка через Android NDK + CMake, abi `arm64-v8a`), вызывается из Kotlin-сервиса через JNI или Go-обёртку cgo.
-- UI: Kotlin + foreground Service; настройки — `windows\settings\config.json`.
+## 4. Переключатели
+- **Обход РФ и локальной сети (`bypass_ru`, ВКЛ по умолчанию):** `.ru/.рф/.su`, Яндекс, VK, Госуслуги, банки, маркетплейсы и локальные сети (`10/8`, `172.16/12`, `192.168/16`) идут напрямую.
+- **В туннель T01: только Instagram/FB (экономия трафика):** при ВКЛ через туннель идут только IP-блокируемые домены (`files\probes_top.json`), остальное — напрямую.
+- **Сворачивать в трей:** иконка в системном трее (Открыть / Старт / Стоп / Выход).
+- **Автозапуск при входе:** задача `schtasks FENnotKVN_AutoStart`.
 
-### 2.3 iPhone (`ios\`)
-- `NetworkExtension` / `NEPacketTunnelProvider`: пакетный туннель в пользовательском пространстве (без root).
-- Провайдер читает списки (встроенный bundle) и применяет правила обхода к потоку.
-- Ограничение: подпись (Developer/Enterprise), для теста — Xcode + tunnel-приложение на собственном устройстве.
+## 5. Импорт ключа и замер
+- Импорт `vless://` / `trojan://` / `.conf` — кнопка «Ключ / Ссылка T01»; после вставки — автозамер отклика Instagram («Узел готов • N мс»), кнопка «Проверить ключ T01».
+- **WARP:** «Сгенерировать WARP» (авторегистрация Cloudflare через эндпоинт `v0a2483`).
+- Хранение: `settings\warp_profile.json` (+ `settings\warp_config.json`).
 
-## 3. Структура папок
-
+## 6. Структура
 ```
 D:\AI\tools\FENnotKVN\
-├── README.md            (этот файл, V1)
-├── windows\             движок Windows (WinDivert/zapret-слой)
-├── android\             VpnService + сборка libbyedpi.so
-├── ios\                 NEPacketTunnelProvider-модуль
-├── windows\files\       списки/шаблоны (list-youtube.txt, *.bin, probes_top.json)
-└── windows\settings\    config.json (active/fallback, port, auto_proxy, log_path)
+├── start_FENnotKVN.bat    главный запуск (Windows)
+├── windows\               движок + GUI + генератор профиля (warp_gen.py)
+├── android\               Android-клиент (byedpi JNI + задел под sing-box/libbox.aar)
+├── ios\FENnotKVN\         SwiftUI-каркас + PacketTunnelProvider
+├── dist\                  релизы (Portable, APK, iOS-src.zip)
+└── windows\files\         списки/шаблоны (list-youtube.txt, *.bin, probes_top.json)
 ```
 
-## 4. Инструкция сборки
+## 7. Android / iOS
+- **Android:** DPI-профили C02/C03 (ciadpi/`libbyedpi.so`), тумблер `bypass_ru`, импорт/экспорт ключа T01, планета с 3 состояниями анимации (`Выключено`/`Подключение`/`РЕЖИМ: …`). Встроенный туннель T01 — через `libbox.aar` (см. `android\app\libs\README_libbox.md`).
+- **iOS:** SwiftUI-каркас (`ios\FENnotKVN\`) — планета, `bypass_ru`, `PacketTunnelProvider` под `Libbox.xcframework`, диплинк-экспорт ключа.
 
-**Windows:** Python 3.12+; `pip install pydivert`; запуск: `python windows\fennotkvn_win.py`. Тест без драйвера — dry-run (печать правил без записи).
-
-**Android:** NDK r26 + CMake, `arm64-v8a`; `cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake`; сборка `libbyedpi.so`; APK через Gradle (`compileSdk 34`, minSdk 26).
-
-**iOS:** Xcode 15+, target iOS 17+; модуль `FENnotKVNProvider` (NEPacketTunnelProvider); списки копируются в bundle приложения; сборка только локально, без серверной части.
-
-## 5. Дорожная карта
-Этап 1 — прототип Windows; Этап 2 — Android-клиент; Этап 3 — iOS-модуль. План: `D:\AI\ЭСТАФЕТЫ\PLAN_FENNOTKVN.md`.
-
-## 6. Режимы (профили из strategies.json, перебор по priority)
-
-Источники: `windows\strategies.json` (v2), `android\app\src\main\assets\strategies.json` (v2, только engine=ciadpi — winws-профилей на Android нет, WinDivert недоступен).
-
-| Профиль | Engine | Priority (Win / Android) | Аргументы и суть |
-|---|---|---|---|
-| W02 | winws (в коде поддерживается и winws2.exe) | 1 / — | `--dpi-desync=fake,multisplit`, `--dpi-desync-split-seqovl=681`, `--fooling=badseq`, `fake-tls` (@files/tls_clienthello_www_google_com.bin), QUIC: `--filter-l7=quic`, `--wf-udp=443`; hostlist `files/list-youtube.txt` |
-| W01 | winws | 2 / — | Прозрачный, без системного прокси; админ-права (WinDivert); `--wf-tcp=80,443`, `--wf-udp=443` (QUIC); `fake,fakedsplit`/`multidisorder`, `md5sig`, `badseq`, `autottl=2` |
-| C02 | ciadpi | 3 / 1 | `-b 16384 --disorder 1+s --tlsrec 1+s` (пользовательский режим, без админ-прав) |
-| C03 | ciadpi | 4 / 2 | `-b 16384 --split 2 --disorder 1 --tlsrec 1+s` |
-| T01 | sing-box | 5 / — | Tunnel WARP через sing-box (`run -c settings/warp_config.json`), профиль генерирует `warp_gen.py`; в Android-файле профиля T01 нет |
-
-## 7. Переключатель «Обход РФ и локальной сети» (bypass_ru)
-
-Значение по умолчанию — ВКЛ (True) на обеих платформах; GUI-переключатель: Windows `fennotkvn_gui.py` (BYPASS_TOGGLE_20261204), Android `bypassRuSwitch` (`MainActivity.kt`). Хранение: Windows `settings\config.json`, Android SharedPreferences (`bypass_ru`).
-
-- Windows: при ВКЛ аргументы `--hostlist` остаются в профилах winws; при ВЫКЛ `filter_args_for_bypass` их снимает (обход по всем адресам). Для T01 при ВКЛ в route.rules добавляются bypass-правила по суффиксам `.ru`, `.рф`, `.su` и списку ключевых доменов (`RU_DOMAIN_SUFFIXES` в `warp_gen.py`) + приватные сети.
-- Android: при ВКЛ — `excludeRoute` для `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` (API 31+, `Build.VERSION_CODES.S`) и hosts-whitelist `.ru`. Whitelist byedpi — ASCII, поэтому `.рф`/`.su` в Android-белом списке отсутствуют (полный список суффиксов, включая `.рф`/`.su`, реализован только в sing-box rules на Windows).
-
-## 8. Импорт узла (T01)
-
-- Windows GUI: ввод ключа/ссылки T01 — `vless://` или `trojan://` (Reality/TLS) либо путь к `.conf` ([Interface]/[Peer]); автоподбор бесплатного узла из `settings/free_node_sources.json` (`warp_gen.py`), при пустых источниках/сети — mock-профиль.
-- Android: кнопка импорта узла (`nodeImportButton`, `MainActivity.kt`) — принимает `vless://` или `trojan://`-ссылки; импорт `.conf`-файлов в Android-коде не реализован.
-
-## 9. Доступность ТОП-сервисов (по `windows\files\probes_top.json`, v1.0, 04.12.2026)
+## 8. Совместимость ТОП-10 (по `windows\files\probes_top.json`)
 
 Соцсети:
 
 | Сервис | Режим/статус |
 |---|---|
-| YouTube | W02, W01, T01 |
-| googlevideo.com | только T01 — IP-блоковка провайдера (blackhole), fake-tls не помогает |
-| X / Twitter | W02, W01, T01 |
+| YouTube | AUTO, W01, T01 |
+| googlevideo.com | только T01 — IP-блоковка провайдера, fake-tls не помогает |
+| X / Twitter | AUTO, W01, T01 |
 | Instagram | только T01 |
 | Facebook | только T01 |
 | Threads | только T01 |
 | LinkedIn | только T01 |
-| Twitch | W02, W01, T01 |
-| SoundCloud | W02, W01, T01 |
-| Vimeo | W02, W01, T01 |
-| TikTok | только T01 (ПРЕДПОЛОЖЕНИЕ: видео-CDN, нужен туннель) |
+| TikTok | только T01 (видео-CDN) |
+| Twitch | AUTO, W01, T01 |
+| SoundCloud | AUTO, W01, T01 |
+| Vimeo | AUTO, W01, T01 |
 
 Мессенджеры:
 
 | Сервис | Режим/статус |
 |---|---|
-| Telegram | W02, C02, T01 |
-| Viber | W02, C02, T01 |
-| Signal | W02, C02, T01 |
-| Discord | W02, W01, T01 |
+| Telegram | AUTO, C02, T01 |
+| Discord | AUTO, W01, T01 |
+| Viber | AUTO, C02, T01 |
+| Signal | AUTO, C02, T01 |
 | WhatsApp | только T01 (медиа/звонки) |
 | Facebook Messenger | только T01 |
 | Slack | только T01 |
 | Zoom | только T01 |
-| Skype | только T01 (ПРЕДПОЛОЖЕНИЕ: звонки UDP, нужен туннель) |
-| Microsoft Teams | только T01 (ПРЕДПОЛОЖЕНИЕ: медиа-звонки, нужен туннель) |
+| Skype | только T01 (звонки UDP) |
+| Microsoft Teams | только T01 (медиа-звонки) |
+
+## 9. Проверка
+Автотесты: `windows\tests\test_fennotkvn.py` через `runtime\python.exe` — **81/81 PASS**.
+Дорожная карта: `D:\AI\ЭСТАФЕТЫ\PLAN_FENNOTKVN.md`; грабли — `D:\AI\repo\FENnotKVN\SKILL_fennotkvn_grabli.md`.

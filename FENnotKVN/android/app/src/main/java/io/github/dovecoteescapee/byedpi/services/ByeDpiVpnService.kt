@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.IpPrefix
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -22,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.InetAddress
 
 class ByeDpiVpnService : LifecycleVpnService() {
     private val byeDpiProxy = ByeDpiProxy()
@@ -286,11 +288,11 @@ class ByeDpiVpnService : LifecycleVpnService() {
         builder.addAddress("10.10.10.10", 32)
             .addRoute("0.0.0.0", 0)
 
-        if (bypassRu && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (bypassRu && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             builder
-                .excludeRoute("10.0.0.0", 8)
-                .excludeRoute("172.16.0.0", 12)
-                .excludeRoute("192.168.0.0", 16)
+                .excludeRoute(IpPrefix(InetAddress.getByAddress(byteArrayOf(10, 0, 0, 0)), 8))
+                .excludeRoute(IpPrefix(InetAddress.getByAddress(byteArrayOf(172.toByte(), 16, 0, 0)), 12))
+                .excludeRoute(IpPrefix(InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 0, 0)), 16))
         }
 
         if (ipv6) {
