@@ -49,9 +49,9 @@
       "mtu": 1280,
       "address": [
         "172.16.0.2/32",
-        "2606:4700:110:8f13:ee3e:c374:52bd:ceaf/128"
+        "2606:4700:110:833f:1692:10fe:b8fa:853a/128"
       ],
-      "private_key": "cF4S12i7t29nFFx3NNDB2O1u33XOa0u3HZKXTPvVS1g=",
+      "private_key": "aA3kB5DFgcJ9/Ecbx4tAi3dg5WYPKeKBXpoyqMMa+m4=",
       "peers": [
         {
           "address": "engage.cloudflareclient.com",
@@ -66,11 +66,32 @@
     }
   ],
   "route": {
-    "final": "warp",
+    "final": "direct",
     "default_domain_resolver": {
       "server": "local"
     },
     "rules": [
+      {
+        "domain_suffix": [
+          "googlevideo.com",
+          "redirector.googlevideo.com",
+          "instagram.com",
+          "cdninstagram.com",
+          "facebook.com",
+          "fbcdn.net",
+          "threads.net",
+          "linkedin.com",
+          "tiktok.com",
+          "web.whatsapp.com",
+          "messenger.com",
+          "slack.com",
+          "zoom.us",
+          "skype.com",
+          "teams.microsoft.com",
+          "teams.live.com"
+        ],
+        "outbound": "warp"
+      },
       {
         "action": "bypass",
         "domain_suffix": [
@@ -91,5 +112,11 @@
         "ip_is_private": true
       }
     ]
-  }
+  },
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ]
 }
