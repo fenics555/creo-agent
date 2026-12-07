@@ -454,8 +454,19 @@ def launch(profile, port):
     if profile["engine"] == "ciadpi":
         args += ["-p", str(port)]
     if profile["engine"] == "sing-box":
-        if not ensure_warp():
-            log("launch sing-box failed: settings/warp_config.json absent and ensure_warp failed, profile " + str(profile.get("id", "")))
+        # T02_TUNNEL_20261207 — у T02 свой готовый конфиг; T01 (warp_config.json) авто-генерим через ensure_warp
+        cfg = None
+        a = engine_args(profile)
+        if "-c" in a:
+            i = a.index("-c")
+            if i + 1 < len(a):
+                cfg = TOOL / a[i + 1]
+        if cfg is None or cfg.name == "warp_config.json":
+            if not ensure_warp():
+                log("launch sing-box failed: settings/warp_config.json absent and ensure_warp failed, profile " + str(profile.get("id", "")))
+                return None
+        elif not cfg.exists():
+            log("launch sing-box failed: config missing " + str(cfg) + ", profile " + str(profile.get("id", "")))
             return None
     return subprocess.Popen(args, cwd=str(TOOL), creationflags=CREATE)
 

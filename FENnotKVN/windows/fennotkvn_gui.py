@@ -324,6 +324,13 @@ class App:
         self.btn_t01_warp.pack(side="left", padx=4)
         self.btn_t01_check = tk.Button(panel, text="Проверить ключ T01", command=self.t01_check)
         self.btn_t01_check.pack(side="left", padx=4)
+        # T02_TUNNEL_20261207 — отдельный туннель T02 (свой узел/конфиг), T01 не трогает; отдельной строкой, чтобы не переполнять ряд
+        t02row = tk.Frame(root, bg=BG_HEX)
+        t02row.pack(pady=(0, 6))
+        self.btn_t02 = tk.Button(t02row, text="Ключ / Ссылка T02", command=self.t02_import)
+        self.btn_t02.pack(side="left", padx=4)
+        self.lbl_t02 = tk.Label(t02row, text="(T02 — отдельный туннель, напр. для Gemini/OpenRouter; T01 не трогает)", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 8))
+        self.lbl_t02.pack(side="left", padx=6)
         ind = tk.Frame(root, bg=BG_HEX)
         self.ind_frame = ind
         self.lbl_engine = tk.Label(ind, text="Движок: —", bg=GRAY, fg=WHITE)
@@ -499,6 +506,41 @@ class App:
             self.t01_check()
         else:
             self.restore_step()
+
+    # T02_TUNNEL_20261207 — второй туннель (полный), чтобы сервисы видели страну узла; T01 не затрагивает
+    def _node_ready(self, p):
+        if p.get("id") == "T02":
+            return (Path(f.SETTINGS) / "t02_config.json").exists()
+        return wg.has_real_node()
+
+    def t02_save(self, profile, src_label):
+        try:
+            settings = Path(f.SETTINGS)
+            wg.save_json(settings / "t02_profile.json", profile)
+            # tunnel_only=False → весь трафик через узел (страна узла для Gemini/OpenRouter)
+            wg.save_json(settings / "t02_config.json", wg.build_singbox(profile, self.bypass_var.get(), tunnel_only=False))
+            self.write("T02 saved (" + src_label + "): " + str(profile.get("kind", "?")))
+            return True
+        except Exception as e:
+            self.write("T02 save failed: " + str(e))
+            return False
+
+    def t02_import(self):
+        self.set_step("Настройка T02...")
+        raw = simpledialog.askstring("Ключ / Ссылка T02", "vless:// или trojan:// ссылка (узел в нужной стране), либо путь к .conf", parent=self.root)
+        if not raw:
+            self.restore_step()
+            return
+        raw = raw.strip()
+        try:
+            p = Path(raw)
+            profile = wg.parse_wg_conf(p.read_text(encoding="utf-8", errors="replace")) if p.exists() else wg.parse_link(raw)
+        except ValueError as e:
+            self.write("T02 parse error: " + str(e))
+            self.restore_step()
+            return
+        self.t02_save(profile, "import")
+        self.restore_step()
 
     def _fetch_proxy(self):
         # T01_FETCHPROXY_20261204 — SOCKS :1080 есть только у ciadpi (SOCKS5) и sing-box (mixed);
@@ -701,20 +743,24 @@ class App:
             return
         # T01_START_AUTOFETCH_20261204 → T01_KEY_IMPORT_20261205: без ключа T01 не сканируем списки,
         # сразу диалог вставки личного ключа или кнопка «Сгенерировать WARP»
-        if p["engine"] == "sing-box" and not wg.has_real_node():
-            self.tip_lbl.config(text="T01 без ключа: вставьте vless:// / trojan:// / .conf или нажмите «Сгенерировать WARP»")
-            self.set_step("Нужен ключ T01")
-            self.t01_import()
+        if p["engine"] == "sing-box" and not self._node_ready(p):
+            if p.get("id") == "T02":
+                self.tip_lbl.config(text="T02 без ключа: вставьте vless:// / trojan:// / .conf (узел в нужной стране)")
+                self.set_step("Нужен ключ T02")
+                self.t02_import()
+            else:
+                self.tip_lbl.config(text="T01 без ключа: вставьте vless:// / trojan:// / .conf или нажмите «Сгенерировать WARP»")
+                self.set_step("Нужен ключ T01")
+                self.t01_import()
             return
         self._start_with_node(p, None)
 
     def _start_with_node(self, p, auto):
-        if p["engine"] == "sing-box" and not wg.has_real_node():
-            if auto is None:
-                self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
-                return
-            if not self.t01_save(auto, "auto start"):
-                self.tip_lbl.config(text='Нет профиля T01 — нажмите «Ключ / Ссылка T01»')
+        if p["engine"] == "sing-box" and not self._node_ready(p):
+            if auto is not None and p.get("id") != "T02" and self.t01_save(auto, "auto start"):
+                pass
+            else:
+                self.tip_lbl.config(text='Нет профиля ' + str(p.get("id")) + ' — нажмите «Ключ / Ссылка ' + str(p.get("id")) + '»')
                 return
         if self.proc and self.proc.poll() is None:
             self.stop_engine()
@@ -749,6 +795,11 @@ class App:
                     f.start_pac_server(f.SOCKS_PORT)
                     f.set_proxy_pac()
                     self.write("system proxy ON via PAC (SOCKS5), browsers connect transparently")
+                elif p.get("id") == "T02":
+                    # T02_TUNNEL_20261207 — полный туннель: системный прокси на mixed-инбаунд sing-box
+                    f.set_proxy_direct(f.SOCKS_PORT)
+                    f.set_autoconfig("")
+                    self.write("T02 tunnel: system proxy ON 127.0.0.1:" + str(f.SOCKS_PORT) + " (весь трафик через узел)")
                 else:
                     f.restore_proxy(self.backup)
                     f.set_proxy(0, "")
@@ -766,7 +817,10 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def _start_with_node_done(self):
-        if (self.cur_profile or {}).get("engine") != "ciadpi":
+        cp = self.cur_profile or {}
+        if cp.get("id") == "T02":
+            self.paint(self.lbl_proxy, "Прокси: 127.0.0.1:%d (T02)" % f.SOCKS_PORT, "on")
+        elif cp.get("engine") != "ciadpi":
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
         self.set_step("Защита активна", final=True)
 
