@@ -533,13 +533,15 @@ def build_dns():
     }
 
 
-def build_singbox(profile, bypass_ru=None, tunnel_only=None):
+def build_singbox(profile, bypass_ru=None, tunnel_only=None, dns_resolver="local"):
     if bypass_ru is None:
         bypass_ru = load_bypass_ru()
     if tunnel_only is None:
         tunnel_only = load_tunnel_only()
     kind = validate_outbound_type(profile.get("kind", "wireguard"))
-    route = {"final": "warp", "default_domain_resolver": {"server": "local"}}
+    # DNS_NOLEAK_20261207 — default_domain_resolver: "remote" (DoH через туннель) убирает DNS-утечку
+    # (T02 передаёт "remote"; у T01/AUTO остаётся "local" как раньше)
+    route = {"final": "warp", "default_domain_resolver": {"server": dns_resolver}}
     rules = []
     if tunnel_only:
         # TUNNEL_ONLY_IP_BLOCKED_20261205 — в туннель только домены класса T01; остальное напрямую

@@ -520,7 +520,8 @@ class App:
             settings = Path(f.SETTINGS)
             wg.save_json(settings / "t02_profile.json", profile)
             # tunnel_only=False → весь трафик через узел (страна узла для Gemini/OpenRouter)
-            wg.save_json(settings / "t02_config.json", wg.build_singbox(profile, self.bypass_var.get(), tunnel_only=False))
+            # dns_resolver="remote" → DNS через туннель (без утечки на провайдера)
+            wg.save_json(settings / "t02_config.json", wg.build_singbox(profile, self.bypass_var.get(), tunnel_only=False, dns_resolver="remote"))
             self.write("T02 saved (" + src_label + "): " + str(profile.get("kind", "?")))
             return True
         except Exception as e:
