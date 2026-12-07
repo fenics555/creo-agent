@@ -120,10 +120,10 @@ class LivingPlanetGalaxy:
                 r2 = nx * nx + ny * ny
                 if r2 <= 1.0:
                     nz = math.sqrt(max(0.0, 1.0 - r2))
-                    # PLANET_DARKSIDE_20261207 — тёмная сторона = более тёмная ПЛАНЕТА (тёмно-синяя), а не чёрная
-                    light = 0.45 + 0.55 * max(0.0, min(1.0, (1.0 - 0.55 * nx - 0.45 * ny + 0.70 * nz) * 0.5))
-                    dark_alpha = int(72 * ((1.0 - light) ** 1.05))
-                    px[x, y] = (11, 26, 60, dark_alpha)
+                    # PLANET_NIGHTSIDE_20261207 — обратная сторона Земли = ЧЁРНАЯ ночная сторона (как в реальности)
+                    light = 0.20 + 0.80 * max(0.0, min(1.0, (1.0 - 0.58 * nx - 0.50 * ny + 0.72 * nz) * 0.5))
+                    dark_alpha = int(205 * ((1.0 - light) ** 1.25))
+                    px[x, y] = (2, 4, 12, dark_alpha)
         rim = Image.new("RGBA", (self.s, self.s), (0, 0, 0, 0))
         dr = ImageDraw.Draw(rim)
         r_out = self.r_planet + 3
