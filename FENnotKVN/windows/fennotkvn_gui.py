@@ -329,6 +329,8 @@ class App:
         t02row.pack(pady=(0, 6))
         self.btn_t02 = tk.Button(t02row, text="Ключ / Ссылка T02", command=self.t02_import)
         self.btn_t02.pack(side="left", padx=4)
+        self.btn_t02_auto = tk.Button(t02row, text="Автоподбор узла T02", command=self.t02_auto)
+        self.btn_t02_auto.pack(side="left", padx=4)
         self.lbl_t02 = tk.Label(t02row, text="(T02 — отдельный туннель, напр. для Gemini/OpenRouter; T01 не трогает)", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 8))
         self.lbl_t02.pack(side="left", padx=6)
         ind = tk.Frame(root, bg=BG_HEX)
@@ -574,6 +576,29 @@ class App:
             return
         self.t01_save(profile, "auto " + str(profile.get("source", "")))
         self._set_idle_status("Туннель готов • Профиль T01 — нажмите СТАРТ")
+
+    # T02_AUTOPICK_20261207 — подбор бесплатного узла для T02 (как T01), сохраняет в settings/t02_config.json
+    def t02_auto(self):
+        def progress(i, n, a):
+            self.root.after(0, lambda: self.set_step("T02: подбор узла… %d/%d" % (i, n)))
+
+        proxy = self._fetch_proxy()
+
+        def work():
+            profile = wg.fetch_free_tunnel_node(proxy=proxy, progress=progress)
+            self.root.after(0, lambda: self._t02_auto_done(profile))
+
+        self.set_step("T02: подбор узла…")
+        self.write("T02 auto-pick: loading sources from settings/free_node_sources.json ...")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _t02_auto_done(self, profile):
+        if profile is None:
+            self.write("T02 auto-pick: no sources or no network — add URLs to settings/free_node_sources.json")
+            self.restore_step()
+            return
+        self.t02_save(profile, "auto " + str(profile.get("source", "")))
+        self._set_idle_status("T02 готов • нажмите СТАРТ")
 
     def t01_warp(self):
         # WARP_REG_20261205 — авторегистрация WARP в фоне (через C03), окно не висит
