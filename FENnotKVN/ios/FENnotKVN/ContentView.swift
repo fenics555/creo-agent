@@ -14,7 +14,10 @@ struct ContentView: View {
     private let modes = ["C02", "C03", "T01"]
 
     var body: some View {
-        VStack(spacing: 16) {
+        ZStack {
+            // APP_DARK_20261207 — то же тёмно-синее окно, что в Windows (#050D1E)
+            Color(red: 5.0 / 255.0, green: 13.0 / 255.0, blue: 30.0 / 255.0).ignoresSafeArea()
+            VStack(spacing: 16) {
             Text("FENnotKVN").font(.largeTitle).bold()
 
             PlanetView(state: state)
@@ -44,7 +47,9 @@ struct ContentView: View {
                 .font(.footnote).multilineTextAlignment(.center).padding(.horizontal)
 
             Spacer()
-        }.padding()
+            }.padding()
+        }
+        .foregroundColor(Color(red: 0.89, green: 0.91, blue: 0.94))
     }
 
     private var buttonTitle: String {

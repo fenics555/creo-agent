@@ -11,6 +11,11 @@
         <item name="colorOnSecondary">@color/white</item>
         <!-- Status bar color. -->
         <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
-        <!-- Customize your theme here. -->
+        <!-- APP_DARK_20261207 — тёмное окно как в Windows: светлый текст по умолчанию -->
+        <item name="colorOnBackground">#E2E8F0</item>
+        <item name="colorOnSurface">#E2E8F0</item>
+        <item name="android:textColorPrimary">#E2E8F0</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="android:windowBackground">#050D1E</item>
     </style>
 </resources>

@@ -162,6 +162,8 @@ class MainActivity : AppCompatActivity() {
         renderProbesHint()
 
         val preferences = getPreferences()
+        // APP_DARK_20261207 — светлая подпись переключателя на тёмном фоне
+        binding.bypassRuSwitch.setTextColor(android.graphics.Color.parseColor("#E2E8F0"))
         binding.bypassRuSwitch.isChecked = preferences.getBoolean("bypass_ru", true)
         binding.bypassRuSwitch.setOnCheckedChangeListener { _, checked ->
             getPreferences().edit().putBoolean("bypass_ru", checked).apply()
