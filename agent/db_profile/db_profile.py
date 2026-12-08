@@ -47,10 +47,13 @@ def settings():
 
 
 def default_dbs():
-    """Базы по умолчанию: общая агента + чесалка. Пути относительные от data\\."""
+    r"""Базы по именованным ролям (UP-017.17): ключ dbs из settings\settings.json. Пути относительные от tools\agent."""
     s = settings()
     out = []
-    for rel in (s.get("dbs") or ["data/agent.sqlite", "data/harvest.db"]):
+    for role in ("agent", "harvest"):
+        rel = str((s.get("dbs") or {}).get(role) or "")
+        if not rel:
+            raise ValueError("dbs.%s отсутствует в settings\\settings.json (файл:строка db_profile\\db_profile.py:56)" % role)
         p = (AGENT / rel) if not os.path.isabs(rel) else Path(rel)
         out.append(p)
     return out

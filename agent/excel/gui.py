@@ -4,7 +4,7 @@
 ВЕРСИЯ ОКНА: V2 (04.10.2026 — перевод на каркас ui_common).
 ЖИВАЯ НАХОДКА 04.10.2026 (перевод на каркас): была константа `SETTINGS = .../excel/gui_settings.json`,
 которую НИКТО НИКОГДА не читал и не писал — окно не помнило последний файл между запусками.
-Теперь настройки ведёт каркас (`data\\excel_settings.json`), и в них лежит путь к спецификации.
+Теперь настройки ведёт каркас (`settings\\settings.json`), и в них лежит путь к спецификации.
 Запуск: excel_gui.bat. Класс Р: Creo и агент не нужны, только чтение.
 Разбор делает `excel_import.read_specification_xlsx` из этой же папки.
 Запись XLSX (сборка спецификации) делает агент (`spec_tools.py`, `excel_export.py`) — в окне её нет,
@@ -68,7 +68,7 @@ class App:
         tk.Button(top, text="Обзор…", command=self.browse).grid(
             row=2, column=0, sticky="w", padx=8, pady=6)
         tk.Label(top, text="Путь помнится между запусками: настройки окна в "
-                           "data\\excel_settings.json (через каркас).",
+                           "settings\\settings.json (через каркас).",
                  bg=U.BG, fg=U.MUTED, wraplength=340, justify="left").grid(
             row=3, column=0, sticky="w", padx=8)
         row = tk.Frame(top, bg=U.BG)

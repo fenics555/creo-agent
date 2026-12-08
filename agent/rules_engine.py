@@ -49,6 +49,8 @@ def rules_file(path=None):
     except Exception:
         pass
     return DEFAULT_RULES_FILE
+
+RULES_FILE = rules_file()          # имя сохранено для потребителей (rules_tools, routes_omni, gui)
 SCHEMA_VERSION = 1
 
 OPS = ("equal", "unequal", "bool", "regexp_match", "contains",

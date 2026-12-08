@@ -25,7 +25,7 @@ import ui_common as U  # noqa: E402  (общий каркас окон дома)
 
 TITLE = "НАВИГАТОР ПО ДОМУ — поиск, деталировка, PDF"
 
-PREVIEW_W = eng.load_settings()["preview_w"]      # из navigator_settings.json, не зашито
+PREVIEW_W = eng.load_settings()["preview_w"]      # из settings\settings.json, не зашито
 MAX_ZOOM = eng.load_settings()["max_zoom"]
 
 

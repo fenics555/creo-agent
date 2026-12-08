@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parent))
 import ui_common as U  # noqa: E402  (общий каркас окон дома)
 
 SERVER = HERE / "copy_server.py"
-# Настройки окна — через каркас (data\copy_settings.json). До 02.10.2026 окно искало
+# Настройки окна — через каркас (settings\settings.json). До 02.10.2026 окно искало
 # `gui_settings.json` в папке программы, которого там НИКОГДА не было: настройки просто
 # не сохранялись. Путь теперь даёт ui_common.settings_path.
 LOG_DIR = r"D:\AI\log\copy"
@@ -96,7 +96,7 @@ class App:
         tk.Label(top, text="(127.0.0.1 — только своя машина; 0.0.0.0 — вся сеть, осторожно)",
                  bg=U.BG, fg=U.MUTED, wraplength=340, justify="left").grid(
             row=2, column=0, columnspan=2, sticky="w", padx=8, pady=(6, 2))
-        tk.Label(top, text="Порт и адрес сохраняются в data\\copy_settings.json — "
+        tk.Label(top, text="Порт и адрес сохраняются в settings\\settings.json — "
                            "файл настроек окна (через каркас).", bg=U.BG, fg=U.MUTED,
                  wraplength=340, justify="left").grid(row=3, column=0, columnspan=2,
                                                      sticky="w", padx=8)

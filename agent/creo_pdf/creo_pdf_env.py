@@ -240,7 +240,7 @@ def find_logs_dir():
 
 
 def dbs_from_settings():
-    """Базы из settings\settings.json (ключ dbs, образец db_profile.py:53)."""
+    r"""Базы из settings\settings.json (ключ dbs, образец db_profile.py:53)."""
     out = []
     dbs = load().get("dbs") or {}
     for role, table in (("agent", "models"), ("harvest", "models_raw")):
@@ -254,31 +254,9 @@ def dbs_from_settings():
 
 
 def find_db_files():
-    """Базы имён моделей: сначала ключ dbs из settings, если его нет — старый поиск по папкам.
-    Возвращает список существующих (путь, таблица). Если баз нет — инструмент работает без них
-    (сироты просто не распознаются), это не поломка."""
-    res = dbs_from_settings()
-    if res:
-        return res
-    # Старый механизм — требует правки: поиск баз по папке (fallback на data\) при отсутствии
-    # ключа dbs в settings.json, до Этапа 6; файл:строка creo_pdf\creo_pdf_env.py:263; связь:
-    # решения 1–4 плана §5.3 и §3 эстафеты; критерий снятия: dbs прописан в settings и код
-    # читает путь только из settings.
-    out = []
-    roots = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "data")]
-    names = (("harvest.db", "models_raw"), ("agent.sqlite", "models"))
-    for r in roots:
-        for fn, tbl in names:
-            p = os.path.join(r, "data", fn) if not r.endswith("data") else os.path.join(r, fn)
-            if os.path.isfile(p) and (p, tbl) not in out:
-                out.append((p, tbl))
-        p = os.path.join(r, "harvest.db")
-        if os.path.isfile(p) and (p, "models_raw") not in out:
-            out.append((p, "models_raw"))
-        p = os.path.join(r, "agent.sqlite")
-        if os.path.isfile(p) and (p, "models") not in out:
-            out.append((p, "models"))
-    return out
+    r"""Базы имён моделей — только из settings\settings.json (ключ dbs — именованные роли, UP-017.17).
+    Если баз нет — инструмент работает без них (сироты просто не распознаются), это не поломка."""
+    return dbs_from_settings()
 
 
 def find_java():

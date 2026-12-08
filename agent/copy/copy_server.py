@@ -2,7 +2,7 @@
 """copy_server — служба копирования/переименования для веб-страниц дома.
 
 Живой аудит 02.10.2026 (D:\\log\\reports\\REPORT_copy_audit_2026-10-02.md):
-- путь к настройкам вынесен в data\\copy_settings.json (манифест п.19) — раньше окно искало
+- путь к настройкам вынесен в settings\\settings.json (манифест п.19) — раньше окно искало
   `gui_settings.json` в папке программы, которого не было никогда;
 - порт проверяется ДО старта: на Windows второй экземпляр раньше печатал «запущено» и висел
   молча (bind проходил из-за allow_reuse_address), теперь — понятная ошибка и код выхода 2;
@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, unquote_plus
 PORT = 8000
 HERE = Path(__file__).resolve().parent
 # ЖИВАЯ НАХОДКА 03.10.2026 (аудит data\, Д1): порт жил ТРЁЖДЫ — здесь константой, в
-# data\copy_settings.json (его пишет окно) и в config.json (`copy_port`, который не читал
+# settings\settings.json (его пишет окно) и в config.json (`copy_port`, который не читал
 # никто). Теперь источник ОДИН: файл настроек службы; константа осталась только как
 # последний рубеж, когда файла ещё нет (первый запуск).
 SETTINGS_FILE = HERE / "settings" / "settings.json"
@@ -233,9 +233,9 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(description="copy_server — служба копирования/переименования для веб-страниц дома")
-    # Д1 (03.10.2026): дефолт порта — из data\copy_settings.json (его пишет окно), а не из
+    # Д1 (03.10.2026): дефолт порта — из settings\settings.json (его пишет окно), а не из
     # константы. Так значение, набранное в окне, действительно применяется к службе.
-    ap.add_argument("--port", type=int, default=load_port(), help="порт (по умолчанию берётся из data\\copy_settings.json)")
+    ap.add_argument("--port", type=int, default=load_port(), help="порт (по умолчанию берётся из settings\\settings.json)")
     ap.add_argument("--bind", default="127.0.0.1", help="адрес привязки (по умолчанию только своя машина)")
     ap.add_argument("--quiet", action="store_true", help="не печатать строки в консоль (в журнал пишем всегда)")
     a = ap.parse_args()

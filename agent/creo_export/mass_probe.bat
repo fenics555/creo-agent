@@ -3,7 +3,7 @@ rem  MASS PROBE (JLINK) - MassProperty of a model from a RUNNING Creo. No CREOSO
 rem  usage: mass_probe.bat MODEL.prt [MODEL2.prt ...]
 rem  prints:  NAME   MASS=%.17g   VOLUME=%.17g   AREA=%.17g
 rem  Creo must be running. Creo stays alive after the run (Disconnect only).
-rem  Paths come from settings\creo_export_settings.json via ..\creo_pdf\creo_pdf_env.py
+rem  Paths come from settings\settings.json via ..\creo_pdf\creo_pdf_env.py
 rem ============================================================================
 @echo off
 setlocal

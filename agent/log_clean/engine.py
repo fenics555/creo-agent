@@ -28,7 +28,7 @@ AGENT_DIR = PROG_DIR.parent                 # tools\agent
 # Системное исключение (решение 4 плана §5.3): retention.json — общий файл дома, его читает
 # ночной цикл агента; в папку программы не переносится. Путь настраивается ключом retention_file.
 def _retention_file():
-    """Путь к retention.json: ключ retention_file из settings\settings.json, иначе — общий файл дома."""
+    r"""Путь к retention.json: ключ retention_file из settings\settings.json, иначе — общий файл дома."""
     try:
         sp = PROG_DIR / "settings" / "settings.json"
         if sp.exists():

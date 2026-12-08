@@ -36,7 +36,7 @@ class App:
         self.build()
 
     def save(self):
-        """Настройки окна — каркасом (data\\make_lst_settings.json): путь цели и refs."""
+        """Настройки окна — каркасом (settings\\settings.json): путь цели и refs."""
         out = U.save_settings("make_lst", {"target": self.var_target.get(),
                                             "refs": self.var_refs.get()}, tool_dir=HERE)
         if str(out).startswith("ошибка"):
@@ -87,7 +87,7 @@ class App:
 
         tk.Label(top, text="refs.txt делает `creo_comb.bat refs <папка>` — по нему видно, "
                            "что значения параметров совпадают с шаблонами. Оба пути "
-                           "помнятся между запусками: data\\make_lst_settings.json.",
+                           "помнятся между запусками: settings\\settings.json.",
                  bg=U.BG, fg=U.MUTED, wraplength=320, justify="left").grid(
             row=6, column=0, sticky="w", padx=8)
         row = tk.Frame(top, bg=U.BG)

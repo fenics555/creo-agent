@@ -3,7 +3,7 @@
 
 ВЕРСИЯ ОКНА: V2 (04.10.2026 — перевод на каркас ui_common).
 Запуск: log_clean_gui.bat  (или python gui.py)
-Настройки окна — через каркас, `data\\log_clean_settings.json`; сроки по каталогам —
+Настройки окна — через каркас, `settings\\settings.json`; сроки по каталогам —
 D:\\AI\\log\\retention.json (тот же файл читает ночной цикл агента, поэтому цифры одни на всех).
 """
 import os
@@ -34,7 +34,7 @@ class App:
 
     # ---------- настройки ----------
     def load(self):
-        # Путь и запись — через каркас (тот же data\log_clean_settings.json, что был
+        # Путь и запись — через каркас (тот же settings\settings.json, что был
         # прописан константой; меняется только способ, чтобы окно не вело свою копию пути).
         return U.load_settings("log_clean", DEFAULTS, tool_dir=PROG_DIR)
 

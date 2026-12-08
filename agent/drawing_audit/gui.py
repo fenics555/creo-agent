@@ -85,7 +85,7 @@ class App:
             pass
 
     def _on_apply(self, vals):
-        """Применить: пишем чек-лист в data\\drawing_audit_settings.json (без правки кода)."""
+        """Применить: пишем чек-лист в settings\\settings.json (без правки кода)."""
         out = dict(vals)
         out["folders"] = [x.strip() for x in vals.get("folders", "").split(";") if x.strip()]
         for k in ("hatch_pages", "vector_min"):

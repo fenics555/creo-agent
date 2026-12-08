@@ -47,7 +47,7 @@ LEGACY_CFG = os.path.join(HERE, "gui_settings.json")
 LEGACY_BACKUP = os.path.join(CFG_BACKUP, "gui_settings_legacy_2026-10-02.json")
 SETTINGS_VERSION = 3
 def _cfg_default(key, default):
-    """Значение из файла настроек окна (settings\settings.json) либо дефолт."""
+    r"""Значение из файла настроек окна (settings\settings.json) либо дефолт."""
     try:
         with open(CFG, encoding="utf-8") as f:
             return (json.load(f) or {}).get(key) or default

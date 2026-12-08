@@ -5,7 +5,8 @@ r"""copy_api_adapter.py — АДАПТЕР API для copy (боевой, пер
   load_port(default=PORT), log_line(s), sweep_tmp(hours), port_busy(host, port).
 settings — по объявлению tool.json (settings/settings.json).
 Костыль копии (copy_server.py:5 — этикетка data\copy_settings.json при фактическом
-settings\settings.json) зафиксирован в эстафете §3; адаптер его НЕ повторяет.
+settings\settings.json) — СНЯТ (нога 15, шаг 5.3): этикетка унифицирована по объявленному
+адресу плана §5.3 (решение 3). Адаптер его не повторяет.
 Переносимость: пути от __file__, жёстких дисков в адаптере нет (лог — через модуль).
 """
 import importlib.util

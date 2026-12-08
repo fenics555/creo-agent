@@ -21,18 +21,15 @@ except Exception:
     _CFG = {}
 
 AGENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # tools\agent
-def _dbs_path(role, fname):
-    """Путь к общей базе из settings\settings.json (ключ dbs, образец db_profile.py:53)."""
+def _dbs_path(role):
+    r"""Путь к общей базе только из settings\settings.json (ключ dbs — именованные роли, UP-017.17)."""
     v = str((_CFG.get("dbs") or {}).get(role) or "")
-    # Старый механизм — требует правки: fallback на data\ при отсутствии ключа dbs в settings.json,
-    # до Этапа 6; файл:строка orphan_scan\orphan_scan.py:27; связь: решения 1–4 плана §5.3 и §3 эстафеты;
-    # критерий снятия: dbs прописан в settings программ Группы Б и код читает путь только из settings.
     if not v:
-        return os.path.join(AGENT_DIR, "data", fname)
+        raise ValueError("dbs.%s отсутствует в settings\\settings.json (файл:строка orphan_scan\\orphan_scan.py:28)" % role)
     return v if os.path.isabs(v) else os.path.join(AGENT_DIR, v.replace("/", os.sep))
 
-DB_AGENT = _dbs_path("agent", "agent.sqlite")
-DB_HARVEST = _dbs_path("harvest", "harvest.db")
+DB_AGENT = _dbs_path("agent")
+DB_HARVEST = _dbs_path("harvest")
 
 SEARCH_PRO = _CFG.get("search_pro") or r"Z:\PTC\Work\search.pro"
 WORK_ROOT = _CFG.get("work_root") or r"Z:\PTC\Work"       # эталон «верхней папки» для распределения сирот
@@ -102,12 +99,12 @@ class OrphanScanner:
         if self.conn_agent is None:
             try:
                 # строгий read-only по решению 1 плана §5.3 (uri=True + ?mode=ro)
-            self.conn_agent = sqlite3.connect("file:%s?mode=ro" % DB_AGENT, uri=True)
+                self.conn_agent = sqlite3.connect("file:%s?mode=ro" % DB_AGENT, uri=True)
             except Exception as e:
                 self._say("Error connecting to agent.sqlite: %s" % e)
         if self.conn_harvest is None:
             try:
-                self.conn_harvest = sqlite3.connect(DB_HARVEST)
+                self.conn_harvest = sqlite3.connect("file:%s?mode=ro" % DB_HARVEST, uri=True)
             except Exception as e:
                 self._say("Error connecting to harvest.db: %s" % e)
 

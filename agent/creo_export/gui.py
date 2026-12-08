@@ -21,10 +21,10 @@ import ui_common as U  # noqa: E402  (общий каркас окон дома)
 HERE = Path(__file__).resolve().parent
 BAT = HERE / "creo_export.bat"
 # НАСТРОЙКИ — в одном месте по шаблону инструмента дома:
-# settings\creo_export_settings.json, версионируются, бэкапы с ротацией.
+# settings\settings.json (канон UP-017.19), версионируются, бэкапы с ротацией.
 # Старый gui_settings.json из корня мигрируется один раз в settings\backup_settings.
 CFG_DIR = HERE / "settings"
-SETTINGS = CFG_DIR / "creo_export_settings.json"
+SETTINGS = CFG_DIR / "settings.json"
 BACKUP_DIR = CFG_DIR / "backup_settings"
 LEGACY = HERE / "gui_settings.json"
 SETTINGS_VERSION = 2
@@ -78,7 +78,7 @@ class App:
         return d
 
     def save(self):
-        r"""Запись настроек в settings\creo_export_settings.json: чужие ключи не теряются,
+        r"""Запись настроек в settings\settings.json: чужие ключи не теряются,
         перед перезаписью копия, ротация последних BACKUP_KEEP бэкапов."""
         import json
         try:
@@ -101,7 +101,7 @@ class App:
             if SETTINGS.exists():
                 BACKUP_DIR.mkdir(parents=True, exist_ok=True)
                 stamp = time.strftime("%Y-%m-%d_%H%M%S")
-                (BACKUP_DIR / ("creo_export_settings_%s.json" % stamp)).write_text(
+                (BACKUP_DIR / ("settings_%s.json" % stamp)).write_text(
                     json.dumps(prev, ensure_ascii=False, indent=1), encoding="utf-8")
                 self._rotate()
             SETTINGS.write_text(json.dumps(prev, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -123,7 +123,7 @@ class App:
 
     def build(self):
         # ПЕРЕВОД НА КАРКАС 04.10.2026: окно на каркасе. Настройки НЕ трогаем — у программы
-        # своя версионируемая система (settings\creo_export_settings.json, ротация бэкапов),
+        # своя версионируемая система (settings\settings.json, ротация бэкапов),
         # она по шаблону инструмента лучше каркасной.
         U.head(self.root, "ВЫГРУЗКА ИЗ ЖИВОГО CREO (JLINK)",
                "Выгружает модель из запущенного Creo через JLINK. Нужен запущенный Creo "

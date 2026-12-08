@@ -53,7 +53,7 @@ class App:
         self.build()
 
     def load(self):
-        # Тот же файл data\creo_comb_settings.json, что был прописан константой; меняется способ
+        # Тот же файл settings\settings.json, что был прописан константой; меняется способ
         # (через каркас), чтобы окно не вело свою копию пути настроек.
         return U.load_settings("creo_comb", DEFAULTS, tool_dir=HERE)
 
