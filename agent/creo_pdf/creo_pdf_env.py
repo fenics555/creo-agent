@@ -22,7 +22,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG_DIR = os.path.join(HERE, "settings")
-CFG = os.path.join(CFG_DIR, "creo_pdf_settings.json")
+CFG = os.path.join(CFG_DIR, "settings.json")          # канон имя (решение 2 плана §5.3)
+AGENT_DIR = os.path.dirname(HERE)                     # tools\agent
 # Старый файл настроек перенесён В settings\backup_settings (02.10.2026): в корне инструмента
 # лежит только код. Здесь — поиск легаси в обоих местах, чтобы старые копии инструмента
 # и перенесённые машины читали настройки одинаково.
@@ -238,10 +239,31 @@ def find_logs_dir():
     return c
 
 
+def dbs_from_settings():
+    """Базы из settings\settings.json (ключ dbs, образец db_profile.py:53)."""
+    out = []
+    dbs = load().get("dbs") or {}
+    for role, table in (("agent", "models"), ("harvest", "models_raw")):
+        v = str(dbs.get(role) or "")
+        if not v:
+            continue
+        p = v if os.path.isabs(v) else os.path.join(AGENT_DIR, v.replace("/", os.sep))
+        if os.path.isfile(p):
+            out.append((p, table))
+    return out
+
+
 def find_db_files():
-    """Базы имён моделей: ищем рядом с инструментом, потом в родительских папках (старый дом).
+    """Базы имён моделей: сначала ключ dbs из settings, если его нет — старый поиск по папкам.
     Возвращает список существующих (путь, таблица). Если баз нет — инструмент работает без них
     (сироты просто не распознаются), это не поломка."""
+    res = dbs_from_settings()
+    if res:
+        return res
+    # Старый механизм — требует правки: поиск баз по папке (fallback на data\) при отсутствии
+    # ключа dbs в settings.json, до Этапа 6; файл:строка creo_pdf\creo_pdf_env.py:263; связь:
+    # решения 1–4 плана §5.3 и §3 эстафеты; критерий снятия: dbs прописан в settings и код
+    # читает путь только из settings.
     out = []
     roots = [HERE, os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), "data")]
     names = (("harvest.db", "models_raw"), ("agent.sqlite", "models"))

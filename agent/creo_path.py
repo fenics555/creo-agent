@@ -29,7 +29,7 @@ START_BATS = (r"Z:\PTC\CREO-START\START-STD\CREO-START.bat",
 PTC_ROOT = r"D:\PTC"
 REG_KEY = r"HKLM\SOFTWARE\PTC\PTC Creo Parametric"
 SETTINGS_HINT = ("D:\\AI\\tools\\agent\\data\\creo_common.json",
-                 "D:\\AI\\tools\\agent\\creo_pdf\\settings\\creo_pdf_settings.json")
+                  "D:\\AI\\tools\\agent\\creo_pdf\\settings\\settings.json")
 # Известные места рабочих config.pro (03.10.2026). Порядок = от боевого к запасному;
 # каждое место проверяется TestPath, мёртвые в выдачу не попадают.
 CONFIG_HINT = (

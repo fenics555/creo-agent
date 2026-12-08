@@ -2,9 +2,9 @@
 """creo_pdf_api_adapter.py — АДАПТЕР API для creo_pdf (боевой, переносимый).
 
 Группы A–E по frame_reference.json. Факты сверены (нога 14): движок — bat
-(creo_pdf.bat), settings=""; БД локальной нет — внешние ro-базы через env.find_db_files
-(завязка на общую agent.sqlite зафиксирована в эстафете §3: фактические адреса
-creo_pdf_env.py:248/:257, снятие — Шаг 5.3). Сигнатуры env: find_logs_dir(), load(), save().
+(creo_pdf.bat), settings="settings/settings.json"; БД локальной нет — внешние ro-базы через
+env.find_db_files (ключ dbs из settings, решение 2 плана §5.3; без ключа — marked fallback по
+старому поиску по папкам, снятие — Этап 6; эстафета §3). Сигнатуры env: find_logs_dir(), load(), save().
 Запуск bat — cmd /c списком с CREATE_NO_WINDOW, вызов через shell снят.
 """
 import importlib.util

@@ -30,7 +30,25 @@ from pathlib import Path
 _LOCK = threading.Lock()
 
 AGENT = Path(__file__).resolve().parent
-RULES_FILE = AGENT / "data" / "rules.json"
+# Системное исключение (решение 4 плана §5.3, принято 06:37 UTC): data\rules.json — общий файл
+# дома (его читает и агент, и окно); в папку программы не переносится. Путь настраивается ключом
+# rules_file в settings программы (rules\settings\settings.json).
+DEFAULT_RULES_FILE = AGENT / "data" / "rules.json"
+
+def rules_file(path=None):
+    """Путь к файлу правил: ключ rules_file из settings программы, иначе — общий файл дома."""
+    if path:
+        return Path(path)
+    try:
+        sp = AGENT / "rules" / "settings" / "settings.json"
+        if sp.exists():
+            v = str(json.loads(sp.read_text(encoding="utf-8-sig")).get("rules_file") or "")
+            if v:
+                p = Path(v)
+                return p if p.is_absolute() else AGENT / v.replace("/", os.sep)
+    except Exception:
+        pass
+    return DEFAULT_RULES_FILE
 SCHEMA_VERSION = 1
 
 OPS = ("equal", "unequal", "bool", "regexp_match", "contains",
@@ -85,7 +103,7 @@ def validate(doc):
 
 def load(path=None):
     """Читает документ правил. Возвращает (doc, ошибка|None)."""
-    p = Path(path or RULES_FILE)
+    p = Path(rules_file(path))
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -108,7 +126,7 @@ def save(doc, path=None):
     errs = validate(doc)
     if errs:
         raise RuleError("не сохранено: %s" % "; ".join(errs[:5]))
-    p = Path(path or RULES_FILE)
+    p = Path(rules_file(path))
     p.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         tmp = p.with_name(p.name + ".tmp")

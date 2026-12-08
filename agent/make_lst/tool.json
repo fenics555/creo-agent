@@ -16,7 +16,7 @@
     "report": "",
     "log": "D:\\AI\\log\\make_lst"
   },
-  "settings": "",
+  "settings": "settings/settings.json",
   "deps": [],
   "approval": false,
   "ui": "ui_common",

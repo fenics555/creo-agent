@@ -12,11 +12,11 @@
  "readme": "README.md",
  "cli": [],
  "inputs": [
-  {"name": "rules.json", "type": "file", "default": "data\\rules.json",
-   "desc": "файл правил: схема 1, список правил с критериями"}
+   {"name": "rules.json", "type": "file", "default": "data\\rules.json",
+    "desc": "файл правил: схема 1, список правил с критериями; общий файл дома (исключение решения 4 плана §5.3), путь настраивается ключом rules_file в settings"}
  ],
  "outputs": {"report": "нет (правила — данные)", "log": "журнал окна"},
- "settings": "",
+  "settings": "settings/settings.json",
  "deps": ["rules_engine", "ui_common"],
  "approval": false,
  "ui": "ui_common",

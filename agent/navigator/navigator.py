@@ -17,8 +17,11 @@ import sqlite3
 import time
 from pathlib import Path
 
-AG_DB = Path(r"D:\AI\tools\agent\data\agent.sqlite")
-HV_DB = Path(r"D:\AI\tools\agent\data\harvest.db")
+AGENT = Path(__file__).resolve().parents[1]          # tools\agent (программа — в подпапке)
+# Старый механизм — требует правки: fallback на data\ при отсутствии ключа dbs в settings.json,
+# до Этапа 6; файл:строка navigator\navigator.py:21; связь: решения 1–4 плана §5.3 и §3 эстафеты;
+# критерий снятия: dbs прописан в settings программ Группы Б и код читает путь только из settings.
+FALLBACK_DBS = {"agent": "data/agent.sqlite", "harvest": "data/harvest.db"}
 CREO_RE = re.compile(r"\.(prt|asm|drw|frm|sec|lay)(\.\d+)?$", re.I)
 
 # --- единый файл настроек (живая находка 02.10.2026, аудит) ---------------------
@@ -28,7 +31,7 @@ CREO_RE = re.compile(r"\.(prt|asm|drw|frm|sec|lay)(\.\d+)?$", re.I)
 SETTINGS = Path(__file__).resolve().parent / "settings" / "settings.json"
 LOG_DIR = Path(r"D:\AI\log\navigator")
 
-DEFAULTS = {"agent_db": str(AG_DB), "harvest_db": str(HV_DB),
+DEFAULTS = {"dbs": dict(FALLBACK_DBS),
             "preview_w": 300, "max_zoom": 8.0, "last_query": "turn"}
 
 
@@ -40,11 +43,11 @@ def load_settings():
             d.update(json.loads(SETTINGS.read_text(encoding="utf-8-sig")))
     except Exception:
         pass
-    for key in ("agent_db", "harvest_db"):
-        try:
-            d[key] = str(d[key])
-        except Exception:
-            d[key] = DEFAULTS[key]
+    dbs = d.get("dbs") or FALLBACK_DBS          # marked fallback — маркер на строке 21
+    for role, key in (("agent", "agent_db"), ("harvest", "harvest_db")):
+        rel = str(dbs.get(role) or FALLBACK_DBS[role])
+        p = Path(rel) if Path(rel).is_absolute() else AGENT / rel
+        d[key] = str(p)
     try:
         d["preview_w"] = max(120, min(4000, int(d["preview_w"])))
     except Exception:

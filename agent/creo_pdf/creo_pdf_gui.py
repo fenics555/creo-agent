@@ -11,7 +11,7 @@ V7: скан и экспорт классифицируют чертежи по 
 V5: папку можно переносить на любой диск — все пути (Creo, Java, логи, индекс, базы) ищутся
     по месту нахождения инструмента и по всем локальным дискам; см. README «ЧТО И ГДЕ ДОЛЖНО СТОЯТЬ».
 V4: несколько установок Creo — «Найти Creo» находит ВСЕ и даёт выбрать версию, «Все Creo» показывает список.
-V3: пути только в одном файле settings\creo_pdf_settings.json (creo_pdf_env.py --show|--set|--find-all).
+V3: пути только в одном файле settings\settings.json (creo_pdf_env.py --show|--set|--find-all).
 Строка «Установка Creo»: Обзор… · Найти Creo · Пути — инструмент переносится на другую версию Creo.
 Папка вывода PDF: поле «Папка PDF» + галочка «и копия рядом с чертежом»;
 пустое поле = прежнее поведение (PDF рядом с чертежом). Скан учитывает папку вывода.
@@ -37,17 +37,17 @@ import ui_common as U  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 BAT = os.path.join(HERE, "creo_pdf.bat")
 ENV_PY = os.path.join(HERE, "creo_pdf_env.py")     # ЕДИНЫЙ источник путей (Creo, Java, config.pro)
-# НАСТРОЙКИ по шаблону инструмента дома: settings\<имя>_settings.json рядом с инструментом,
+# НАСТРОЙКИ по шаблону инструмента дома: settings\settings.json рядом с инструментом,
 # версионируются (settings_version). Старый gui_settings.json (02.10.2026) перенесён
 # в settings\backup_settings\gui_settings_legacy_2026-10-02.json — в корне остался только код.
 CFG_DIR = os.path.join(HERE, "settings")
-CFG = os.path.join(CFG_DIR, "creo_pdf_settings.json")
+CFG = os.path.join(CFG_DIR, "settings.json")           # канон имя (решение 2 плана §5.3)
 CFG_BACKUP = os.path.join(CFG_DIR, "backup_settings")
 LEGACY_CFG = os.path.join(HERE, "gui_settings.json")
 LEGACY_BACKUP = os.path.join(CFG_BACKUP, "gui_settings_legacy_2026-10-02.json")
 SETTINGS_VERSION = 3
 def _cfg_default(key, default):
-    """Значение из файла настроек окна (creo_pdf_settings.json) либо дефолт."""
+    """Значение из файла настроек окна (settings\settings.json) либо дефолт."""
     try:
         with open(CFG, encoding="utf-8") as f:
             return (json.load(f) or {}).get(key) or default
@@ -262,7 +262,7 @@ class Win:
 
     # =============== служебное ===============
     def _load(self):
-        """Читает настройки. Порядок: новый settings\\creo_pdf_settings.json, затем старый
+        """Читает настройки. Порядок: новый settings\\settings.json, затем старый
         gui_settings.json (миграция, копия в backup_settings). Пустой/битый файл = {} без падения."""
         data = {}
         if os.path.isfile(CFG):
@@ -297,7 +297,7 @@ class Win:
         return data
 
     def _save(self):
-        """Пишет настройки в settings\\creo_pdf_settings.json. Прочие поля файла сохраняются
+        """Пишет настройки в settings\\settings.json. Прочие поля файла сохраняются
         (незнакомые ключи не теряются). Перед перезаписью — копия в backup_settings с ротацией."""
         try:
             prev = {}
@@ -322,7 +322,7 @@ class Win:
             if os.path.isfile(CFG):
                 os.makedirs(CFG_BACKUP, exist_ok=True)
                 stamp = datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S")
-                with open(os.path.join(CFG_BACKUP, "creo_pdf_settings_%s.json" % stamp), "w",
+                with open(os.path.join(CFG_BACKUP, "settings_%s.json" % stamp), "w",
                           encoding="utf-8") as f:
                     json.dump(prev, f, ensure_ascii=False, indent=1)
                 self._rotate_backups(5)

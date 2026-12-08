@@ -23,8 +23,24 @@ import time
 from pathlib import Path
 
 LOG_ROOT = Path(r"D:\AI\log")
-RETENTION_FILE = LOG_ROOT / "retention.json"
 PROG_DIR = Path(__file__).resolve().parent
+AGENT_DIR = PROG_DIR.parent                 # tools\agent
+# Системное исключение (решение 4 плана §5.3): retention.json — общий файл дома, его читает
+# ночной цикл агента; в папку программы не переносится. Путь настраивается ключом retention_file.
+def _retention_file():
+    """Путь к retention.json: ключ retention_file из settings\settings.json, иначе — общий файл дома."""
+    try:
+        sp = PROG_DIR / "settings" / "settings.json"
+        if sp.exists():
+            v = str(json.loads(sp.read_text(encoding="utf-8")).get("retention_file") or "")
+            if v:
+                p = Path(v)
+                return p if p.is_absolute() else AGENT_DIR / v.replace("/", os.sep)
+    except Exception:
+        pass
+    return LOG_ROOT / "retention.json"
+
+RETENTION_FILE = _retention_file()
 TRASH = LOG_ROOT / "_trash_clean"
 DEFAULT_DAYS = 30
 # 03.10.2026 (аудит настроек): срок «Дней хранить лог» (`log_days`) был объявлен в настройках

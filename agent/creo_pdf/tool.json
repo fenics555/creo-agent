@@ -16,7 +16,7 @@
     "report": "",
     "log": "D:\\AI\\log\\creo_pdf"
   },
-  "settings": "",
+  "settings": "settings/settings.json",
   "deps": [
     "creo_path"
   ],
