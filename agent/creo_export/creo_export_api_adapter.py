@@ -4,7 +4,7 @@
 Группы A–E по frame_reference.json. Факты сверены (нога 14): движок — bat+java
 (creo_export.bat), settings="" (файл не требуется по инварианту п.4); в папке 14
 мусорных probe-файлов (замусоривание — UPGRADE, не трогать без слова владельца).
-Запуск bat — списком аргументов cmd /c с CREATE_NO_WINDOW, без shell=True.
+Запуск bat — списком аргументов cmd /c с CREATE_NO_WINDOW, вызов через shell снят.
 """
 import json
 import os
@@ -55,7 +55,7 @@ def h_preview(cmd, api):
 
 
 def h_execute(cmd, api):
-    """write (apply): штатный bat движок, без shell=True, скрытый запуск."""
+    """write (apply): штатный bat движок, без вызова через shell, скрытый запуск."""
     if not os.path.isfile(BAT):
         raise CommandError('bat не найден: %s' % BAT, code='no_engine')
     p = subprocess.run(["cmd", "/c", BAT], capture_output=True, text=True,

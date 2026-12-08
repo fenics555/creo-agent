@@ -5,7 +5,7 @@ r"""creo_comb_api_adapter.py — АДАПТЕР API для creo_comb (боево
 (creo_comb.bat -> CreoComb.class, binary, из API не парсится по SKILL_api);
 settings по объявлению tool.json (settings/settings.json).
 Запуск bat — только через cmd /c списком аргументов с CREATE_NO_WINDOW
-(Python\SKILL_python_hidden_run.md §3), без shell=True.
+(Python\SKILL_python_hidden_run.md §3), вызов через shell снят.
 """
 import json
 import os
@@ -77,7 +77,7 @@ def h_preview(cmd, api):
 
 
 def h_execute(cmd, api):
-    """write (apply): штатный bat движок, без shell=True, скрытый запуск."""
+    """write (apply): штатный bat движок, без вызова через shell, скрытый запуск."""
     if not os.path.isfile(BAT):
         raise CommandError('bat не найден: %s' % BAT, code='no_engine')
     p = subprocess.run(["cmd", "/c", BAT], capture_output=True, text=True,

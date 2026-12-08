@@ -5,7 +5,7 @@
 (creo_pdf.bat), settings=""; БД локальной нет — внешние ro-базы через env.find_db_files
 (завязка на общую agent.sqlite зафиксирована в эстафете §3: фактические адреса
 creo_pdf_env.py:248/:257, снятие — Шаг 5.3). Сигнатуры env: find_logs_dir(), load(), save().
-Запуск bat — cmd /c списком с CREATE_NO_WINDOW, без shell=True.
+Запуск bat — cmd /c списком с CREATE_NO_WINDOW, вызов через shell снят.
 """
 import importlib.util
 import json
@@ -79,7 +79,7 @@ def h_preview(cmd, api):
 
 
 def h_execute(cmd, api):
-    """write (apply): штатный bat движок, без shell=True, скрытый запуск."""
+    """write (apply): штатный bat движок, без вызова через shell, скрытый запуск."""
     if not os.path.isfile(BAT):
         raise CommandError('bat не найден: %s' % BAT, code='no_engine')
     p = subprocess.run(["cmd", "/c", BAT], capture_output=True, text=True,
