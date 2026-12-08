@@ -307,11 +307,16 @@ def handle_get(handler, p):
         return auth.json_response(handler, out)
     if sub == "db":
         prog = os.path.join(AGENT_ROOT, pid)
-        dbs = sorted(n for n in os.listdir(prog) if n.endswith(".sqlite")) if os.path.isdir(prog) else []
+        dbs = []
+        for base in (prog, os.path.join(prog, "db")):
+            if os.path.isdir(base):
+                dbs += [os.path.join(base, n) for n in sorted(os.listdir(base))
+                        if n.endswith(".sqlite") or n.endswith(".db")]
         if not dbs:
             return auth.json_response(handler, {"error": "своя локальная БД в папке программы отсутствует"}, 404)
         return auth.json_response(handler, {"id": pid,
-                                           "files": [{"name": n, "bytes": os.path.getsize(os.path.join(prog, n))} for n in dbs]})
+                                           "files": [{"name": os.path.relpath(f, prog).replace(os.sep, "/"),
+                                                      "bytes": os.path.getsize(f)} for f in sorted(dbs)]})
     if sub == "reports":
         prog = os.path.join(AGENT_ROOT, pid)
         rep = os.path.join(prog, "reports")

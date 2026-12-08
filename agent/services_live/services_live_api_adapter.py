@@ -138,6 +138,10 @@ def h_log_tail(cmd, api):
             'returned': min(n, len(lines)), 'lines': [x.rstrip('\n') for x in lines[-n:]]}
 
 
+
+def _h_db_no(cmd, api):
+    raise CommandError('локальной БД в папке программы нет — группа C по эталону «при потребности» (frame_reference.json)', code='no_db')
+
 def build_api(base_dir=None, log=None):
     """Собрать API services_live (класс Р: проверка портов read-only)."""
     api = AgentApi(name='services_live', version='v1', base_dir=base_dir, log=log)
@@ -150,6 +154,13 @@ def build_api(base_dir=None, log=None):
     api.add('log_list', h_log_list, doc='журналы')
     api.add('log_tail', h_log_tail, doc='последние строки журнала',
             meta={'name': 'файл|свежий', 'lines': 'число'})
+    api.add('db_info', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_stats', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_view', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_query', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_export', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
+    api.add('db_backup', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
+    api.add('db_doctor', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
     return api
 
 

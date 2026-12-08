@@ -33,7 +33,7 @@ AGENT = HERE.parent
 DB = HERE / "db" / "skills_index.db"
 VERDIR = HERE / "db" / "versions"
 LOGDIR = HERE / "log"
-OLL = "http://127.0.0.1:11434"
+
 
 # ПЕРЕНОСИМОСТЬ (15.10.2026): корни НЕ зашиты. По умолчанию — дом, найденный от себя:
 #   skills_index -> tools\agent -> tools -> D:\AI (корень дома). Любой корень перекрывается
@@ -119,11 +119,21 @@ def chunk_text(txt, mc, ov, mp):
 
 
 def embed(model, texts):
-    body = json.dumps({"model": model, "input": texts, "keep_alive": "30m"}).encode()
-    req = urllib.request.Request(OLL + "/api/embed", data=body,
-                                 headers={"Content-Type": "application/json"})
-    r = json.loads(urllib.request.urlopen(req, timeout=300).read())
-    return r.get("embeddings") or []
+    base = str(settings().get("gateway") or "")
+    if not base:
+        raise RuntimeError("skills_index: нет ключ gateway в settings\\settings.json (шлюз 11510)")
+    out = []
+    for t in texts:
+        body = json.dumps({"model": model, "prompt": t, "keep_alive": "30m"}).encode()
+        req = urllib.request.Request(base.rstrip("/") + "/api/embeddings", data=body,
+                                     headers={"Content-Type": "application/json"})
+        r = json.loads(urllib.request.urlopen(req, timeout=120).read())
+        if r.get("error"):
+            raise RuntimeError("gateway embeddings: %s" % str(r.get("error"))[:200])
+        emb = r.get("embedding") or ((r.get("embeddings") or [[]])[0])
+        if emb:
+            out.append(emb)
+    return out
 
 
 def vpack(v):

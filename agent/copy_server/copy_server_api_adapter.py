@@ -55,6 +55,10 @@ def h_execute(cmd, api):
                        code='no_engine')
 
 
+
+def _h_db_no(cmd, api):
+    raise CommandError('локальной БД в папке программы нет — группа C по эталону «при потребности» (frame_reference.json)', code='no_db')
+
 def build_api(base_dir=None, log=None):
     api = AgentApi(name='copy_server', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='статус по объявлению tool.json (дубль-контракт)')
@@ -64,6 +68,12 @@ def build_api(base_dir=None, log=None):
     api.add('preview', h_preview, doc='read: что исполняет этот каркас')
     api.add('execute', h_execute, doc='write — отказ: движок у copy', read=False,
             meta={'apply': 'true'})
+    api.add('db_stats', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_view', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_query', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_export', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
+    api.add('db_backup', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
+    api.add('db_doctor', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
     return api
 
 

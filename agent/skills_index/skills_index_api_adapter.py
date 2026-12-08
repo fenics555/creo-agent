@@ -4,8 +4,8 @@
 Группы A–E по frame_reference.json. Сигнатуры движка сверены (нога 14, skills_index.py):
   settings() -> dict; log(msg); ro(path) -> sqlite-conn (ro); cmd_build(a) — атрибуты a.model/a.keep/a.full.
 Программа compliant: своя локальная БД db/skills_index.db (tool.json) — группа C реальная;
-settings по объявлению settings/settings.json. Ollama hardcoded :36 (минуя гейтвей 11510)
-зафиксирован в Журнале UPGRADE — адаптер модель не переопределяет.
+settings по объявлению settings/settings.json. Модель — через штатный шлюз 11510
+(ключ gateway, UP-017.15, снят хардкод 11434 ногой 16); адаптер модель не переопределяет.
 """
 import argparse
 import importlib.util
@@ -118,6 +118,28 @@ def h_db_backup(cmd, api):
     return h_db_export(cmd, api)
 
 
+def h_db_view(cmd, api):
+    conn = _conn()
+    t = cmd.get('table')
+    limit = max(1, min(int(cmd.get('limit') or 20), 200))
+    tables = [r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    if t and t not in tables:
+        raise CommandError('нет таблицы: %s' % t, code='no_table')
+    out = {}
+    for tb in ([t] if t else tables[:5]):
+        cur = conn.execute('SELECT * FROM "%s" LIMIT %d' % (tb, limit))
+        cols = [c[0] for c in cur.description]
+        out[tb] = [dict(zip(cols, r)) for r in cur.fetchall()]
+    return {'ok': True, 'view': out}
+
+
+def h_db_doctor(cmd, api):
+    conn = _conn()
+    ok = conn.execute('PRAGMA integrity_check').fetchone()[0]
+    return {'ok': ok == 'ok', 'integrity': ok, 'ro': True, 'applied': True}
+
+
 # ---------- D: логи ----------
 def h_log_list(cmd, api):
     d = str(_mod().LOGDIR)
@@ -161,6 +183,10 @@ def build_api(base_dir=None, log=None):
             read=False, meta={'apply': 'true'})
     api.add('db_backup', h_db_backup, doc='бэкап копии БД (write, apply)', read=False,
             meta={'apply': 'true'})
+    api.add('db_view', h_db_view, doc='снимок строк таблиц (read)',
+            meta={'table': 'имя|пусто', 'limit': 'число|20'})
+    api.add('db_doctor', h_db_doctor, doc='integrity_check (write, нужен apply)',
+            read=False, meta={'apply': 'true'})
     api.add('log_list', h_log_list, doc='журналы (через модуль-владелец)')
     api.add('run', h_run, doc='read: сводка БД/настроек')
     api.add('execute', h_execute, doc='build индекса (write, нужен apply)', read=False,

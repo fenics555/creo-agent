@@ -17,6 +17,7 @@
 Запуск (внутри процесса окна):  api = build_api(); api.start()
 """
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -245,8 +246,8 @@ def h_db_query(cmd, api):
     if not q:
         raise CommandError('нет query')
     low = q.lower().lstrip()
-    if not (low.startswith('select') or low.startswith('with') or low.startswith('pragma')):
-        raise CommandError('разрешён только SELECT/WITH/PRAGMA', code='not_select')
+    if not low.startswith('select'):
+        raise CommandError('разрешён только SELECT', code='not_select')
     limit = max(1, min(int(cmd.get('limit') or 100), 5000))
     con = d.connect_safe(_db_path(api))
     try:
@@ -275,6 +276,46 @@ def h_db_repair(cmd, api):
     dry = not bool(cmd.get('apply'))
     res = d.repair(db_path=_db_path(api), dry_run=dry, quiet=True)
     return {'ok': True, 'dry_run': dry, 'result': str(res)[:2000]}
+
+
+def h_db_view(cmd, api):
+    d = _mod(api, 'plm_database')
+    con = d.connect_safe(_db_path(api))
+    try:
+        t = cmd.get('table')
+        limit = max(1, min(int(cmd.get('limit') or 20), 200))
+        tables = [r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        if t and t not in tables:
+            raise CommandError('нет таблицы: %s' % t, code='no_table')
+        out = {}
+        for tb in ([t] if t else tables[:5]):
+            cur = con.execute('SELECT * FROM "%s" LIMIT %d' % (tb, limit))
+            cols = [c[0] for c in cur.description]
+            out[tb] = [dict(zip(cols, r)) for r in cur.fetchall()]
+    finally:
+        con.close()
+    return {'ok': True, 'view': out}
+
+
+def h_db_export(cmd, api):
+    d = _mod(api, 'plm_database')
+    con = d.connect_safe(_db_path(api))
+    try:
+        data = {}
+        for (t,) in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+            cur = con.execute('SELECT * FROM "%s" LIMIT %d' % (t, max(1, min(int(cmd.get('limit') or 1000), 10000))))
+            cols = [c[0] for c in cur.description]
+            data[t] = [dict(zip(cols, r)) for r in cur.fetchall()]
+    finally:
+        con.close()
+    rep = os.path.join(HERE, 'reports')
+    os.makedirs(rep, exist_ok=True)
+    out = os.path.join(rep, 'db_export_%s.json' % time.strftime('%Y-%m-%d_%H%M%S'))
+    with open(out, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False)
+    return {'ok': True, 'file': out, 'tables': len(data), 'applied': True}
 
 
 # ---------- D: логи/окно ----------
@@ -428,8 +469,14 @@ def build_api(base_dir=None, log=None):
     api.add('db_tables', h_db_tables, doc='таблицы с колонками')
     api.add('db_query', h_db_query, doc='ТОЛЬКО SELECT (limit)',
             meta={'query': 'SQL SELECT', 'limit': 'число'})
-    api.add('db_doctor', h_db_doctor, doc='аудит базы')
-    api.add('db_backup', h_db_backup, doc='бэкап базы (apply)', read=False)
+    api.add('db_view', h_db_view, doc='снимок строк таблиц (read)',
+            meta={'table': 'имя|пусто', 'limit': 'число|20'})
+    api.add('db_export', h_db_export, doc='JSON-дамп в reports/ (write, нужен apply)',
+            read=False, meta={'apply': 'true', 'limit': 'число|1000'})
+    api.add('db_doctor', h_db_doctor, doc='аудит базы (write, нужен apply)',
+            read=False, meta={'apply': 'true'})
+    api.add('db_backup', h_db_backup, doc='бэкап базы (write, нужен apply)',
+            read=False, meta={'apply': 'true'})
     api.add('db_repair', h_db_repair, doc='починка (dry-run по умолчанию)', read=False,
             meta={'apply': 'true'})
     # D

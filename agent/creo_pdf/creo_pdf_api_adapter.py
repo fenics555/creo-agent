@@ -1,3 +1,6 @@
+import time
+import sqlite3
+import shutil
 # -*- coding: utf-8 -*-
 """creo_pdf_api_adapter.py — АДАПТЕР API для creo_pdf (боевой, переносимый).
 
@@ -53,8 +56,15 @@ def h_settings_set(cmd, api):
 
 # ---------- C: база ----------
 def h_db_info(cmd, api):
-    raise CommandError('локальной БД в папке программы нет; внешние ro-базы — завязка, снятие Шаг 5.3',
-                       code='no_db')
+    p = _db_path(cmd)
+    c = _db_conn(p)
+    try:
+        tables = [r[0] for r in c.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    finally:
+        c.close()
+    return {'ok': True, 'db': p, 'bytes': os.path.getsize(p), 'tables': len(tables), 'ro': True,
+            'note': 'база по settings dbs (системное исключение решения 4), строгий ro'}
 
 
 # ---------- D: логи ----------
@@ -88,6 +98,102 @@ def h_execute(cmd, api):
             'stdout': (p.stdout or '')[-1000:], 'applied': True}
 
 
+
+def _db_set():
+    try:
+        with open(os.path.join(HERE, 'settings', 'settings.json'), encoding='utf-8-sig') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _db_path(cmd):
+    dbs = _db_set().get('dbs') or {}
+    role = cmd.get('role') or 'agent'
+    v = str(dbs.get(role) or '')
+    if not v:
+        raise CommandError('dbs.%s отсутствует в settings\\settings.json' % role, code='no_db')
+    p = v if os.path.isabs(v) else os.path.join(os.path.dirname(HERE), v.replace('/', os.sep))
+    if not os.path.isfile(p):
+        raise CommandError('база не найдена: %s' % p, code='no_db')
+    return p
+
+
+def _db_conn(path):
+    return sqlite3.connect('file:%s?mode=ro' % str(path).replace('\\', '/'), uri=True)
+
+def h_db_stats(cmd, api):
+    p = _db_path(cmd)
+    c = _db_conn(p)
+    try:
+        stats = {t: c.execute('SELECT COUNT(*) FROM "%s"' % t).fetchone()[0]
+                 for t in (r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))}
+    finally:
+        c.close()
+    return {'ok': True, 'db': p, 'stats': stats}
+
+def h_db_view(cmd, api):
+    c = _db_conn(_db_path(cmd))
+    c.row_factory = sqlite3.Row
+    try:
+        tables = [r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        t = cmd.get('table')
+        if t and t not in tables:
+            raise CommandError('нет таблицы: %s' % t, code='no_table')
+        limit = min(int(cmd.get('limit') or 20), 200)
+        out = {}
+        for tb in ([t] if t else tables[:5]):
+            out[tb] = [dict(r) for r in c.execute('SELECT * FROM "%s" LIMIT %d' % (tb, limit))]
+    finally:
+        c.close()
+    return {'ok': True, 'view': out}
+
+def h_db_query(cmd, api):
+    q = str(cmd.get('query') or cmd.get('sql') or '').strip()
+    if not q:
+        raise CommandError('нет query')
+    if not q.upper().startswith('SELECT'):
+        raise CommandError('db_query — только SELECT', code='not_select')
+    c = _db_conn(_db_path(cmd))
+    c.row_factory = sqlite3.Row
+    try:
+        rows = [dict(r) for r in c.execute(q)]
+    finally:
+        c.close()
+    return {'ok': True, 'rows': rows[:1000]}
+
+def h_db_export(cmd, api):
+    p = _db_path(cmd)
+    c = _db_conn(p)
+    try:
+        data = {}
+        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
+            data[t] = [dict(r) for r in c.execute('SELECT * FROM "%s" LIMIT %d' % (t, min(int(cmd.get('limit') or 1000), 10000)))]
+    finally:
+        c.close()
+    rep = os.path.join(HERE, 'reports')
+    os.makedirs(rep, exist_ok=True)
+    out = os.path.join(rep, 'db_export_%s.json' % time.strftime('%Y-%m-%d_%H%M%S'))
+    with open(out, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False)
+    return {'ok': True, 'file': out, 'tables': len(data), 'applied': True}
+
+def h_db_backup(cmd, api):
+    p = _db_path(cmd)
+    bdir = os.path.join(HERE, 'backup')
+    os.makedirs(bdir, exist_ok=True)
+    out = os.path.join(bdir, os.path.basename(p) + '.pre_' + time.strftime('%Y-%m-%d_%H%M%S'))
+    shutil.copyfile(p, out)
+    return {'ok': True, 'backup': out, 'applied': True}
+
+def h_db_doctor(cmd, api):
+    c = _db_conn(_db_path(cmd))
+    try:
+        ok = c.execute('PRAGMA integrity_check').fetchone()[0]
+    finally:
+        c.close()
+    return {'ok': ok == 'ok', 'integrity': ok, 'ro': True, 'applied': True}
+
 def build_api(base_dir=None, log=None):
     api = AgentApi(name='creo_pdf', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='состояние: bat, настройки (пустые), logs_dir')
@@ -100,6 +206,12 @@ def build_api(base_dir=None, log=None):
     api.add('preview', h_preview, doc='read: что исполняет движок')
     api.add('execute', h_execute, doc='запуск штатного bat (write, нужен apply)',
             read=False, meta={'timeout': 'число|300', 'apply': 'true'})
+    api.add('db_stats', h_db_stats, doc='локальная БД по settings dbs (ro)', meta={'role': 'agent|harvest', 'limit': 'число'})
+    api.add('db_view', h_db_view, doc='локальная БД по settings dbs (ro)', meta={'role': 'agent|harvest', 'limit': 'число'})
+    api.add('db_query', h_db_query, doc='локальная БД по settings dbs (ro)', meta={'role': 'agent|harvest', 'limit': 'число'})
+    api.add('db_export', h_db_export, doc='локальная БД по settings dbs (ro)', read=False, meta={'apply': 'true'})
+    api.add('db_backup', h_db_backup, doc='локальная БД по settings dbs (ro)', read=False, meta={'apply': 'true'})
+    api.add('db_doctor', h_db_doctor, doc='локальная БД по settings dbs (ro)', read=False, meta={'apply': 'true'})
     return api
 
 

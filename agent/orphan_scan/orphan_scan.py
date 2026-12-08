@@ -7,7 +7,7 @@ from datetime import datetime
 
 # Константы
 # Пути к общим базам — из settings\settings.json (ключ dbs), образец db_profile.py:53;
-# разрешение — _dbs_path ниже (marked fallback на data\ до Этапа 6, план §5.3 решение 1).
+# разрешение — _dbs_path ниже (только settings, именованные роли UP-017.17; fallback снят ногой 16).
 CREO_EXT_PATTERN = re.compile(r"\.(drw|drw\.\d+)$", re.I)
 # 23.11.2026: пути задаются в settings\settings.json ("search_pro", "work_root"),
 # код — дефолт, чтобы перенос на другой компьютер не требовал правки программы.

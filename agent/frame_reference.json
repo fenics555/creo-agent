@@ -53,8 +53,8 @@
   },
   "gaps_fact_27": {
     "own_api": "19/27 (нет у copy, copy_server, creo_comb, creo_export, creo_pdf, creo_reverse_engineering, qa, skills_index)",
-    "group_C": "db_view/db_export есть только у db_profile и navigator (2/19); own DB в папке программы — 0/27",
-    "shared_db_coupling": "16 программ читают/пишут общую data\\ или agent.sqlite — маркировано в leg10_step1_inventory_result.txt (21 адрес файл:строка), снятие — Этап 2",
+    "group_C": "27/27 по эталону (нога 16): честный отказ «при потребности» (T1), real ro через settings dbs (Группа B), skills_index — своя db\\skills_index.db; ручка /db видит корень и db\\ (.sqlite/.db, UP-017.16)",
+    "shared_db_coupling": "16 программ читают/пишут общую data\\ или agent.sqlite — маркировано в leg10_step1_inventory_result.txt (21 адрес файл:строка), снятие — Этап 2 — нормализовано ногами 15–16 (роли dbs UP-017.17, этикетки, exception-список §1 п.4)",
     "html": "1/27 (plm_reader); страница «Подпрограммы» отсутствует",
     "agent_version": "текст в agent.py:2 и agent.py:38 (v15), машиночитаемого источника нет — маркировано, снятие — Этап 4"
   }
