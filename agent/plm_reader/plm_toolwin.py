@@ -49,6 +49,7 @@ import time
 import threading
 import queue
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 from collections import defaultdict
 
@@ -761,7 +762,7 @@ def run_gui():
         try:
             script = os.path.abspath(sys.argv[0])
             subprocess.Popen([sys.executable, script] + list(sys.argv[1:]),
-                             cwd=os.path.dirname(script) or None)
+                             cwd=os.path.dirname(script) or None, creationflags=CREATE)
             os._exit(0)                  # дочерняя копия уже запущена — фоновые потоки не ждём
         except Exception as e:           # не вышло — сказать и оставить ручной перезапуск
             try:
@@ -975,7 +976,7 @@ def run_gui():
                 if sys.platform.startswith("win"):
                     os.startfile(eng.LOG)                                  # noqa: S606
                 else:
-                    subprocess.Popen(["xdg-open", eng.LOG])
+                    subprocess.Popen(["xdg-open", eng.LOG], creationflags=CREATE)
             except Exception as e:      # noqa: BLE001
                 messagebox.showwarning("Лог", "Не удалось открыть: %s\n\nФайл: %s" % (e, eng.LOG))
 
@@ -1449,7 +1450,7 @@ def run_gui():
     def _api_open_dir():
         try:
             import subprocess
-            subprocess.Popen(["explorer", _api_dir()])
+            subprocess.Popen(["explorer", _api_dir()], creationflags=CREATE)
         except Exception:
             pass
 

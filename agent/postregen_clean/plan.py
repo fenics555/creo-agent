@@ -17,6 +17,8 @@ r"""plan.py - ПЛАН очистки пост-регенерации, удал�
 """
 import io
 import json
+import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import time
 from pathlib import Path
@@ -188,11 +190,10 @@ def stack_ready(timeout=3):
     finally:
         s.close()
     try:
-        import subprocess
         # tasklist отдаёт cp866; при utf-8 reader-thread падает (живой факт 03.10.2026).
         ps = subprocess.run(["tasklist", "/FI", "IMAGENAME eq parametric.exe"],
                             capture_output=True, text=True, encoding="cp866",
-                            errors="replace", timeout=20)
+                            errors="replace", timeout=20, creationflags=CREATE)
         if "parametric.exe" not in (ps.stdout or ""):
             return False, "CREOSON отвечает, но Creo не запущен (parametric.exe нет)"
     except Exception as e:

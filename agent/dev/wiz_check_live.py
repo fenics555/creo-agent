@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Живая приёмка экрана «Проверки дома» (волна 11): маршрут /wiz_check_run + фронт витрины.
-
-Ничего не меняет: маршрут только читает (checks_run), пишет лишь отчёт в log\\reports
-по галочке «записать отчёт». Проба бьёт по ОДНОЙ лёгкой проверке (only), чтобы не жечь
-время ноги полным прогоном 11 проверок.
-Запуск: cmd /c "python -X utf8 dev\\wiz_check_live.py > data\\tmp\\wiz_check_live.txt 2>&1"
+r"""Живая приёмка экрана проверок через чистый контракт реестра (Шаг 3, нога 7, UP-011).
+Переведено на контракт: old w11 route /wiz_check_run больше не используется витриной
+(app.js читает ручки реестра: loadSelfDiag + runChecksContract), маркеры фронта сверены
+со свежим чтением (index.html: diag-selfdiag-btn, run-checks, src="/ui/app.js").
+Ничего не меняет: contract ручки только читают; отчёт пишет движок по флагу report.
+Проба бьёт по ОДНОЙ лёгкой проверке (only=rules), чтобы не жечь время ноги полным прогоном.
+Запуск: cmd /c "python -X utf8 dev\wiz_check_live.py > data\tmp\wiz_check_live.txt 2>&1"
 """
 import json
 import time
@@ -63,66 +64,61 @@ tok = json.loads(b).get("token")
 print("login: %s  %.2f с  токен=%s" % (code, dt, "есть" if tok else "НЕТ"))
 crit(bool(tok), "вход админом, токен получен")
 
-print("\n== ФРОНТ ВИТРИНЫ (файлы на диске) ==")
+print("\n== ФРОНТ ВИТРИНЫ (файлы на диске, потребитель контракта) ==")
 idx = open(IDX, encoding="utf-8").read()
 app = open(APPJS, encoding="utf-8").read()
-crit('data-act="open_checks"' in idx, "index.html: кнопка open_checks в меню витрины")
-crit('id="wiz_checks"' in idx, "index.html: блок окна wiz_checks")
-crit('id="ck_scope"' in idx and 'id="ck_only"' in idx, "index.html: поля области и списка проверок")
-crit('data-act="wiz_check_run"' in idx, "index.html: кнопка прогона")
-crit("a=='open_checks'" in app, "app.js: обработчик открытия экрана")
-crit("a=='close_checks'" in app, "app.js: обработчик закрытия экрана")
-crit("a=='wiz_check_run'" in app and "'/wiz_check_run'" in app, "app.js: вызов маршрута /wiz_check_run")
-crit("document.getElementById('wiz_checks')" in app, "app.js: экран ссылается на wiz_checks")
+crit('id="diag-selfdiag-btn"' in idx, "index.html: карточка самодиагностики по контракту")
+crit('id="run-checks"' in idx, "index.html: кнопка единого прогона")
+crit("function loadSelfDiag()" in app, "app.js: обработчик loadSelfDiag (GET-ручки контракта)")
+crit("function runChecksContract()" in app, "app.js: обработчик runChecksContract (POST контракта)")
+crit("'/api/checks/run'" in app, "app.js: вызов ручки реестра /api/checks/run")
+crit("var SELF_GET" in app and "var SELF_POST" in app, "app.js: список контрактных ручек SELF_GET/SELF_POST")
 
-print("\n== ЖИВОЙ МАРШРУТ /wiz_check_run ==")
-c, dt, b = post("/wiz_check_run", {"token": tok, "only": "hol_check", "report": ""}, tok)
+print("\n== ЖИВОЙ КОНТРАКТ (ручки реестра, уровень admin у прогона) ==")
+c0, b0 = get("/health", tok)
+g0 = json.loads(b0)
+crit(c0 == 200 and not g0.get("error"), "GET /health по контракту → 200 без ошибки (уровень token прошёл)")
+gl = json.loads(get("/api/contract", tok)[1])
+crit((gl.get("levels_post") or {}).get("/api/checks/run") == "admin",
+     "POST /api/checks/run — в реестре на уровне admin")
+ck = json.loads(get("/api/checks", tok)[1])
+crit(len(ck.get("checks") or []) > 0, "GET /api/checks по контракту → %d проверок" % len(ck.get("checks") or []))
+c, dt, b = post("/api/checks/run", {"only": "rules"}, tok)
 print("ответ: код=%s  %.2f с  %d Б" % (c, dt, len(b)))
 g = json.loads(b)
-crit(g.get("error") in (None, ""), "маршрут ответил без ошибки (error=%r)" % g.get("error"))
-r = g.get("result") or {}
-crit(isinstance(r, dict) and r.get("checks") == 1, "прогон ограничен одной проверкой (checks=%r)" % r.get("checks"))
-rows = r.get("rows") or []
-crit(len(rows) == 1 and rows[0]["id"] == "hol_check", "строка проверки вернулась: %s"
+crit(c == 200 and g.get("error") in (None, ""), "ручка ответила без ошибки (code=%s, error=%r)" % (c, g.get("error")))
+crit(g.get("checks") == 1, "прогон ограничен одной проверкой по only (checks=%r)" % g.get("checks"))
+rows = g.get("rows") or []
+crit(len(rows) == 1 and rows[0]["id"] == "rules", "строка прогона вернулась: %s"
      % (rows[0]["id"] if rows else "—"))
-crit(all(k in r for k in ("passed", "failed_checks", "items", "percent", "secs", "rows")),
-     "в ответе все поля сводки (passed/failed_checks/items/percent/secs/rows)")
-crit(isinstance(rows[0].get("items"), list) if rows else False,
-     "у строки есть список items (его рисует фронт)")
-crit(rows[0].get("ok") in (True, False) if rows else False,
-     "у строки есть вердикт ok (%r)" % (rows[0].get("ok") if rows else None))
-crit(g.get("report") in (None, ""), "без галочки отчёт не пишется (report=%r)" % g.get("report"))
+crit(all(k in g for k in ("passed", "failed_checks", "items", "percent", "secs", "rows")),
+     "в ответе все поля сводки движка (passed/failed_checks/items/percent/secs/rows)")
 
-print("\n== ГАЛКА ОТЧЁТА ==")
-c2, dt2, b2 = post("/wiz_check_run", {"token": tok, "only": "hol_check", "report": "true"}, tok)
+print("\n== ГАЛКА ОТЧЁТА (единый источник — движок) ==")
+c2, dt2, b2 = post("/api/checks/run", {"only": "rules", "report": "true"}, tok)
 g2 = json.loads(b2)
 rep = g2.get("report")
 print("report: %s" % rep)
-crit(bool(rep) and rep.endswith(".md"), "отчёт записан в log\\reports")
+crit(bool(rep) and rep.endswith(".md"), "отчёт записан в log\\reports движком через контракт")
 
-print("\n== АГЕНТ ОТДАЁТ НОВЫЙ ФРОНТ ==")
+print("\n== СЕРВ-СЛОЙ (реестр, вне API) ==")
 c3, body = get("/", tok)
 crit(c3 == 200, "главная страница отдаётся (код %s)" % c3)
-# ЛОВУШКА, НА КОТОРУЮ ПОПАЛА ЭТА ПРОБА (03.10.2026): страница подключает скрипт по пути
-# `/ui/app.js`, а запрос `/app.js` серверу НЕИЗВЕСТЕН — он отдаёт index.html как запасную
-# страницу (HTTP 200!). Прежняя проверка брала `/app.js` и радовалась «200 + есть
-# wiz_check_run» — попадала в HTML, где есть кнопка `data-act="wiz_check_run"`.
-# Итог: проба зелёная, а скрипт не проверен. Теперь путь правильный и проверяем,
-# что это ДЕЙСТВИТЕЛЬНО скрипт, а не HTML.
+# Факт витрины (свежее чтение index.html): страница подключает скрипт по /ui/app.js
+# (с версией ?v=3) и этот путь отдаёт скрипт через serv-слой реестра.
 c4, b4 = get("/ui/app.js", tok)
 txt4 = b4[:400].decode("utf-8", "replace")
 crit(c4 == 200, "скрипт /ui/app.js отдан (код %s, %d Б)" % (c4, len(b4)))
-crit(len(b4) > 40000, "размер скрипта правдоподобен (%d Б, файл на диске 50907)" % len(b4))
+crit(len(b4) > 40000, "размер скрипта правдоподобен (%d Б)" % len(b4))
 crit(not txt4.lstrip().startswith("<!DOCTYPE"), "это СКРИПТ, а не HTML-заглушка (начало: %r)"
      % txt4[:40])
-crit("wiz_check_run" in b4.decode("utf-8", "replace"),
-     "новый обработчик wiz_check_run есть в отданном скрипте")
+crit("runChecksContract" in b4.decode("utf-8", "replace"),
+     "потребитель контракта runChecksContract есть в отданном скрипте")
 c5, b5 = get("/", tok)
-# `/app.js` (без /ui/) — catch-all: сервер честно отдаёт главную страницу, и это НОРМАЛЬНО
-# для витрины-приложения. Ловить тут дефект нечего; важно другое — что страница сама
-# ссылается на СКРИПТ по правильному пути и этот путь отдаёт скрипт (проверено выше).
-crit(b"src=\"/ui/app.js\"" in b5,
-     "страница подключает скрипт по пути /ui/app.js (а не по неверному /app.js)")
+crit(b"/ui/app.js" in b5, "страница подключает скрипт по пути /ui/app.js")
+# К-3 снят (Этап 4): catch-all удалён, неизвестный GET вне реестра честно даёт 404.
+c6, b6 = get("/app.js", tok)
+crit(c6 == 404, "неизвестный GET вне реестра → HTTP 404 (404-контракт реестра, UP-005)")
 
 print("\nИТОГ: критериев %d, провалов %d" % (ok[0] + fail[0], fail[0]))
 print("ВЕРДИКТ: %s" % ("ГОДЕНО" if not fail[0] else "НЕ ГОДЕНО"))

@@ -40,6 +40,3 @@ def json_response(handler, data, code=200):
     handler.end_headers()
     handler.wfile.write(b)
     return True
-
-
-json = json_response

@@ -17,6 +17,8 @@ import io
 import json
 import os
 import socket
+import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import time
 import urllib.request
@@ -94,11 +96,11 @@ def agent_pid_ok():
 def _port_owner(port):
     """PID процесса, слушающего порт (Windows: netstat; иначе None)."""
     try:
-        import subprocess
         out = subprocess.run(["powershell", "-NoProfile", "-Command",
                               "(Get-NetTCPConnection -LocalPort %d -State Listen "
                               "-ErrorAction SilentlyContinue).OwningProcess" % port],
-                             capture_output=True, text=True, timeout=15).stdout.strip()
+                             capture_output=True, text=True, timeout=15,
+                             creationflags=CREATE).stdout.strip()
         for line in out.splitlines():
             line = line.strip()
             if line.isdigit():

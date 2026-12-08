@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""АГЕНТ v15 — agent.py (тонкий вход)
+"""АГЕНТ — agent.py (тонкий вход; версия — settings.AGENT_VERSION)
 Хост: HTTP-сервер + потоки планировщика и сторожа.
 Вся логика: loop.py (ходовый цикл), http_handlers.py (маршруты), sched.py (ночь/сторож).
 """
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     import atexit
     import sys as _sys
     _PID = os.getpid()
-    log("=== старт АГЕНТ v15 на %s ===" % socket.gethostname())
+    log("=== старт АГЕНТ %s на %s ===" % (settings.AGENT_VERSION, socket.gethostname()))
     import users as _users
     _users.ensure_role_policy()   # дефолт: админские инструменты и настройки — только админу
     try:

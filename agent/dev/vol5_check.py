@@ -21,7 +21,8 @@ def ok(name, cond, detail=""):
 
 
 import checks as CH          # noqa: E402
-import checks_tools as CT    # noqa: E402
+sys.path.insert(0, str(AGENT / "checks"))
+import checks_api_adapter as CT  # noqa: E402
 
 # 1. паспорта проверок полны
 need = ("id", "title", "kind", "scope", "severity")
@@ -80,10 +81,13 @@ r = subprocess.run([sys.executable, "-X", "utf8", "config_audit.py"],
 ok("старая проверка config_audit работает по-своему", r.returncode == 0,
    "RC=%d" % r.returncode)
 
-# 8. инструменты агента
-ok("checks_list печатает реестр", "ПРОВЕРКИ ДОМА" in CT.tool_checks_list())
-ok("checks_run отдаёт сводку", "ПРОГОН ПРОВЕРОК" in CT.tool_checks_run())
-ok("checks_report находит отчёты", "REPORT_checks_run" in CT.tool_checks_report())
+# 8. каркас API (обёртка checks_tools снята — управление через api_call / каркас)
+api = CT.build_api(base_dir=r"D:\AI\log\urn\cline\api_test_vol5")
+r1 = api.exec({"cmd": "registry"})
+ok("registry через каркас", r1.get("ok") and r1.get("count") == len(CH.CHECKS), str(r1.get("count")))
+r2 = api.exec({"cmd": "run", "only": "rules"})
+ok("run через каркас (сводка)", r2.get("ok") and r2.get("percent") == 100, str(r2.get("percent")))
+ok("единый источник отчётного каталога — движок", hasattr(CH, "REPORT_DIR") and not hasattr(CT, "REPORTS_DIR"), str(CH.REPORT_DIR))
 
 print("\n=== ИТОГ ВОЛНЫ 5: %s (провалов %d) ===" % ("ОК" if not fail else "НЕ ОК", len(fail)))
 if fail:

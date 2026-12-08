@@ -6,6 +6,7 @@
 """
 import os
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import threading
 import time
@@ -192,7 +193,8 @@ class App:
         """Проверка, что Creo запущен: ищем процесс parametric.exe."""
         try:
             out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq parametric.exe"],
-                                 capture_output=True, text=True, encoding="cp866", errors="replace").stdout
+                                  capture_output=True, text=True, encoding="cp866", errors="replace",
+                                  creationflags=CREATE).stdout
         except Exception as e:
             return self.log("проверка не вышла: %s\n" % e)
         ok = "parametric.exe" in out
@@ -220,7 +222,8 @@ class App:
             try:
                 self.proc = subprocess.Popen(cmd, cwd=str(HERE), stdout=subprocess.PIPE,
                                              stderr=subprocess.STDOUT, text=True,
-                                             encoding="utf-8", errors="replace", bufsize=1)
+                                              encoding="utf-8", errors="replace", bufsize=1,
+                                              creationflags=CREATE)
                 _t0 = time.time()
                 for line in self.proc.stdout:
                     self.root.after(0, self.log, line)
@@ -238,7 +241,7 @@ class App:
         try:
             if self.proc:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)],
-                               capture_output=True)
+                               capture_output=True, creationflags=CREATE)
                 self.log("\nпроцесс остановлен по кнопке СТОП\n")
         except Exception as e:
             self.log("не остановить: %s\n" % e)

@@ -14,7 +14,7 @@
  "inputs": [],
  "outputs": {"report": "D:\\AI\\log\\reports\\REPORT_checks_run_*.md", "log": "D:\\AI\\log\\checks"},
  "settings": "",
- "deps": ["checks_tools", "tool_contract", "ui_common"],
+ "deps": ["tool_contract", "ui_common", "services_live", "db_profile", "hol_check", "config_audit", "drawing_audit", "rules_engine"],
  "approval": false,
- "notes": "Движок checks.py живёт в корне агента (его импортируют агент и ночной цикл); папка checks — окно и бат. Перенос: папка + checks.py + checks_tools.py."
+ "notes": "Движок checks.py живёт в корне агента (его импортируют агент и ночной цикл); папка checks — окно и бат. Перенос (полный фактический, утверждён 16:19 UTC): папка + checks.py + tool_contract.py + вызываемые engine-модули (services_live, db_profile, hol_check, config_audit, drawing_audit, rules_engine); engine-модули — APIs программ, не внутренности core.py."
 }

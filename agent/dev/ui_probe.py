@@ -223,6 +223,43 @@ def check_fold():
     log_pass("fold sohranyaet zagolovok")
 
 
+SUBHTML = os.path.join(ROOT, "ui", "subprograms.html")
+URN_DIR = r"D:\AI\log\urn\cline"
+ANCHORS7 = ("/api/subprograms", "fetchSettings", "fetchDb", "fetchReports",
+            "fetchExport", "fetchRun", "fetchApply")
+
+
+def check_subprograms():
+    # UP-017.3 (ноga 12, shag 3.2, 08.12.2026): subprograms.html - zagruzka + inline-JS
+    # cherez node --check (extract skripit-bloka v temp/urn) + yAkorya fetch k 7 ruchkam.
+    c = _norm(read(SUBHTML))
+    a = c.find("<script>")
+    if a < 0:
+        log_fail("subprograms.html: no inline script block (page load broken)")
+    b = c.find("</script>", a)
+    if b < 0:
+        log_fail("subprograms.html: script block unclosed")
+    js = c[a + 8:b]
+    os.makedirs(URN_DIR, exist_ok=True)
+    tmp = os.path.join(URN_DIR, "leg12_step3_2_subprograms_inline_probe.js")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(js)
+    if shutil.which("node"):
+        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
+        if r.returncode != 0:
+            log_fail("subprograms.html: node --check inline-JS failed: " + (r.stderr or r.stdout)[:300])
+        log_pass("subprograms.html: node --check inline-JS PASS")
+    else:
+        depth, errs = js_balance(js)
+        if depth != 0 or errs:
+            log_fail("subprograms.html: inline-JS balance failed depth=%d errs=%s" % (depth, errs))
+        log_pass("subprograms.html: inline-JS balance OK (node absent, depth=0)")
+    missing = [x for x in ANCHORS7 if x not in c]
+    if missing:
+        log_fail("subprograms.html: missing fetch anchors: " + ", ".join(missing))
+    log_pass("subprograms.html: fetch anchors 7 ruchkam (5 est + run/apply)")
+
+
 if __name__ == "__main__":
     check_js_syntax()
     check_a()
@@ -230,5 +267,6 @@ if __name__ == "__main__":
     check_c()
     check_d()
     check_fold()
+    check_subprograms()
     print("ALL PASS")
     sys.exit(0)

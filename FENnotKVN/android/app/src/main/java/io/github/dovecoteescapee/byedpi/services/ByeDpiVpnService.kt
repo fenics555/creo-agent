@@ -13,8 +13,11 @@ import io.github.dovecoteescapee.byedpi.R
 import io.github.dovecoteescapee.byedpi.activities.MainActivity
 import io.github.dovecoteescapee.byedpi.core.ByeDpiProxy
 import io.github.dovecoteescapee.byedpi.core.ByeDpiProxyPreferences
+import io.github.dovecoteescapee.byedpi.core.LibboxEngine
+import io.github.dovecoteescapee.byedpi.core.SingBoxConfig
 import io.github.dovecoteescapee.byedpi.core.TProxyService
 import io.github.dovecoteescapee.byedpi.data.*
+import org.json.JSONObject
 import io.github.dovecoteescapee.byedpi.utility.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +34,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
     private var tunFd: ParcelFileDescriptor? = null
     private val mutex = Mutex()
     private var stopping: Boolean = false
+    private var useSingBox: Boolean = false
 
     companion object {
         private val TAG: String = ByeDpiVpnService::class.java.simpleName
@@ -84,7 +88,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
         try {
             mutex.withLock {
-                startProxy()
+                startEngine()
                 startTun2Socks()
             }
             updateStatus(ServiceStatus.Connected)
@@ -116,7 +120,12 @@ class ByeDpiVpnService : LifecycleVpnService() {
             stopping = true
             try {
                 stopTun2Socks()
-                stopProxy()
+                if (useSingBox) {
+                    LibboxEngine.stop()
+                    useSingBox = false
+                } else {
+                    stopProxy()
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to stop VPN", e)
             } finally {
@@ -126,6 +135,60 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
         updateStatus(ServiceStatus.Disconnected)
         stopSelf()
+    }
+
+    // LIBBOX_T01_ANDROID_20261207 — выбор движка: dpi (ciadpi) | t01 (неттуннель-онли) | t02 (полный туннель).
+    private suspend fun startEngine() {
+        when (getPreferences().getString("tunnel_profile", "dpi")) {
+            "t01" -> startSingBox(tunnelOnly = true, keyPref = "node_key", dnsRemote = false)
+            "t02" -> startSingBox(tunnelOnly = false, keyPref = "t02_key", dnsRemote = true)
+            else -> startProxy()
+        }
+    }
+
+    private suspend fun startSingBox(tunnelOnly: Boolean, keyPref: String, dnsRemote: Boolean) {
+        val nodeKey = getPreferences().getString(keyPref, null)
+        if (nodeKey.isNullOrBlank()) {
+            throw IllegalStateException("no node key for $keyPref")
+        }
+        val port = getPreferences().getString("byedpi_proxy_port", null)?.toIntOrNull() ?: 1080
+        val bypassRu = getPreferences().getBoolean("bypass_ru", true)
+        val domains = if (tunnelOnly) loadT01Domains() else emptyList()
+        val config = SingBoxConfig.build(nodeKey, tunnelOnly, bypassRu, port, domains, dnsRemote)
+        withContext(Dispatchers.IO) {
+            LibboxEngine.start(config, filesDir.absolutePath, cacheDir.absolutePath) { msg ->
+                Log.i(TAG, msg)
+            }
+        }
+        useSingBox = true
+        Log.i(TAG, "sing-box started (tunnelOnly=$tunnelOnly)")
+    }
+
+    // TUNNEL_ONLY_IP_BLOCKED_20261205 — домены сервисов класса T01 из assets/probes_top.json
+    private fun loadT01Domains(): List<String> {
+        return try {
+            val text = assets.open("probes_top.json").bufferedReader().use { it.readText() }
+            val root = JSONObject(text)
+            val out = mutableListOf<String>()
+            for (cat in listOf("social", "messengers")) {
+                val items = root.optJSONArray(cat) ?: continue
+                for (i in 0 until items.length()) {
+                    val svc = items.getJSONObject(i)
+                    val modes = svc.optJSONArray("supported_modes") ?: continue
+                    val onlyT01 = modes.length() == 1 && modes.getString(0) == "T01"
+                    if (!onlyT01) continue
+                    val domains = svc.optJSONArray("domains") ?: continue
+                    for (j in 0 until domains.length()) {
+                        val d = domains.getString(j)
+                        if (d.isNotEmpty()) out.add(d)
+                    }
+                }
+            }
+            out
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to load T01 domains", e)
+            emptyList()
+        }
     }
 
     private suspend fun startProxy() {

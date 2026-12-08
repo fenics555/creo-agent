@@ -22,6 +22,7 @@ import settings
 import users
 from agent_sched import _wd_port
 from web import auth
+from web import health
 
 _CHAT_GET = {
     "/status", "/health", "/settings", "/panel", "/log",
@@ -90,7 +91,7 @@ def handle_get(handler, p, qs):
             except Exception:
                 _hist_chars = 0
 
-        auth.json(handler, {
+        auth.json_response(handler, {
             "host": lp.HOSTNAME,
             "model": settings.get("llm_model"),
             "blocks": len(lp.TR.BLOCKS),
@@ -114,15 +115,11 @@ def handle_get(handler, p, qs):
         return True
 
     if p == "/health":
-        if not users.token_info(handler.headers.get("X-Token") or ""):
-            auth.json(handler, {"error": "no token"})
-            return True
-        auth.json(handler, {"ollama": _wd_port(11434), "creoson": _wd_port(8080), "agent": True,
-                             "router": _wd_port(11510), "watchdog": handler._watchdog_card()})
-        return True
+        # К-4 — единый обработчик контракта (web/health.py); здесь — прокси-адаптер, до этапа 3.
+        return health.handle(handler)
 
     if p == "/settings":
-        auth.json(handler, {"items": settings.list_ui()})
+        auth.json_response(handler, {"items": settings.list_ui()})
         return True
 
     if p == "/panel":
@@ -135,7 +132,7 @@ def handle_get(handler, p, qs):
         if not users.is_admin(tk["login"]):
             d["groups"] = [g for g in d.get("groups", []) if "НАСТРОЙКИ" not in str(g.get("title", "")).upper()]
             d.pop("settings", None)
-        auth.json(handler, d)
+        auth.json_response(handler, d)
         return True
 
     if p == "/log":
@@ -145,70 +142,70 @@ def handle_get(handler, p, qs):
             rows = c.execute("SELECT q,a,ts FROM history WHERE client=? ORDER BY id DESC LIMIT 40",
                              (tk["login"],)).fetchall()
             c.close()
-            auth.json(handler, {"log": "\n".join("%s · %s → %s" % (ts[:16], q, a[:80]) for q, a, ts in reversed(rows)) or "история пуста"})
+            auth.json_response(handler, {"log": "\n".join("%s · %s → %s" % (ts[:16], q, a[:80]) for q, a, ts in reversed(rows)) or "история пуста"})
             return True
         try:
             txt = core.LOGF.read_text(encoding="utf-8", errors="ignore").splitlines()
-            auth.json(handler, {"log": "\n".join(txt[-80:])})
+            auth.json_response(handler, {"log": "\n".join(txt[-80:])})
         except Exception:
-            auth.json(handler, {"log": "лога нет"})
+            auth.json_response(handler, {"log": "лога нет"})
         return True
 
     if p == "/livetoks":
         cl6 = users.token_info(handler.headers.get("X-Token") or "")
         last = int((qs.get("last") or ["0"])[0])
         toks = lp.LIVE_TOK.get(cl6["login"] if cl6 else "", [])
-        auth.json(handler, {"toks": toks[last:], "last": len(toks)})
+        auth.json_response(handler, {"toks": toks[last:], "last": len(toks)})
         return True
 
     if p == "/livethink":
         cl7 = users.token_info(handler.headers.get("X-Token") or "")
         last7 = int((qs.get("last") or ["0"])[0])
         ths = lp.LIVE_THINK.get(cl7["login"] if cl7 else "", [])
-        auth.json(handler, {"toks": ths[last7:], "last": len(ths)})
+        auth.json_response(handler, {"toks": ths[last7:], "last": len(ths)})
         return True
 
     if p == "/livesteps":
         cl4 = users.token_info(handler.headers.get("X-Token") or "")
         last = int((qs.get("last") or ["0"])[0])
         lines = lp.LIVE.get(cl4["login"] if cl4 else "", [])
-        auth.json(handler, {"lines": lines[last:], "last": len(lines)})
+        auth.json_response(handler, {"lines": lines[last:], "last": len(lines)})
         return True
 
     if p == "/fleet/info":
         if not users.token_info(handler.headers.get("X-Token") or ""):
-            auth.json(handler, {"error": "нужен вход"}, 401)
+            auth.json_response(handler, {"error": "нужен вход"}, 401)
             return True
-        auth.json(handler, {"tail": _trail_tail(10)})
+        auth.json_response(handler, {"tail": _trail_tail(10)})
         return True
 
     if p == "/api/models":
         if not users.token_info(handler.headers.get("X-Token") or ""):
-            auth.json(handler, {"error": "нужен вход", "models": []})
+            auth.json_response(handler, {"error": "нужен вход", "models": []})
             return True
         try:
             ms = panel.models() or []
         except Exception:
             ms = []
-        auth.json(handler, {"models": sorted(ms), "current": settings.get("llm_model"),
+        auth.json_response(handler, {"models": sorted(ms), "current": settings.get("llm_model"),
                             "num_ctx": settings.get("num_ctx"), "error": None})
         return True
 
     if p == "/api/rules":
         if not users.token_info(handler.headers.get("X-Token") or ""):
-            auth.json(handler, {"error": "нужен вход", "files": []})
+            auth.json_response(handler, {"error": "нужен вход", "files": []})
             return True
         try:
             files = lp.rules_state()
             text = lp.load_rules()
         except Exception as e:
-            auth.json(handler, {"error": "правила не прочитаны: %s" % e, "files": []})
+            auth.json_response(handler, {"error": "правила не прочитаны: %s" % e, "files": []})
             return True
         try:
             lim = int(settings.get("rules_max_chars") or 12000)
         except Exception:
             lim = 12000
-        auth.json(handler, {"files": files, "chars": len(text), "limit": lim,
+        auth.json_response(handler, {"files": files, "chars": len(text), "limit": lim,
                             "preview": text[:6000], "error": None})
         return True
 
@@ -220,30 +217,30 @@ def handle_post(handler, p, b):
         return False
 
     if p == "/login":
-        auth.json(handler, users.check_login(b.get("login"), b.get("pw") or b.get("password")) or {"ok": False})
+        auth.json_response(handler, users.check_login(b.get("login"), b.get("pw") or b.get("password")) or {"ok": False})
         return True
 
     if p == "/register":
         reg = auth.client(handler, b)
         if not reg or not users.is_admin(reg):
-            auth.json(handler, {"error": "регистрация — только админ"}, 403)
+            auth.json_response(handler, {"error": "регистрация — только админ"}, 403)
             return True
         okf = users.add_user(b.get("login"), b.get("pw") or b.get("password"), b.get("role") or "Инженер")
-        auth.json(handler, {"msg": "пользователь создан" if okf else "логин занят или пустой"})
+        auth.json_response(handler, {"msg": "пользователь создан" if okf else "логин занят или пустой"})
         return True
 
     cl = auth.client(handler, b)
     if not cl:
-        auth.json(handler, {"error": "нужен вход"}, 401)
+        auth.json_response(handler, {"error": "нужен вход"}, 401)
         return True
 
     if p == "/ask_cancel":
         lp.cancel(cl)
-        auth.json(handler, {"ok": True, "msg": "стоп принят"})
+        auth.json_response(handler, {"ok": True, "msg": "стоп принят"})
         return True
 
     if p == "/ask":
-        auth.json(handler, lp.ask(b.get("q") or "", cl, b.get("image"), mode=b.get("mode")))
+        auth.json_response(handler, lp.ask(b.get("q") or "", cl, b.get("image"), mode=b.get("mode")))
         return True
 
     if p == "/ask_stream":
@@ -309,30 +306,30 @@ def handle_post(handler, p, b):
 
     if p == "/approve":
         if not users.is_admin(cl):
-            auth.json(handler, {"error": "подтверждение операции — только админ"}, 403)
+            auth.json_response(handler, {"error": "подтверждение операции — только админ"}, 403)
             return True
-        auth.json(handler, lp.do_approve(b.get("pid"), b.get("ok")))
+        auth.json_response(handler, lp.do_approve(b.get("pid"), b.get("ok")))
         return True
 
     if p == "/setmodel":
         if not users.is_admin(cl):
-            auth.json(handler, {"error": "смена модели — только админ"}, 403)
+            auth.json_response(handler, {"error": "смена модели — только админ"}, 403)
             return True
         ok_names = panel.models()
         want = b.get("model") or ""
         if want not in ok_names:
-            auth.json(handler, {"ok": False, "error": "нет такой модели", "models": ok_names}, 400)
+            auth.json_response(handler, {"ok": False, "error": "нет такой модели", "models": ok_names}, 400)
             return True
         settings.set_val("llm_model", want)
-        auth.json(handler, {"ok": True})
+        auth.json_response(handler, {"ok": True})
         return True
 
     if p == "/setauto":
         if not users.is_admin(cl):
-            auth.json(handler, {"error": "настройки — только админ"}, 403)
+            auth.json_response(handler, {"error": "настройки — только админ"}, 403)
             return True
         settings.set_val("auto_mode", 1 if b.get("on") else 0)
-        auth.json(handler, {"ok": True})
+        auth.json_response(handler, {"ok": True})
         return True
 
     if p == "/feedback":
@@ -347,33 +344,33 @@ def handle_post(handler, p, b):
             c.commit()
             c.close()
         except Exception as e:
-            auth.json(handler, {"ok": False, "msg": "оценка не сохранена: %s" % e}, 500)
+            auth.json_response(handler, {"ok": False, "msg": "оценка не сохранена: %s" % e}, 500)
             return True
-        auth.json(handler, {"ok": True, "msg": "оценка сохранена"})
+        auth.json_response(handler, {"ok": True, "msg": "оценка сохранена"})
         return True
 
     if p == "/setcfg":
         if (b.get("key") or "") in settings.PERSONAL_KEYS:
             settings.set_for(cl, b.get("key"), b.get("value"))
-            auth.json(handler, {"ok": True})
+            auth.json_response(handler, {"ok": True})
             return True
         if not users.is_admin(cl):
-            auth.json(handler, {"error": "настройки — только админ"}, 403)
+            auth.json_response(handler, {"error": "настройки — только админ"}, 403)
             return True
         settings.set_val(b.get("key"), b.get("value"))
         lp._SYS_CACHE.clear()
-        auth.json(handler, {"ok": True})
+        auth.json_response(handler, {"ok": True})
         return True
 
     if p == "/setrules":
         if not users.is_admin(cl):
-            auth.json(handler, {"error": "правила — только админ"}, 403)
+            auth.json_response(handler, {"error": "правила — только админ"}, 403)
             return True
         files = b.get("files")
         if isinstance(files, str):
             files = [x.strip() for x in files.split(";") if x.strip()]
         if not isinstance(files, list):
-            auth.json(handler, {"error": "files должен быть списком путей"}, 400)
+            auth.json_response(handler, {"error": "files должен быть списком путей"}, 400)
             return True
         settings.set_val("rules_files", [str(x).strip() for x in files if str(x).strip()])
         if b.get("max_chars"):
@@ -381,11 +378,11 @@ def handle_post(handler, p, b):
         try:
             lp._RULES_CACHE["sig"] = None
         except Exception as e:
-            auth.json(handler, {"ok": True, "files": settings.get("rules_files"),
+            auth.json_response(handler, {"ok": True, "files": settings.get("rules_files"),
                                 "warning": "правила не пересчитаны: %s" % e})
             return True
         lp._SYS_CACHE.clear()
-        auth.json(handler, {"ok": True, "files": settings.get("rules_files")})
+        auth.json_response(handler, {"ok": True, "files": settings.get("rules_files")})
         return True
 
     if p == "/history/clear":
@@ -395,9 +392,9 @@ def handle_post(handler, p, b):
             c.commit()
             c.close()
         except Exception as e:
-            auth.json(handler, {"ok": False, "error": "не очищено: %s" % e}, 500)
+            auth.json_response(handler, {"ok": False, "error": "не очищено: %s" % e}, 500)
             return True
-        auth.json(handler, {"ok": True, "msg": "история сессии очищена"})
+        auth.json_response(handler, {"ok": True, "msg": "история сессии очищена"})
         return True
 
     if p == "/session/handover":
@@ -426,9 +423,9 @@ def handle_post(handler, p, b):
                 fh.write("\n".join(lines))
         except Exception as e:
             core.log("эстафета: ошибка %s: %s" % (type(e).__name__, e))
-            auth.json(handler, {"ok": False, "error": "эстафета не записана: %s" % e}, 500)
+            auth.json_response(handler, {"ok": False, "error": "эстафета не записана: %s" % e}, 500)
             return True
-        auth.json(handler, {"ok": True, "path": f_path, "lines": len(rows),
+        auth.json_response(handler, {"ok": True, "path": f_path, "lines": len(rows),
                             "msg": "эстафета записана: %s" % f_path})
         return True
 
@@ -437,68 +434,68 @@ def handle_post(handler, p, b):
         if prof:
             prof = dict(prof)
             prof["can_manage"] = users.can_manage_users(cl)
-        auth.json(handler, prof or {"error": "нет профиля"})
+        auth.json_response(handler, prof or {"error": "нет профиля"})
         return True
 
     if p == "/setname":
         okf, msg = users.update_display_name(cl, b.get("name"))
-        auth.json(handler, {"ok": okf, "msg": msg})
+        auth.json_response(handler, {"ok": okf, "msg": msg})
         return True
 
     if p == "/setpw":
         okf, msg = users.change_password(cl, b.get("old") or "", b.get("new") or "")
-        auth.json(handler, {"ok": okf, "msg": msg})
+        auth.json_response(handler, {"ok": okf, "msg": msg})
         return True
 
     if p == "/chat/send":
-        auth.json(handler, chat_tools.chat_send(cl, b.get("text")))
+        auth.json_response(handler, chat_tools.chat_send(cl, b.get("text")))
         return True
 
     if p == "/chat/poll":
-        auth.json(handler, {"msgs": chat_tools.chat_poll(b.get("last") or 0)})
+        auth.json_response(handler, {"msgs": chat_tools.chat_poll(b.get("last") or 0)})
         return True
 
     if p == "/admin/users":
         if not users.can_manage_users(cl):
-            auth.json(handler, {"error": "нет прав"}, 403)
+            auth.json_response(handler, {"error": "нет прав"}, 403)
             return True
         op = b.get("op")
         if op == "list":
-            auth.json(handler, {"users": users.list_users(), "roles": users.ROLES})
+            auth.json_response(handler, {"users": users.list_users(), "roles": users.ROLES})
             return True
         if op == "role":
             okf, msg = users.admin_set_role(b.get("login") or "", b.get("role") or "")
-            auth.json(handler, {"ok": okf, "msg": msg})
+            auth.json_response(handler, {"ok": okf, "msg": msg})
             return True
         if op == "add":
             okf = users.add_user(b.get("login") or "", b.get("pw") or b.get("password") or "", b.get("role") or "Инженер")
-            auth.json(handler, {"ok": okf, "msg": "создан" if okf else "логин занят или пустой"})
+            auth.json_response(handler, {"ok": okf, "msg": "создан" if okf else "логин занят или пустой"})
             return True
         if op == "delete":
             lg = (b.get("login") or "").strip()
             if not lg:
-                auth.json(handler, {"ok": False, "msg": "логин пустой"}, 400)
+                auth.json_response(handler, {"ok": False, "msg": "логин пустой"}, 400)
                 return True
             if lg == cl:
-                auth.json(handler, {"ok": False, "msg": "нельзя удалить самого себя"}, 400)
+                auth.json_response(handler, {"ok": False, "msg": "нельзя удалить самого себя"}, 400)
                 return True
             us = users.list_users()
             tgt = [x for x in us if x.get("login") == lg]
             if not tgt:
-                auth.json(handler, {"ok": False, "msg": "логин %s не найден" % lg}, 404)
+                auth.json_response(handler, {"ok": False, "msg": "логин %s не найден" % lg}, 404)
                 return True
             adm = [x for x in us if x.get("role") == "Администратор" and x.get("login") != lg]
             if tgt[0].get("role") == "Администратор" and not adm:
-                auth.json(handler, {"ok": False, "msg": "нельзя удалить последнего администратора"}, 400)
+                auth.json_response(handler, {"ok": False, "msg": "нельзя удалить последнего администратора"}, 400)
                 return True
             okf = users.admin_delete_user(lg)
-            auth.json(handler, {"ok": okf, "msg": ("пользователь %s удалён" % lg) if okf else "ошибка удаления"})
+            auth.json_response(handler, {"ok": okf, "msg": ("пользователь %s удалён" % lg) if okf else "ошибка удаления"})
             return True
         if op == "resetpw":
             okf, msg = users.admin_reset_password(b.get("login") or "", b.get("pw") or b.get("password") or "")
-            auth.json(handler, {"ok": okf, "msg": msg})
+            auth.json_response(handler, {"ok": okf, "msg": msg})
             return True
-        auth.json(handler, {"error": "неизвестная op"}, 400)
+        auth.json_response(handler, {"error": "неизвестная op"}, 400)
         return True
 
     return False

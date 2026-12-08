@@ -65,31 +65,18 @@ def h_status(cmd, api):
 
 # ---------- E: реестр (read) ----------
 def h_registry(cmd, api):
-    d = _engine(api)
-    reg = d.registry(as_text=False)
-    return {'ok': True, 'count': len(reg),
-            'checks': [{'id': c.get('id'), 'title': c.get('title'), 'scope': c.get('scope'),
-                        'severity': c.get('severity')} for c in reg]}
+    reg = _engine(api).registry(as_text=False)
+    return {'ok': True, 'count': len(reg), 'checks': reg}
 
 
 # ---------- E: прогон (read) ----------
 def h_run(cmd, api):
     """Единый прогон проверок дома. Read-only (кроме отчёта по флагу report)."""
     d = _engine(api)
-    scope = cmd.get('scope') or ''
-    only = cmd.get('only') or ''
-    res = d.checks_run(scope=scope, only=only, as_json=True)
-    report = None
+    res = d.checks_run(scope=cmd.get('scope') or '', only=cmd.get('only') or '', as_json=True)
     if cmd.get('report'):
-        report = d.write_report(res)
-    rows = res.get('rows', [])
-    return {'ok': True, 'scope': res.get('scope'), 'checks': res.get('checks'),
-            'passed': res.get('passed'), 'failed_checks': res.get('failed_checks'),
-            'items': res.get('items'), 'failed_items': res.get('failed_items'),
-            'percent': res.get('percent'), 'secs': round(res.get('secs', 0), 2),
-            'rows': [{'id': r.get('id'), 'title': r.get('title'), 'scope': r.get('scope'),
-                      'ok': r.get('ok'), 'detail': r.get('detail')} for r in rows],
-            'report': report}
+        res['report'] = d.write_report(res)
+    return {'ok': True, **res}
 
 
 # ---------- D: логи ----------

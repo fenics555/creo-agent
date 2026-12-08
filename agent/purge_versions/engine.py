@@ -1,5 +1,6 @@
 import os, sys, argparse, shutil, json, time, datetime, re, subprocess
 from pathlib import Path
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 
 EXTS = {'.prt', '.asm', '.drw', '.frm', '.lay', '.sec'}
 
@@ -17,7 +18,7 @@ class Lock:
                 if p_s:
                     p = int(p_s)
                     cmd = f'tasklist /FI "PID eq {p}"'
-                    output = subprocess.check_output(cmd, shell=True).decode(errors='ignore')
+                    output = subprocess.check_output(cmd, shell=True, creationflags=CREATE).decode(errors='ignore')
                     if str(p) in output: return False, f"Locked by {p}"
             except: pass
         self.p.write_text(str(os.getpid()))

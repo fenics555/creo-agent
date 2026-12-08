@@ -132,12 +132,52 @@
         android:checked="true"
         android:textColor="#E2E8F0" />
 
+    <TextView
+        android:id="@+id/profile_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/bypass_ru_switch"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="12dp"
+        android:text="@string/profile_label"
+        android:textColor="#E2E8F0" />
+
+    <RadioGroup
+        android:id="@+id/profile_group"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/profile_label"
+        android:layout_centerHorizontal="true"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/profile_dpi"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/profile_dpi"
+            android:textColor="#E2E8F0" />
+
+        <RadioButton
+            android:id="@+id/profile_t01"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/profile_t01"
+            android:textColor="#E2E8F0" />
+
+        <RadioButton
+            android:id="@+id/profile_t02"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/profile_t02"
+            android:textColor="#E2E8F0" />
+    </RadioGroup>
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/node_import_button"
         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@+id/bypass_ru_switch"
+        android:layout_below="@+id/profile_group"
         android:layout_centerHorizontal="true"
         android:layout_marginTop="12dp"
         android:textAllCaps="false"
@@ -156,4 +196,16 @@
         android:textColor="#93C5FD"
         android:text="@string/export_link" />
 
-    </RelativeLayout>
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/t02_import_button"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@+id/export_button"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="12dp"
+        android:textAllCaps="false"
+        android:textColor="#93C5FD"
+        android:text="@string/t02_import_label" />
+
+</RelativeLayout>

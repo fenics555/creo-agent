@@ -13,6 +13,7 @@
 """
 import socket
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import threading
 import tkinter as tk
@@ -160,7 +161,8 @@ class App:
             self.proc = subprocess.Popen([sys.executable, str(SERVER), "--port", str(int(self.var_port.get())),
                                           "--bind", self.var_bind.get()],
                                          cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                         text=True, encoding="utf-8", errors="replace", bufsize=1)
+                                         text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                         creationflags=CREATE)
         except Exception as e:
             return self.log("не запустить: %s\n" % e)
 
@@ -180,7 +182,8 @@ class App:
     def stop(self):
         if self.proc:
             try:
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True,
+                               creationflags=CREATE)
             except Exception as e:
                 self.log("не остановить: %s\n" % e)
         else:

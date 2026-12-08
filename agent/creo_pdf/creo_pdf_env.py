@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -46,7 +47,8 @@ def _reg_install_dir():
     """InstallDir из реестра Windows."""
     try:
         p = subprocess.run(["reg", "query", r"HKLM\SOFTWARE\PTC\PTC Creo Parametric", "/s"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=25, creationflags=CREATE)
     except Exception:
         return ""
     for line in (p.stdout or "").splitlines():
@@ -71,7 +73,8 @@ def _reg_installs():
     out = []
     try:
         p = subprocess.run(["reg", "query", r"HKLM\SOFTWARE\PTC\PTC Creo Parametric", "/s"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=25, creationflags=CREATE)
     except Exception:
         return out
     ver, rec = None, {}
@@ -265,7 +268,7 @@ def find_java():
             return os.path.join(v, "bin"), "%s=%s" % (env, v)
     try:
         w = subprocess.run(["where", "javac.exe"], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=15)
+                           encoding="utf-8", errors="replace", timeout=15, creationflags=CREATE)
         for line in (w.stdout or "").splitlines():
             line = line.strip()
             if line and os.path.isfile(line):

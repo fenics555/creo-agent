@@ -9,6 +9,7 @@
 """
 import os
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import time
 import threading
@@ -180,7 +181,8 @@ class App:
     def check_creo(self):
         try:
             out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq parametric.exe"],
-                                 capture_output=True, text=True, encoding="cp866", errors="replace").stdout
+                                 capture_output=True, text=True, encoding="cp866", errors="replace",
+                                 creationflags=CREATE).stdout
             ok = "parametric.exe" in out
             self.log("[Creo] %s\n" % ("запущен ✓" if ok else "НЕ найден — большинство режимов не сработает"))
         except Exception as e:
@@ -219,7 +221,8 @@ class App:
             try:
                 self.proc = subprocess.Popen(args, cwd=str(HERE), stdout=subprocess.PIPE,
                                              stderr=subprocess.STDOUT, text=True,
-                                             encoding="utf-8", errors="replace", bufsize=1)
+                                              encoding="utf-8", errors="replace", bufsize=1,
+                                              creationflags=CREATE)
                 _t0 = time.time()
                 for line in self.proc.stdout:
                     self.root.after(0, self.log, line)
@@ -235,7 +238,8 @@ class App:
     def stop(self):
         try:
             if self.proc:
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True,
+                               creationflags=CREATE)
                 self.log("\nпроцесс остановлен по кнопке СТОП\n")
         except Exception as e:
             self.log("не остановить: %s\n" % e)

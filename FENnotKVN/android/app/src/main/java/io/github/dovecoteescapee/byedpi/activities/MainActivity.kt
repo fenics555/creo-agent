@@ -170,22 +170,30 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.nodeImportButton.setOnClickListener {
-            val input = EditText(this)
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.node_import_label)
-                .setView(input)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val value = input.text.toString().trim()
-                    if (validateNodeInput(value)) {
-                        getPreferences().edit().putString("node_key", value).apply()
-                    } else {
-                        Toast.makeText(this, R.string.node_import_invalid, Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            promptImport("node_key", R.string.node_import_label)
+        }
+        binding.t02ImportButton.setOnClickListener {
+            promptImport("t02_key", R.string.t02_import_label)
         }
         binding.exportButton.setOnClickListener { exportNodeLink() }
+
+        // LIBBOX_T01_ANDROID_20261207 — выбор режима: DPI (ciadpi) | T01 | T02 (встроенный sing-box)
+        binding.profileGroup.check(
+            when (getPreferences().getString("tunnel_profile", "dpi")) {
+                "t01" -> R.id.profile_t01
+                "t02" -> R.id.profile_t02
+                else -> R.id.profile_dpi
+            }
+        )
+        binding.profileGroup.setOnCheckedChangeListener { _, checkedId ->
+            val value = when (checkedId) {
+                R.id.profile_t01 -> "t01"
+                R.id.profile_t02 -> "t02"
+                else -> "dpi"
+            }
+            getPreferences().edit().putString("tunnel_profile", value).apply()
+            updateStatus()
+        }
 
         runCatching {
             if (StrategyRepository.load(this).isNotEmpty() &&
@@ -287,6 +295,31 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    private fun promptImport(prefKey: String, titleRes: Int) {
+        val input = EditText(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(titleRes)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val value = input.text.toString().trim()
+                if (validateNodeInput(value)) {
+                    getPreferences().edit().putString(prefKey, value).apply()
+                } else {
+                    Toast.makeText(this, R.string.node_import_invalid, Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun profileLabel(preferences: android.content.SharedPreferences): String =
+        when (preferences.getString("tunnel_profile", "dpi")) {
+            "t01" -> "T01"
+            "t02" -> "T02"
+            else -> preferences.getString("active_strategy", null)
+                ?: getString(R.string.strategy_none)
+        }
 
     private fun start() {
         // ANIM_STATES_20261205 — ACTIVE_STD: при старте планета «дышит» (Подключение), затем ACTIVE
@@ -391,11 +424,8 @@ class MainActivity : AppCompatActivity() {
         val proxyPort = preferences.getStringNotNull("byedpi_proxy_port", "1080")
         binding.proxyAddress.text = getString(R.string.proxy_address, proxyIp, proxyPort)
 
-        val activeStrategy = preferences.getString("active_strategy", null)
-        binding.strategyText.text = getString(
-            R.string.strategy_result,
-            activeStrategy ?: getString(R.string.strategy_none)
-        )
+        val activeLabel = profileLabel(preferences)
+        binding.strategyText.text = getString(R.string.strategy_result, activeLabel)
 
         when (status) {
             AppStatus.Halted -> {
@@ -410,10 +440,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             AppStatus.Running -> {
-                binding.statusText.text = getString(
-                    R.string.status_protecting,
-                    activeStrategy ?: getString(R.string.strategy_none)
-                )
+                binding.statusText.text = getString(R.string.status_protecting, activeLabel)
                 when (mode) {
                     Mode.VPN -> binding.statusButton.setText(R.string.vpn_disconnect)
                     Mode.Proxy -> binding.statusButton.setText(R.string.proxy_stop)

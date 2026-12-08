@@ -7,6 +7,7 @@
 """
 import os
 import subprocess
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 
 HERE = r"D:\AI\tools\agent\plm_reader"
@@ -23,7 +24,7 @@ MODULES = [
 fails = []
 for m in MODULES:
     r = subprocess.run([sys.executable, "-c", "import " + m], cwd=HERE,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, creationflags=CREATE)
     ok = (r.returncode == 0)
     print("%-22s %s" % (m, "OK" if ok else "FAIL"))
     if not ok:

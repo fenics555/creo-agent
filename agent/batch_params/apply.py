@@ -48,11 +48,12 @@ def creoson_ready(timeout=3):
         s.close()
     try:
         import subprocess
+        CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
         # КОДИРОВКА: tasklist в cp866, а дефолт utf-8 роняет reader-thread с
         # UnicodeDecodeError и stdout приходит None (живой факт 03.10.2026).
         ps = subprocess.run(["tasklist", "/FI", "IMAGENAME eq parametric.exe"],
                             capture_output=True, text=True, encoding="cp866",
-                            errors="replace", timeout=20)
+                            errors="replace", timeout=20, creationflags=CREATE)
         out = ps.stdout or ""
         if "parametric.exe" not in out:
             return False, ("CREOSON отвечает, но Creo не запущен (parametric.exe нет). "

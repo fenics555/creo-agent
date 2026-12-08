@@ -114,6 +114,46 @@ for _where, _txt, _what in (('index.html', _idx, 'wiz_pdf'), ('app.js', _app, 'w
         print('%s: устаревшее не убрано: %s' % (_where, _what))
         bad = True
 
+# ===== UP-017.3 (нога 12, шаг 3.2, 08.12.2026): витрина ui\subprograms.html =====
+import shutil as _sh
+import subprocess as _sp2
+SUB = UI / 'subprograms.html'
+URN = _P(r'D:\AI\log\urn\cline')
+if not SUB.exists():
+    print('НЕТ ФАЙЛА: %s' % SUB)
+    bad = True
+else:
+    _sub = SUB.read_text(encoding='utf-8', errors='replace')
+    if '<script>' not in _sub:
+        print('subprograms.html: нет inline-JS — страница не загрузится')
+        bad = True
+    else:
+        _js = _js_parts(SUB)
+        try:
+            URN.mkdir(parents=True, exist_ok=True)
+            _tmp = URN / 'leg12_step3_2_subprograms_inline.js'
+            _tmp.write_text(_js, encoding='utf-8')
+            _node = _sh.which('node')
+            if _node:
+                r = _sp2.run([_node, '--check', str(_tmp)], capture_output=True, text=True, timeout=30)
+                if r.returncode != 0:
+                    print('subprograms.html: node --check inline-JS не прошёл — %s' % ((r.stderr or r.stdout)[:300],))
+                    bad = True
+                else:
+                    print('subprograms.html: node --check inline-JS PASS')
+            else:
+                _err = _balance(_js)
+                if _err:
+                    print('subprograms.html: JS не сбалансирован — %s' % _err)
+                    bad = True
+        except Exception as e:
+            print('subprograms.html: inline-JS check aborted - %s' % e)
+            bad = True
+    for _anchor in ('fetchList', 'fetchSettings', 'fetchDb', 'fetchReports', 'fetchExport', 'fetchRun', 'fetchApply'):
+        if _anchor not in _sub:
+            print('subprograms.html: пропал якорь fetch: %s' % _anchor)
+            bad = True
+
 if not bad:
     print('ALL GREEN (экранирование, баланс JS, опорные элементы витрины)')
 else:

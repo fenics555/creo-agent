@@ -1131,6 +1131,7 @@ function loadDiag() {
     }).join('') || '<div class="empty">отчётов нет</div>';
   });
   loadDiagLog();
+  loadSelfDiag();
 }
 function loadDiagLog() {
   var prog = DIAG_PROG || 'agent';
@@ -1142,6 +1143,59 @@ function loadDiagLog() {
     var m = (d.data && d.data.matches) ? d.data.matches : [];
     el.textContent = (m.length ? m.join('\n') : tail.join('\n'));
   });
+}
+
+/* ---------- самодиагностика витрины: ручки контракта реестра (UP-009) ---------- */
+var SELF_PORTS = ['ollama', 'router', 'creoson'];
+var SELF_GET = ['/health', '/api/contract', '/api/checks', '/api/checks/reports'];
+var SELF_POST = ['/api/checks/run'];
+function noteSelf(txt) {
+  var el = $('diag-out');
+  if (el) el.textContent = 'Самодиагностика: ' + txt;
+}
+function isSelfPath(p) { return SELF_GET.indexOf(p) >= 0 || SELF_POST.indexOf(p) >= 0; }
+function renderContract(d) {
+  var el = $('diag-contract');
+  if (!el) return;
+  var rows = [];
+  Object.keys(d.levels_get || {}).forEach(function (p) { rows.push(['GET', p, d.levels_get[p]]); });
+  Object.keys(d.levels_post || {}).forEach(function (p) { rows.push(['POST', p, d.levels_post[p]]); });
+  Object.keys(d.aliases_get || {}).forEach(function (p) { rows.push(['GET', p, 'алиас → ' + d.aliases_get[p]]); });
+  el.innerHTML = rows.map(function (r) {
+    return '<div class="item"><div class="grow"><div class="name" style="color:' +
+      (isSelfPath(r[1]) ? 'var(--text)' : 'var(--muted)') + '">' + esc(r[0] + ' ' + r[1] + ' → ' + r[2]) +
+      '</div></div></div>';
+  }).join('') || '<div class="empty">реестр пуст</div>';
+}
+function renderSelfChecks(d) {
+  var el = $('diag-selfchecks');
+  if (!el) return;
+  var list = d.checks || [];
+  el.innerHTML = list.map(function (c) {
+    return '<div class="item"><div class="grow"><div class="name">' + esc(c.id) + '</div>' +
+      '<div class="d">' + esc(c.title) + ' · область ' + esc(c.scope) + ' · важность ' + esc(c.severity) + '</div></div></div>';
+  }).join('') || '<div class="empty">проверок нет</div>';
+}
+function loadSelfDiag() {
+  if (!hasToken()) { noteSelf('нужен токен'); return; }
+  api('/api/contract', null, renderContract, function (e) { noteSelf('контракт: ' + (e.error || 'отказ')); });
+  api('/api/checks', null, renderSelfChecks, function (e) { noteSelf('проверки: ' + (e.error || 'отказ')); });
+  api('/health', null, function (d) {
+    if (d.error) { noteSelf('health: ' + d.error); return; }
+    var ports = [];
+    Object.keys(d).forEach(function (k) { if (SELF_PORTS.indexOf(k) >= 0) ports.push(k + '=' + (d[k] ? 'жив' : 'нет')); });
+    noteSelf('health жив' + (ports.length ? ' · ' + ports.join(' ') : ''));
+  }, function (e) { noteSelf('health: ' + (e.error || 'отказ')); });
+}
+function runChecksContract() {
+  if (!hasToken()) { noteSelf('нужен токен'); return; }
+  noteSelf('прогон: POST /api/checks/run …');
+  api('/api/checks/run', { report: true }, function (d) {
+    if (d.error) { noteSelf('ОТКАЗ: ' + d.error); return; }
+    var bad = (d.rows || []).filter(function (r) { return !r.ok; }).map(function (r) { return r.id; });
+    noteSelf('прогон ' + d.passed + '/' + d.checks + ' (' + (d.percent == null ? '—' : d.percent.toFixed(0) + ' %') +
+      ')' + (bad.length ? ' · провалы: ' + bad.join(', ') : '') + ' · отчёт: ' + (d.report || 'не писан'));
+  }, function (e) { noteSelf('ОТКАЗ: ' + (e.error || 'нет прав')); });
 }
 
 /* ---------- вход ---------- */
@@ -1214,7 +1268,7 @@ window.addEventListener('DOMContentLoaded', function () {
   $('settings-refresh').addEventListener('click', loadSettings);
   var msel = $('model-select'); if (msel) msel.addEventListener('change', modelChanged);
   var cms = $('chat-mode'); if (cms) cms.addEventListener('change', modeChanged);
-  var run = $('run-checks'); if (run) run.addEventListener('click', function () { maintRun('checks_run', { scope: '' }, 'Проверки дома'); });
+  var run = $('run-checks'); if (run) run.addEventListener('click', runChecksContract);
   var cl = $('btn-checks-list'); if (cl) cl.addEventListener('click', function () { maintRun('checks_list', {}, 'Список проверок'); });
   var gs = $('btn-git-status'); if (gs) gs.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
   var gp = $('btn-git-pull'); if (gp) gp.addEventListener('click', function () { maintRun('git_pull', {}, 'Обновление (git pull)'); });
@@ -1232,6 +1286,7 @@ window.addEventListener('DOMContentLoaded', function () {
   $('chart-kind').addEventListener('change', renderChart);
   $('chart-col').addEventListener('change', renderChart);
   $('diag-refresh').addEventListener('click', loadDiag);
+  var ds = $('diag-selfdiag-btn'); if (ds) ds.addEventListener('click', loadSelfDiag);
   $('diag-log-run').addEventListener('click', loadDiagLog);
   $('db-select').addEventListener('change', loadDb);
   $('diag-prog').addEventListener('change', function (e) { DIAG_PROG = e.target.value; loadDiagLog(); });

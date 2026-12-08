@@ -49,9 +49,9 @@
       "mtu": 1280,
       "address": [
         "172.16.0.2/32",
-        "2606:4700:110:833f:1692:10fe:b8fa:853a/128"
+        "2606:4700:110:83c3:d049:3f25:fd70:543/128"
       ],
-      "private_key": "aA3kB5DFgcJ9/Ecbx4tAi3dg5WYPKeKBXpoyqMMa+m4=",
+      "private_key": "UM1y1KKty0JHw3gkjCvvijJKANT7bZuLlrPaL//Q52A=",
       "peers": [
         {
           "address": "engage.cloudflareclient.com",

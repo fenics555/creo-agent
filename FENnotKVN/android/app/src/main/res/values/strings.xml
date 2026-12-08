@@ -95,4 +95,11 @@
     <string name="node_import_hint">Введите ключ/ссылку узла T01: vless://…, trojan://… или .conf</string>
     <string name="node_import_label">Импорт узла T01 (vless:// / trojan:// / .conf)</string>
     <string name="node_import_invalid">Невалидный ввод узла</string>
+    <string name="profile_label">Режим</string>
+    <string name="profile_dpi">DPI (C02/C03)</string>
+    <string name="profile_t01">T01 (туннель)</string>
+    <string name="profile_t02">T02 (полный туннель)</string>
+    <string name="t02_import_label">Импорт узла T02 (vless:// / trojan:// / .conf)</string>
+    <string name="t02_import_hint">Введите ключ/ссылку узла T02: vless://…, trojan://… или .conf</string>
+    <string name="status_profile">РЕЖИМ: %1$s</string>
 </resources>

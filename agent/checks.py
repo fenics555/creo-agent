@@ -18,6 +18,7 @@ r"""checks.py — КАРКАС ПРОВЕРОК И ЕДИНЫЙ ПРОГОН (в
 ОБЁРТКИ: старая проверка подключается функцией, которая зовёт её движок. Старый запуск
 (`hol_check.bat`, `config_audit.bat`) продолжает работать как раньше — это требование плана.
 """
+import ast
 import io
 import re
 import shutil
@@ -100,6 +101,93 @@ def _run_services():
     return _res(res["ok"], len(res["services"]) + 1, failed, 0,
                 "служб %d, agent.pid %s" % (len(res["services"]),
                                             "OK" if ap["ok"] else "ПРОВАЛ"), items)
+
+
+_SUB_FNS = {"run", "call", "check_output", "check", "Popen"}
+
+
+def _hidden_run_ast(text):
+    """UP-017.11 (нога 13, шаг 2): точный AST-разбор вместо эвристики «строка+6».
+    Возвращает [(строка, вид)], вид: 'start' — cmd /c start в строковой константе,
+    'subprocess' — вызов subprocess без creationflags. Комментарии и упоминания в
+    строках ложных провалов не дают; многострочный вызов считается по узлу вызова.
+    Константа-флаг (X = getattr(subprocess, "CREATE_NO_WINDOW", 0) или X = subprocess.CREATE_NO_WINDOW)
+    распознаётся; creationflags с нерезолвленным значением — не провал (паритет со старым)."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    consts = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and "CREATE_NO_WINDOW" in ast.dump(node.value):
+            for tg in node.targets:
+                if isinstance(tg, ast.Name):
+                    consts.add(tg.id)
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[-1] == "subprocess":
+            for a in node.names:
+                if a.name in _SUB_FNS:
+                    imported.add(a.asname or a.name)
+    hits = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, str) and "cmd /c start" in node.value.lower():
+                hits.append((node.lineno, "start"))
+            continue
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        is_sub = ((isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name)
+                   and f.value.id == "subprocess" and f.attr in _SUB_FNS)
+                  or (isinstance(f, ast.Name) and f.id in imported))
+        if not is_sub:
+            continue
+        flags = next((k for k in node.keywords if k.arg == "creationflags"), None)
+        if flags is None:
+            hits.append((node.lineno, "subprocess"))
+        elif "CREATE_NO_WINDOW" not in ast.dump(flags.value) and not (
+                isinstance(flags.value, ast.Name) and flags.value.id in consts):
+            hits.append((node.lineno, "subprocess"))
+    return hits
+
+
+@check("hidden_run", "Скрытый запуск инструментов: нет cmd /c start и subprocess без CREATE_NO_WINDOW",
+       "check", "house", "error")
+def _run_hidden_run():
+    """08.12.2026 (нога 12, шаг 3.2): стандарт D:\\AI\\repo\\Python\\SKILL_python_hidden_run.md —
+    запуск инструментов только скрыто (CREATE_NO_WINDOW); запрещены `cmd /c start` и subprocess
+    без CREATE_NO_WINDOW. Скан только папок подпрограмм (есть tool.json), только чтение (*.py, *.bat).
+    Провал = найденное нарушение с адресом файл:строка. Эвристика «строка+6» снята
+    (UP-017.11, нога 13, шаг 2): subprocess — точный AST-разбор (_hidden_run_ast);
+    cmd /c start в .py — по строковым константам, в .bat — построчно."""
+    skip = {"__pycache__", "data", "dev", "TEST", "work", "ui", "_disabled"}
+    progs = [d for d in sorted(AGENT.iterdir())
+             if d.is_dir() and d.name not in skip and (d / "tool.json").exists()]
+    items = []
+    checked = 0
+    for d in progs:
+        for p in sorted(d.rglob("*")):
+            if not p.is_file() or p.suffix.lower() not in (".py", ".bat"):
+                continue
+            try:
+                t = p.read_text(encoding="utf-8-sig", errors="replace")
+            except Exception:
+                continue
+            checked += 1
+            if p.suffix.lower() == ".bat":
+                for i, line in enumerate(t.splitlines(), 1):
+                    if "cmd /c start" in line.lower():
+                        items.append({"icon": "❌", "verdict": "error",
+                                      "what": "%s:%d — cmd /c start" % (p.relative_to(AGENT), i)})
+                continue
+            for i, kind in sorted(_hidden_run_ast(t)):
+                what = "cmd /c start" if kind == "start" else "subprocess без CREATE_NO_WINDOW"
+                items.append({"icon": "❌", "verdict": "error",
+                              "what": "%s:%d — %s" % (p.relative_to(AGENT), i, what)})
+    return _res(not items, checked, len(items), 0,
+                "папок подпрограмм %d, файлов %d, нарушений %d"
+                % (len(progs), checked, len(items)), items)
 
 
 @check("db_size", "Размер баз в норме (нет раздувания)", "check", "house", "warn",

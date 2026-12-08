@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """QA regression runner for CREO-AGENT. Stdlib only."""
 import urllib.request, json, re, time, os, datetime, subprocess, sys, socket
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 
 BASE = "http://127.0.0.1:8765"
 TOKEN = None
@@ -63,7 +64,8 @@ def lat_ratio(text):
 
 def is_pid_running(pid):
     try:
-        check = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True)
+        check = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True,
+                               creationflags=CREATE)
         return str(pid) in check.stdout
     except Exception:
         return False

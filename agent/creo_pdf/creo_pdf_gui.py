@@ -23,6 +23,7 @@ V3: пути только в одном файле settings\creo_pdf_settings.js
   ОТЧЁТ       — живой лог/таблица, копирование и сохранение
 """
 import datetime, json, os, queue, subprocess, sys, threading
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -64,7 +65,7 @@ def env_find_all():
     """Все установки Creo как список словарей (пусто, если не нашлось)."""
     try:
         p = subprocess.run(_env("--find-all"), capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=90)
+                           encoding="utf-8", errors="replace", timeout=90, creationflags=CREATE)
         out = (p.stdout or "")
     except Exception:
         return []
@@ -100,7 +101,7 @@ def env_show():
     """Прочитанные пути инструмента: (текст для окна, {ключ: значение})."""
     try:
         p = subprocess.run(_env("--show"), capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=60)
+                           encoding="utf-8", errors="replace", timeout=60, creationflags=CREATE)
         out = (p.stdout or "").strip()
     except Exception as e:
         return ("Не удалось прочитать настройки инструмента:\n%s" % e), {}
@@ -485,11 +486,11 @@ class Win:
             with open(tmp, "w", encoding="utf-16") as f:
                 f.write(text)
             subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard -Path '%s'" % tmp],
-                           capture_output=True, timeout=90)
+                           capture_output=True, timeout=90, creationflags=CREATE)
             back = subprocess.run(["powershell", "-NoProfile", "-Command",
                                    "Get-Clipboard -Raw"],
                                   capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=90)
+                                   errors="replace", timeout=90, creationflags=CREATE)
             got = (back.stdout or "").replace("\r\n", "\n").rstrip("\n")
             return got == text.replace("\r\n", "\n").rstrip("\n")
         except Exception as e:
@@ -676,7 +677,8 @@ class Win:
     def _worker(self, cmd):
         try:
             self.proc = subprocess.Popen(cmd, cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                         text=True, encoding="utf-8", errors="replace", bufsize=1)
+                                         text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                         creationflags=CREATE)
             for line in self.proc.stdout:
                 self.log(line.rstrip())
             _code = self.proc.wait()
@@ -690,7 +692,8 @@ class Win:
     def stop(self):
         if self.proc:
             try:
-                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True)
+                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
+                               creationflags=CREATE)
                 self.log("остановлено пользователем")
             except Exception as e:
                 self.log("стоп: %s" % e)
@@ -810,7 +813,8 @@ class Win:
 def selftest(folder):
     """Проверка движка без окна (для приёмки)."""
     p = subprocess.run(["cmd", "/c", "call", BAT, "scan", folder], cwd=HERE,
-                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+                       capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=CREATE)
     out = (p.stdout or "") + (p.stderr or "")
     print(out)
     return "чертежей:" in out
