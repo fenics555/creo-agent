@@ -5,9 +5,9 @@ import shutil
 """creo_pdf_api_adapter.py — АДАПТЕР API для creo_pdf (боевой, переносимый).
 
 Группы A–E по frame_reference.json. Факты сверены (нога 14): движок — bat
-(creo_pdf.bat), settings="settings/settings.json"; БД локальной нет — внешние ro-базы через
-env.find_db_files (ключ dbs из settings, решение 2 плана §5.3; без ключа — marked fallback по
-старому поиску по папкам, снятие — Этап 6; эстафета §3). Сигнатуры env: find_logs_dir(), load(), save().
+(creo_pdf.bat), settings="settings/settings.json" (канон, решение 2 плана §5.3); БД локальной нет —
+внешние ro-базы через env (ключ dbs — именованные роли, UP-017.17); без ключа `dbs.role` — честный
+отказ (marked-fallback снят ногой 16). Сигнатуры env: find_logs_dir(), load(), save().
 Запуск bat — cmd /c списком с CREATE_NO_WINDOW, вызов через shell снят.
 """
 import importlib.util
@@ -36,22 +36,32 @@ def _env():
 # ---------- A: жизнь ----------
 def h_status(cmd, api):
     return {'ok': True, 'name': 'creo_pdf', 'engine': 'creo_pdf.bat', 'bat': BAT,
-            'settings_declared': '', 'note': 'settings="" — файл не требуется',
+            'settings_declared': 'settings/settings.json', 'settings_file': _env().CFG,
             'logs_dir': str(_env().find_logs_dir() or '')}
 
 
 # ---------- B: настройки ----------
 def h_settings_get(cmd, api):
-    return {'ok': True, 'settings_declared': '', 'settings': None,
-            'note': 'settings="" — файл не требуется (по инварианту п.4)'}
+    st = _env().load()
+    return {'ok': True, 'settings_declared': 'settings/settings.json', 'settings_file': _env().CFG,
+            'settings': st}
 
 
 def h_settings_spec(cmd, api):
-    return {'ok': True, 'declared': '', 'keys': []}
+    return {'ok': True, 'declared': 'settings/settings.json', 'keys': sorted(_env().load())}
 
 
 def h_settings_set(cmd, api):
-    raise CommandError('настроек нет (settings="") — запись не предусмотрена', code='no_settings')
+    key = cmd.get('key')
+    if not key:
+        raise CommandError('нет key')
+    st = _env().load()
+    if key not in st:
+        raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(sorted(st))),
+                           code='not_found')
+    st[key] = cmd.get('value')
+    _env().save(st)
+    return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
 
 
 # ---------- C: база ----------
@@ -197,11 +207,11 @@ def h_db_doctor(cmd, api):
 def build_api(base_dir=None, log=None):
     api = AgentApi(name='creo_pdf', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='состояние: bat, настройки (пустые), logs_dir')
-    api.add('settings_get', h_settings_get, doc='настройки (settings="")')
-    api.add('settings_spec', h_settings_spec, doc='объявленный path (пустой)')
+    api.add('settings_get', h_settings_get, doc='настройки settings/settings.json')
+    api.add('settings_spec', h_settings_spec, doc='объявленный path settings/settings.json')
     api.add('settings_set', h_settings_set, doc='запись настроек — честный отказ', read=False,
             meta={'apply': 'true'})
-    api.add('db_info', h_db_info, doc='локальная БД (нет — честный ответ)')
+    api.add('db_info', h_db_info, doc='локальная БД по settings dbs (ro)')
     api.add('log_list', h_log_list, doc='журналы через env.find_logs_dir()')
     api.add('preview', h_preview, doc='read: что исполняет движок')
     api.add('execute', h_execute, doc='запуск штатного bat (write, нужен apply)',

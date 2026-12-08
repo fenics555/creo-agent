@@ -2,7 +2,7 @@
 """creo_export_api_adapter.py — АДАПТЕР API для creo_export (боевой, переносимый).
 
 Группы A–E по frame_reference.json. Факты сверены (нога 14): движок — bat+java
-(creo_export.bat), settings="" (файл не требуется по инварианту п.4); в папке 14
+(creo_export.bat), settings="settings/settings.json" (канон UP-017.19, нога 16); в папке 14
 мусорных probe-файлов (замусоривание — UPGRADE, не трогать без слова владельца).
 Запуск bat — списком аргументов cmd /c с CREATE_NO_WINDOW, вызов через shell снят.
 """
@@ -17,24 +17,55 @@ CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 BAT = os.path.join(HERE, 'creo_export.bat')
 
 
+def _settings_path():
+    return os.path.join(HERE, 'settings', 'settings.json')
+
+
+def _load_settings():
+    p = _settings_path()
+    if not os.path.isfile(p):
+        raise CommandError('settings-файл не найден: %s' % p, code='no_settings_file')
+    with open(p, encoding='utf-8-sig') as fh:
+        return json.load(fh)
+
+
 # ---------- A: жизнь ----------
 def h_status(cmd, api):
     return {'ok': True, 'name': 'creo_export', 'engine': 'creo_export.bat', 'bat': BAT,
-            'settings_declared': '', 'note': 'settings="" — файл не требуется'}
+            'settings_declared': 'settings/settings.json', 'settings_file': _settings_path()}
 
 
 # ---------- B: настройки ----------
 def h_settings_get(cmd, api):
-    return {'ok': True, 'settings_declared': '', 'settings': None,
-            'note': 'settings="" — файл не требуется (по инварианту п.4)'}
+    return {'ok': True, 'settings_declared': 'settings/settings.json',
+            'settings_file': _settings_path(), 'settings': _load_settings()}
 
 
 def h_settings_spec(cmd, api):
-    return {'ok': True, 'declared': '', 'keys': []}
+    return {'ok': True, 'declared': 'settings/settings.json', 'keys': sorted(_load_settings())}
 
 
 def h_settings_set(cmd, api):
-    raise CommandError('настроек нет (settings="") — запись не предусмотрена', code='no_settings')
+    key = cmd.get('key')
+    if not key:
+        raise CommandError('нет key')
+    st = _load_settings()
+    if key not in st:
+        raise CommandError('нет настройки «%s» (есть: %s)' % (key, ', '.join(sorted(st))),
+                           code='not_found')
+    st[key] = cmd.get('value')
+    p = _settings_path()
+    tail_nl = True
+    try:
+        with open(p, 'rb') as fh:
+            tail_nl = fh.read()[-1:] == b'\n'
+    except OSError:
+        tail_nl = True
+    with open(p, 'w', encoding='utf-8', newline='') as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=1)
+        if tail_nl:
+            fh.write('\n')
+    return {'ok': True, 'key': key, 'new': st[key], 'applied': True}
 
 
 # ---------- C: база ----------
