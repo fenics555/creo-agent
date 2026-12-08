@@ -17,8 +17,8 @@ class Lock:
                 p_s = self.p.read_text().strip()
                 if p_s:
                     p = int(p_s)
-                    cmd = f'tasklist /FI "PID eq {p}"'
-                    output = subprocess.check_output(cmd, shell=True, creationflags=CREATE).decode(errors='ignore')
+                    output = subprocess.check_output(["tasklist", "/FI", "PID eq %d" % p],
+                                                     creationflags=CREATE).decode(errors='ignore')
                     if str(p) in output: return False, f"Locked by {p}"
             except: pass
         self.p.write_text(str(os.getpid()))

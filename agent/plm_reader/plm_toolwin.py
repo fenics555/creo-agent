@@ -1449,7 +1449,6 @@ def run_gui():
 
     def _api_open_dir():
         try:
-            import subprocess
             subprocess.Popen(["explorer", _api_dir()], creationflags=CREATE)
         except Exception:
             pass

@@ -43,15 +43,20 @@ ENV_KEYS = {
 }
 
 
-def _reg_install_dir():
-    """InstallDir из реестра Windows."""
+def _reg_query():
+    """Единый reg-query Creo (UP-017.13, нога 14): один запрос вместо дубля (было :49/:75)."""
     try:
         p = subprocess.run(["reg", "query", r"HKLM\SOFTWARE\PTC\PTC Creo Parametric", "/s"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
                            timeout=25, creationflags=CREATE)
     except Exception:
         return ""
-    for line in (p.stdout or "").splitlines():
+    return p.stdout or ""
+
+
+def _reg_install_dir():
+    """InstallDir из реестра Windows."""
+    for line in _reg_query().splitlines():
         if "REG_SZ" in line and "InstallDir" in line:
             m = re.search(r"REG_SZ\s+(\S.*)$", line)
             if m:
@@ -71,14 +76,8 @@ def _reg_installs():
     """ВСЕ установки из реестра. Ключ ветки = версия (12.4.2.0, 13.4.1.0 …).
     Раньше бралась только первая ветка — при двух установках второй Creo не находился."""
     out = []
-    try:
-        p = subprocess.run(["reg", "query", r"HKLM\SOFTWARE\PTC\PTC Creo Parametric", "/s"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=25, creationflags=CREATE)
-    except Exception:
-        return out
     ver, rec = None, {}
-    for line in (p.stdout or "").splitlines():
+    for line in _reg_query().splitlines():
         line = line.strip()
         if line.startswith("HKEY_"):
             if rec.get("install") or rec.get("installdir"):
