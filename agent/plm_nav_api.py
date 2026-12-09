@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """plm_nav_api.py — READ-ONLY API нового PLM-пульта (/plm/) поверх ЛОКАЛЬНОЙ базы.
 
 Только локальная база `plm_reader\\db\\plm_reader.db`; боевая шара Z:\\ не адресуется.
@@ -41,6 +41,26 @@ def _home(layer, level, event, msg="", **fields):
     try:
         import home_log as h
         h.emit(layer, level, "plm_nav", event, msg, **fields)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+
+def _home_run_id():
+    try:
+        import home_log as h
+        return h.get_run_id() or h.new_run_id()
+    except ImportError:
+        return ""
+    except Exception:
+        return ""
+
+
+def _set_run_id(rid):
+    try:
+        import home_log as h
+        h.set_run_id(rid)
     except ImportError:
         pass
     except Exception:
@@ -906,7 +926,7 @@ def worker_run(apply=False, phases=None, batch=200):
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-worker")
     _RUN["worker"] = t
     t.start()
-    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases))
+    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases), run_id=rid)
     return {"ok": True, "msg": "db_worker запущен", "apply": bool(apply)}
 
 

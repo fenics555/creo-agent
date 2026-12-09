@@ -2,7 +2,7 @@
 """home_log.py — единый многослойный журнал дома (SYS/BRIDGE/PLM/LLM).
 
 JSONL: D:/AI/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,
-run_id, ротация daily/50 МБ, retention home=30 и общий cap 500 МБ.
+run_id, ротация daily/50 МБ, retention home=5 и общий cap 500 МБ.
 Импорт мягкий: если модуль не нужен/недоступен, подпрограммы работают без него.
 """
 import argparse
@@ -16,7 +16,13 @@ import re
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 ROOT = Path(r"D:\AI\log")
 HOME = ROOT / "home"
@@ -54,6 +60,9 @@ _LOCK = threading.Lock()
 _STARTED = False
 _SECRET_KEY = re.compile(r"(token|api[_-]?key|password|passwd|secret|kilo[_-]?auth|authorization|bearer)", re.I)
 _SECRET_VAL = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.I)
+_KV_SECRET = re.compile(
+    r"(?i)(\b(?:api[_-]?key|apikey|access_token|token|password|passwd|secret|key)\b"
+    r"\s*[\"']?\s*[:=]\s*[\"']?)([^\s&;,'\"}]+)")
 
 
 def _base():
@@ -84,6 +93,7 @@ def get_run_id():
 def _clip(s, n=2000):
     s = str(s if s is not None else "")
     s = _SECRET_VAL.sub(r"\1***", s)
+    s = _KV_SECRET.sub(r"\1***", s)
     return s[:n]
 
 
@@ -96,59 +106,107 @@ def _safe(key, val):
         return [_safe("", v) for v in val[:50]]
     if isinstance(val, str):
         return _clip(val, 500)
-    return val
+    if isinstance(val, bytes):
+        return "<bytes:%d>" % len(val)
+    if isinstance(val, (int, float, bool)) or val is None:
+        return val
+    return _clip(str(val), 500)
 
 
 def _retention():
     try:
         d = json.loads(RETENTION_FILE.read_text(encoding="utf-8-sig"))
-        return int(d.get("home", HOME_DAYS)), int(d.get("home_cap_mb", CAP_MB))
+        days = int(d.get("home", HOME_DAYS))
+        cap = int(d.get("home_cap_mb", CAP_MB))
+        return max(1, min(days, 365)), max(50, min(cap, 5000))
     except Exception:
         return HOME_DAYS, CAP_MB
+
+
+def _files():
+    try:
+        return sorted(_base().glob("*.jsonl*"), key=lambda p: p.stat().st_mtime)
+    except OSError:
+        return []
+
+
+@contextmanager
+def _file_lock():
+    """Межпроцессная блокировка записи/ротации (Windows msvcrt)."""
+    f = None
+    try:
+        lock = _base() / ".write.lock"
+        f = open(lock, "a+b")
+        deadline = time.time() + 2.0
+        while msvcrt is not None:
+            try:
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.time() >= deadline:
+                    break
+                time.sleep(0.05)
+        yield
+    finally:
+        if f is not None:
+            try:
+                if msvcrt is not None:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            try:
+                f.close()
+            except OSError:
+                pass
 
 
 def _cleanup():
     days, cap = _retention()
     try:
-        files = sorted(_base().glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
-        cutoff = time.time() - days * 86400
-        for p in files:
-            try:
-                if p.stat().st_mtime < cutoff:
+        with _file_lock():
+            files = _files()
+            cutoff = time.time() - days * 86400
+            for p in files:
+                try:
+                    if p.stat().st_mtime < cutoff:
+                        p.unlink()
+                except OSError:
+                    pass
+            files = _files()
+            total = sum(p.stat().st_size for p in files if p.exists())
+            for p in files:
+                if total <= cap * 1024 * 1024:
+                    break
+                try:
+                    sz = p.stat().st_size
                     p.unlink()
-            except OSError:
-                pass
-        files = sorted(_base().glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
-        total = sum(p.stat().st_size for p in files if p.exists())
-        for p in files:
-            if total <= cap * 1024 * 1024:
-                break
-            try:
-                total -= p.stat().st_size
-                p.unlink()
-            except OSError:
-                pass
+                    total -= sz
+                except OSError:
+                    pass
     except Exception:
         pass
 
 
 def _write(obj):
     try:
-        d = _base()
-        day = datetime.datetime.now().strftime("%Y-%m-%d")
-        p = d / (day + ".jsonl")
-        if p.exists() and p.stat().st_size >= DAY_MAX_MB * 1024 * 1024:
-            old = p.with_suffix(".jsonl.1")
-            try:
-                if old.exists():
-                    old.unlink()
-                p.replace(old)
-            except OSError:
-                pass
-        line = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        with open(p, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-            f.flush()
+        with _file_lock():
+            d = _base()
+            day = datetime.datetime.now().strftime("%Y-%m-%d")
+            p = d / (day + ".jsonl")
+            if p.exists() and p.stat().st_size >= DAY_MAX_MB * 1024 * 1024:
+                old = p.with_suffix(".jsonl.1")
+                try:
+                    if old.exists():
+                        old.unlink()
+                    p.replace(old)
+                except OSError:
+                    pass
+            line = json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+                f.flush()
     except Exception:
         pass
 
@@ -158,12 +216,20 @@ def _worker():
         try:
             obj = _Q.get(timeout=1.0)
             if obj is None:
+                _Q.task_done()
                 break
             _write(obj)
         except queue.Empty:
             _cleanup()
         except Exception:
             pass
+        finally:
+            if 'obj' in locals() and obj is not None:
+                try:
+                    _Q.task_done()
+                except ValueError:
+                    pass
+                obj = None
 
 
 def _start():
@@ -206,11 +272,11 @@ def emit(layer, level, program, event, msg="", run_id=None, **fields):
 def tail(n=80, layer=None, level=None, program=None, since=None, q=None,
          err_kind=None, run_id=None):
     """Хвост журнала для CLI/API; читает только последние строки."""
-    files = sorted(_base().glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
+    files = _files()
     rows = []
     for p in files[-7:]:
         try:
-            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max(2000, int(n)):]
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max(5000, int(n) * 10):]
         except OSError:
             continue
         for ln in lines:
@@ -218,6 +284,8 @@ def tail(n=80, layer=None, level=None, program=None, since=None, q=None,
                 o = json.loads(ln)
             except Exception:
                 continue
+            if not o.get("err_kind"):
+                o["err_kind"] = _err_kind(o.get("level", "INFO"), o.get("msg", ""), o.get("event", ""))
             if layer and o.get("layer") != layer:
                 continue
             if level and o.get("level") != level:
@@ -236,15 +304,19 @@ def tail(n=80, layer=None, level=None, program=None, since=None, q=None,
     return rows[-int(n):]
 
 
-def _flush():
+def _flush(timeout=2.0):
     try:
-        for _ in range(40):
-            if _Q.empty():
-                break
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with _Q.mutex:
+                if _Q.unfinished_tasks == 0:
+                    break
             time.sleep(0.05)
-        time.sleep(0.05)
     except Exception:
         pass
+
+
+atexit.register(_flush)
 
 
 def set_keep_days(days):
@@ -263,14 +335,10 @@ def set_keep_days(days):
 
 
 def stats():
-    files = sorted(_base().glob("*.jsonl"))
+    files = _files()
     size = sum(p.stat().st_size for p in files if p.exists())
-    rows = tail(1000)
     return {"dir": str(_base()), "files": len(files), "bytes": size,
-            "cap_mb": _retention()[1], "days": _retention()[0],
-            "last_1000": {"ERROR": sum(1 for r in rows if r.get("level") == "ERROR"),
-                          "WARN": sum(1 for r in rows if r.get("level") == "WARN"),
-                          "ACTION": sum(1 for r in rows if r.get("level") == "ACTION")}}
+            "cap_mb": _retention()[1], "days": _retention()[0]}
 
 
 def main():

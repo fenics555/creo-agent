@@ -1,7 +1,8 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """smoke_diag.py — smoke Волны 2: журнал/фильтры/отчёт/срок хранения."""
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,11 +27,22 @@ rid = H.new_run_id("smoke-diag")
 H.emit("SYS", "INFO", "smoke_diag", "ok", "smoke", run_id=rid)
 H.emit("PLM", "ERROR", "smoke_diag", "boom", "timeout test", run_id=rid)
 H.emit("LLM", "WARN", "smoke_diag", "warn", "retry test", run_id=rid)
+H.emit("SYS", "INFO", "smoke_diag", "secret", "http://x?api_key=secret123&token=abc", run_id=rid)
+for i in range(60):
+    H.emit("SYS" if i % 2 else "LLM", "INFO", "smoke_diag", "bulk", "row %d" % i, run_id=rid)
 H._flush()
-rows = H.tail(50, run_id=rid)
-check("run_id filter", len(rows) == 3, str(len(rows)))
-check("layer filter", len(H.tail(50, layer="PLM", run_id=rid)) == 1)
-check("err_kind", H.tail(50, err_kind="NET_TIMEOUT", run_id=rid)[0]["err_kind"] == "NET_TIMEOUT")
+rows = H.tail(100, run_id=rid)
+check("run_id filter", len(rows) == 64, str(len(rows)))
+check("layer filter", len(H.tail(5, layer="PLM", run_id=rid)) == 1)
+check("err_kind", H.tail(5, err_kind="NET_TIMEOUT", run_id=rid)[0]["err_kind"] == "NET_TIMEOUT")
+txt = json.dumps(H.tail(200, run_id=rid), ensure_ascii=False)
+check("secret mask", "secret123" not in txt and "token=abc" not in txt and "***" in txt)
+r = subprocess.run([sys.executable, "-X", "utf8", "-m", "home_log", "--emit", "SYS", "INFO",
+                    "smoke_diag", "exit", "--msg", "exit flush"], cwd=str(HERE),
+                   capture_output=True, text=True, timeout=30)
+rid2 = (r.stdout or "").split("run_id=")[-1].strip()
+H._flush()
+check("exit flush", bool(rid2) and len(H.tail(10, run_id=rid2)) == 1, rid2)
 H.set_keep_days(5)
 check("keep_days", H.stats().get("days") == 5, str(H.stats().get("days")))
 r = D.run_report(True)

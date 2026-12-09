@@ -188,6 +188,8 @@ def post(u, p, t=600):
       try:
         import home_log as _hl
         rid = _hl.get_run_id() or _hl.new_run_id()
+        _hl.set_run_id(rid)
+        _hl.emit("LLM", "INFO", "core", "request", u, run_id=rid)
         hdr["X-Run-Id"] = rid
       except ImportError:
         pass
