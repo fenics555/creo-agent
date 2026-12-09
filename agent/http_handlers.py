@@ -91,3 +91,8 @@ class Hd(BaseHTTPRequestHandler):
       return router_proxy.handle(self, self.path, "POST", raw)
     b = self._body()
     registry.dispatch_post(self, p, b)
+
+  def do_DELETE(self):
+    p = urlparse(self.path).path
+    b = self._body()
+    registry.dispatch_delete(self, p, b)

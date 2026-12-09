@@ -66,7 +66,7 @@ sys.path.insert(0, HERE)
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 5          # ← версия схемы, которую ждёт ЭТОТ код
+SCHEMA_VERSION = 6          # ← версия схемы, которую ждёт ЭТОТ код
                             # V226 (09.12.2026): 4 → 5 — `_mig_4_to_5`: таблица `media` (BLOB)
                             # становится ШТАТНОЙ миграцией (раньше жила только в SCHEMA/engine.connect,
                             # поэтому `migrate()` её не создавал и schema_version её не отражал).
@@ -444,12 +444,65 @@ def _mig_4_to_5(con):
     con.commit()
 
 
+def _mig_5_to_6(con):
+    """V5 → V6 (P1, 09.12.2026): статусы/система/уверенность рёбер и узлов + FTS5.
+
+    Смысл: новое окно `/plm/` должно показывать Compass-статусы честно (без выдумки),
+    различать Creo/CATIA/NX и искать по паспортам. Колонки добавляются с NULL/дефолтами;
+    существующие строки получают `status`: built → built, остальные → unverified.
+    FTS5 — виртуальная таблица `plm_search`; если сборка SQLite не знает FTS5, шаг мягко
+    пропускается (поиск API уйдёт в LIKE).
+    """
+    cur = con.cursor()
+    adds = [
+        ("graph_nodes", "system", "system TEXT"),
+        ("graph_nodes", "confidence", "confidence TEXT"),
+        ("graph_nodes", "status", "status TEXT"),
+        ("graph_edges", "status", "status TEXT"),
+        ("graph_edges", "system", "system TEXT"),
+        ("graph_edges", "confidence", "confidence TEXT"),
+    ]
+    for table, col, decl in adds:
+        try:
+            if not _has_col(cur, table, col):
+                cur.execute("ALTER TABLE %s ADD COLUMN %s" % (table, decl))
+        except sqlite3.Error:
+            pass
+    for sql in (
+        "UPDATE graph_edges SET status=CASE WHEN origin='built' THEN 'built' ELSE 'unverified' END WHERE status IS NULL",
+        "UPDATE graph_nodes SET status='unverified' WHERE status IS NULL",
+        "UPDATE graph_edges SET system='creo' WHERE system IS NULL",
+        "UPDATE graph_nodes SET system='creo' WHERE system IS NULL",
+        "UPDATE graph_edges SET confidence=CASE WHEN origin='built' THEN 'built' ELSE 'real' END WHERE confidence IS NULL",
+        "UPDATE graph_nodes SET confidence='real' WHERE confidence IS NULL",
+        "CREATE INDEX IF NOT EXISTS ix_graph_edges_status ON graph_edges(status)",
+        "CREATE INDEX IF NOT EXISTS ix_graph_nodes_status ON graph_nodes(status)",
+    ):
+        try:
+            cur.execute(sql)
+        except sqlite3.Error:
+            pass
+    try:
+        cur.execute("CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5("
+                    "model, designation, name, material, path, params, tokenize='unicode61')")
+        cur.execute("DELETE FROM plm_search")
+        cur.execute(
+            "INSERT INTO plm_search(model,designation,name,material,path,params) "
+            "SELECT s.model, COALESCE(s.designation,''), COALESCE(s.name,''), "
+            "COALESCE(s.material,''), COALESCE(s.path,''), '' FROM snapshots s "
+            "WHERE s.rowid IN (SELECT MAX(rowid) FROM snapshots GROUP BY model)")
+    except sqlite3.Error as e:
+        _soft_log("FTS5 plm_search: %s — поиск будет LIKE" % e)
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
     (2, _mig_2_to_3),           # 2 → 3   чистка следов V167 (дубли связей)
     (3, _mig_3_to_4),           # 3 → 4   ИНДЕКСЫ по колонкам очистки (скан ×168 быстрее)
     (4, _mig_4_to_5),           # 4 → 5   `media` (BLOB превью) — штатная миграция схемы
+    (5, _mig_5_to_6),           # 5 → 6   P1: status/system/confidence + FTS5 plm_search
 ]
 
 

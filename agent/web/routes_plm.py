@@ -253,3 +253,10 @@ def handle_post(handler, p, b):
         else:
             _eng.do_tree(b.get("model") or "", int(b.get("depth") or 4))
     return auth.json_response(handler, {"text": buf.getvalue()})
+
+
+def handle_delete(handler, p, b):
+    if p.startswith("/api/plm/"):
+        import plm_nav_api
+        return plm_nav_api.handle_delete(handler, p, b)
+    return False

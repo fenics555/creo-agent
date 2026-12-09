@@ -152,6 +152,10 @@ ROUTES_POST = {
     "/api/subprograms/<id>/apply": ("admin", "subprograms"),
 }
 
+ROUTES_DELETE = {
+    "/api/plm/*": ("token", "plm"),
+}
+
 
 _SEQ = {}  # UP-017.10: монотонный счётчик очереди run/apply на pid
 _SEQ_LOCK = threading.Lock()  # П1.1: ThreadingHTTPServer — инкремент под Lock
@@ -256,6 +260,20 @@ def dispatch_post(handler, p, b):
     if owner == "subprograms":
         return handle_post(handler, p, b)
     if MODS[owner].handle_post(handler, p, b):
+        return True
+    return auth.json_response(handler, {"error": "нет в реестре"}, 404)
+
+
+def dispatch_delete(handler, p, b):
+    rec = ROUTES_DELETE.get(p)
+    if rec is None and p.startswith("/api/plm/"):
+        rec = ROUTES_DELETE.get("/api/plm/*")
+    if rec is None:
+        return auth.json_response(handler, {"error": "нет в реестре"}, 404)
+    level, owner = rec
+    if gate(handler, level) is None:
+        return True
+    if MODS[owner].handle_delete(handler, p, b):
         return True
     return auth.json_response(handler, {"error": "нет в реестре"}, 404)
 

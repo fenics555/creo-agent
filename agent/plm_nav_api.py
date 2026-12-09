@@ -31,6 +31,9 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FASTENER = re.compile(r"(DIN|ISO|ГОСТ|BOLT|SCREW|NUT|WASHER|БОЛТ|ГАЙК|ШАЙБ|ШПИЛЬК|ШАЙБА)", re.I)
 _SERVICE = re.compile(r"(SBORKA_MM|SBORKA_MFG|MFG_NC|MM_PART|TEMPLATE|REGEN_BACKUP|^NONE$)", re.I)
 _RUN = {"scan": None, "worker": None}
+_FACET_CACHE = {}
+_VIEWS_LOCK = threading.Lock()
+VIEWS_FILE = AGENT_DIR / "data" / "plm_views.json"
 
 
 def _db():
@@ -133,6 +136,7 @@ def _edge_rows(con, model, direction, depth, f):
     edges = []
     channels = set(f.get("channels") or [])
     kinds = set(f.get("kinds") or [])
+    statuses = set(f.get("statuses") or [])
     qmin = int(f.get("qty_min") or 1)
     hide_mentions = bool(f.get("hide_mentions", True))
     hide_built = bool(f.get("hide_built", True))
@@ -160,6 +164,8 @@ def _edge_rows(con, model, direction, depth, f):
                 if channels and ch not in channels:
                     continue
                 if kinds and k not in kinds:
+                    continue
+                if statuses and (d.get("status") or "") not in statuses:
                     continue
                 if hide_mentions and ch == "mentions":
                     continue
@@ -296,31 +302,228 @@ def parents(params=None):
         con.close()
 
 
+def _search_fallback(con, q, limit):
+    like = "%" + q.replace("%", "\\%") + "%"
+    rows = con.execute(
+        "SELECT model, MAX(designation) AS designation, MAX(name) AS name, "
+        "MAX(material) AS material, MAX(path) AS path, MAX(mtime) AS mtime "
+        "FROM snapshots WHERE model LIKE ? OR designation LIKE ? OR name LIKE ? "
+        "OR material LIKE ? OR path LIKE ? GROUP BY model "
+        "ORDER BY (UPPER(designation)=UPPER(?)) DESC, designation, model LIMIT ?",
+        (like, like, like, like, like, q, int(limit))).fetchall()
+    return [dict(r) for r in rows]
+
+
 def search(q, limit=40):
     q = str(q or "").strip()
     if not q:
-        return {"ok": True, "items": [], "total": 0}
-    like = "%" + q.replace("%", "\\%") + "%"
+        return {"ok": True, "items": [], "total": 0, "engine": "none"}
     con = _con()
     try:
-        rows = con.execute(
-            "SELECT model, MAX(designation) AS designation, MAX(name) AS name, "
-            "MAX(material) AS material, MAX(path) AS path, MAX(mtime) AS mtime "
-            "FROM snapshots WHERE model LIKE ? OR designation LIKE ? OR name LIKE ? "
-            "OR material LIKE ? OR path LIKE ? GROUP BY model "
-            "ORDER BY (UPPER(designation)=UPPER(?)) DESC, designation, model LIMIT ?",
-            (like, like, like, like, like, q, int(limit))).fetchall()
+        rows = []
+        try:
+            terms = re.findall(r"[\wА-Яа-яЁё-]+", q)
+            match = " AND ".join('"%s"' % t.replace('"', '""') for t in terms if t)
+            if match:
+                rows = [dict(r) for r in con.execute(
+                    "SELECT model FROM plm_search WHERE plm_search MATCH ? "
+                    "ORDER BY bm25(plm_search) LIMIT ?", (match, int(limit))).fetchall()]
+        except Exception:
+            rows = []
+        engine = "fts5"
+        if not rows:
+            rows = _search_fallback(con, q, limit)
+            engine = "like"
         items = []
-        for r in rows[:int(limit)]:
-            d = dict(r)
-            card = _node_card(con, d["model"])
+        seen = set()
+        for d in rows[:int(limit)]:
+            m = d.get("model")
+            if not m or m in seen:
+                continue
+            seen.add(m)
+            card = _node_card(con, m)
             if not card.get("designation"):
-                card.update(designation=d.get("designation") or "", name=d.get("name") or "",
-                            material=d.get("material") or "")
+                card["designation"] = d.get("designation") or ""
+                card["name"] = d.get("name") or ""
+                card["material"] = d.get("material") or ""
             items.append(card)
-        return {"ok": True, "items": items, "total": len(items), "q": q}
+        return {"ok": True, "items": items, "total": len(items), "q": q, "engine": engine}
     finally:
         con.close()
+
+
+def facets(f=None):
+    """Живые счётчики фильтров (кэш 30 с)."""
+    f = f or {}
+    key = json.dumps({k: f.get(k) for k in ("hide_service", "hide_mentions", "hide_built",
+                                             "hide_fasteners", "hide_singles", "channels", "kinds")},
+                     sort_keys=True, ensure_ascii=False)
+    now = time.time()
+    hit = _FACET_CACHE.get(key)
+    if hit and now - hit[0] < 30:
+        out = dict(hit[1])
+        out["cached"] = True
+        return out
+    out = {"ok": True, "channels": {}, "kinds": {}, "statuses": {}, "systems": {},
+           "node_kinds": {}, "materials": [], "cached": False, "source": "graph"}
+    con = _con()
+    try:
+        where = ["1=1"]
+        if f.get("hide_mentions", True):
+            where.append("COALESCE(channel,'')<>'mentions'")
+        if f.get("hide_built", True):
+            where.append("COALESCE(origin,'')<>'built'")
+        w = " AND ".join(where)
+        try:
+            for col, dest in (("channel", "channels"), ("kind", "kinds"),
+                              ("status", "statuses"), ("system", "systems")):
+                for row in con.execute("SELECT COALESCE(%s,'—'), COUNT(*) FROM graph_edges WHERE %s GROUP BY 1" % (col, w)):
+                    out[dest][row[0] or "—"] = row[1]
+        except sqlite3.Error:
+            for row in con.execute("SELECT COALESCE(channel,'—'), COUNT(*) FROM graph_edges GROUP BY 1"):
+                out["channels"][row[0] or "—"] = row[1]
+            for row in con.execute("SELECT COALESCE(kind,'—'), COUNT(*) FROM graph_edges GROUP BY 1"):
+                out["kinds"][row[0] or "—"] = row[1]
+        for row in con.execute("SELECT COALESCE(kind,'—'), COUNT(*) FROM graph_nodes GROUP BY 1 ORDER BY 2 DESC LIMIT 12"):
+            out["node_kinds"][row[0] or "—"] = row[1]
+        for row in con.execute("SELECT COALESCE(material,''), COUNT(*) FROM graph_nodes "
+                               "WHERE COALESCE(material,'')<>'' GROUP BY 1 ORDER BY 2 DESC LIMIT 10"):
+            out["materials"].append({"value": row[0], "count": row[1]})
+    finally:
+        con.close()
+    _FACET_CACHE[key] = (now, out)
+    return out
+
+
+def _structure(model, basis, fmt, depth):
+    """Словарь структуры модели для сравнения. qty суммируется по ключу."""
+    con = _con()
+    out = {}
+    guard = {"n": 0}
+
+    def key_of(card):
+        des = (card.get("designation") or card.get("model") or "").upper().strip()
+        rev = (card.get("rev") or "").upper().strip()
+        if basis == "model":
+            return card.get("model") or ""
+        if basis in ("designation_rev", "designation+rev", "rev"):
+            return des + "::" + rev
+        return des
+
+    def walk(parent, level, path, mult):
+        if level > depth or guard["n"] > 20000:
+            return
+        rows = con.execute(
+            "SELECT child, SUM(qty) FROM links WHERE parent=? COLLATE NOCASE "
+            "AND (origin IS NULL OR origin<>'built') "
+            "AND (source IS NULL OR source NOT IN ('mentions','family')) "
+            "GROUP BY child ORDER BY child", (parent,)).fetchall()
+        for child, q in rows:
+            card = _node_card(con, child)
+            if _is_service(card.get("model")):
+                continue
+            k = key_of(card)
+            mk = k if fmt == "consolidated" else (path + ">" + k)
+            attrs = {"qty": int(q or 1), "name": card.get("name") or "",
+                     "material": card.get("material") or "", "rev": card.get("rev") or "",
+                     "kind": card.get("kind") or "", "model": child, "level": level}
+            if mk in out:
+                out[mk]["qty"] += attrs["qty"]
+            else:
+                out[mk] = attrs
+            guard["n"] += 1
+            walk(child, level + 1, mk, 1)
+    walk(model, 0, key_of(_node_card(con, model)), 1)
+    con.close()
+    return out
+
+
+def compare(data=None):
+    data = data or {}
+    try:
+        left = _safe_model(data.get("left"))
+        right = _safe_model(data.get("right"))
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    basis = str(data.get("basis") or "designation")
+    fmt = str(data.get("format") or "structured")
+    depth = max(1, min(int(data.get("depth") or 6), 10))
+    L = _structure(left, basis, fmt, depth)
+    R = _structure(right, basis, fmt, depth)
+    rows = []
+    for k in sorted(set(L) | set(R)):
+        a, b = L.get(k), R.get(k)
+        if a and not b:
+            rows.append({"op": "ADD", "key": k, "left": a, "right": None})
+        elif b and not a:
+            rows.append({"op": "DEL", "key": k, "left": None, "right": b})
+        else:
+            changed = [f for f in ("qty", "name", "material", "rev", "kind") if a.get(f) != b.get(f)]
+            if changed:
+                rows.append({"op": "MOD", "key": k, "left": a, "right": b, "fields": changed})
+            else:
+                rows.append({"op": "SAME", "key": k, "left": a, "right": b})
+    sections = {
+        "complete": rows,
+        "differences": [r for r in rows if r["op"] != "SAME"],
+        "common": [r for r in rows if r["op"] == "SAME"],
+        "unique_left": [r for r in rows if r["op"] == "ADD"],
+        "unique_right": [r for r in rows if r["op"] == "DEL"],
+    }
+    counts = {op: sum(1 for r in rows if r["op"] == op) for op in ("ADD", "DEL", "MOD", "SAME")}
+    return {"ok": True, "left": left, "right": right, "basis": basis, "format": fmt,
+            "depth": depth, "rows": rows, "sections": sections, "counts": counts}
+
+
+def _load_views():
+    try:
+        d = json.loads(VIEWS_FILE.read_text(encoding="utf-8"))
+        return d.get("views") if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_views(views):
+    VIEWS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = VIEWS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"views": views}, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(str(tmp), str(VIEWS_FILE))
+
+
+def views(action="list", name="", filters=None):
+    if action == "list":
+        return {"ok": True, "views": [{"name": k, **v} for k, v in _load_views().items()]}
+    name = str(name or "").strip()[:60]
+    if not name or "/" in name or "\\" in name:
+        return {"ok": False, "error": "нужно имя среза (без / и \\)"}
+    with _VIEWS_LOCK:
+        allv = _load_views()
+        if action == "save":
+            allv[name] = {"filters": filters or {}, "saved": time.strftime("%Y-%m-%d %H:%M:%S")}
+            _save_views(allv)
+            return {"ok": True, "name": name, "views": list(allv)}
+        if action == "delete" or action == "del":
+            allv.pop(name, None)
+            _save_views(allv)
+            return {"ok": True, "deleted": name, "views": list(allv)}
+    return {"ok": False, "error": "действие views: list|save|delete"}
+
+
+def _rebuild_fts():
+    try:
+        con = sqlite3.connect(str(LOCAL_DB), timeout=5)
+        try:
+            con.execute("DELETE FROM plm_search")
+            con.execute(
+                "INSERT INTO plm_search(model,designation,name,material,path,params) "
+                "SELECT s.model, COALESCE(s.designation,''), COALESCE(s.name,''), "
+                "COALESCE(s.material,''), COALESCE(s.path,''), '' FROM snapshots s "
+                "WHERE s.rowid IN (SELECT MAX(rowid) FROM snapshots GROUP BY model)")
+            con.commit()
+        finally:
+            con.close()
+    except Exception:
+        pass
 
 
 def query(f):
@@ -495,6 +698,7 @@ def scan_start(roots=None, full=False, max_mb=8):
             eng.set_base_dir(str(LOCAL_DB.parent))
             eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
                              exclude=[], recurse=True, latest_only=True)
+            _rebuild_fts()
         except BaseException as e:
             import traceback
             (LOCAL_DB.parent / "nav_scan_error.log").write_text(
@@ -551,7 +755,7 @@ def _filters_from_qs(qs):
             f[k] = int((qs.get(k) or ["0"])[0] or 0)
         except Exception:
             f[k] = 0
-    for k in ("channels", "kinds", "dirs"):
+    for k in ("channels", "kinds", "dirs", "statuses"):
         f[k] = _resolve_series(qs.get(k) or [])
     for k in ("hide_fasteners", "hide_singles", "hide_service", "hide_mentions", "hide_built", "hide_duplicates"):
         v = (qs.get(k) or ["1" if k in ("hide_service", "hide_mentions", "hide_built") else "0"])[0]
@@ -607,6 +811,10 @@ def handle_get(handler, p, qs):
             q = (qs.get("q") or [""])[0]
             lim = int((qs.get("limit") or ["40"])[0] or 40)
             return auth.json_response(handler, search(q, lim))
+        if p == "/api/plm/facets":
+            return auth.json_response(handler, facets(_filters_from_qs(qs)))
+        if p == "/api/plm/views":
+            return auth.json_response(handler, views("list"))
         if p == "/api/plm/children":
             return auth.json_response(handler, children(_filters_from_qs(qs)))
         if p == "/api/plm/parents":
@@ -654,6 +862,10 @@ def handle_post(handler, p, body):
         return auth.json_response(handler, {"ok": False, "error": "JSON: %s" % e}, 400)
     if p == "/api/plm/query":
         return auth.json_response(handler, query(data.get("filters") or data))
+    if p == "/api/plm/compare":
+        return auth.json_response(handler, compare(data))
+    if p == "/api/plm/views":
+        return auth.json_response(handler, views("save", data.get("name"), data.get("filters")))
     if p == "/api/plm/scan/start":
         if not data.get("apply"):
             return auth.json_response(handler, {"ok": False,
@@ -666,3 +878,45 @@ def handle_post(handler, p, body):
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, worker_run(True, data.get("phases"), data.get("batch") or 200))
     return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
+
+
+def handle_delete(handler, p, body):
+    try:
+        data = body if isinstance(body, dict) else (json.loads(body.decode("utf-8") or "{}") if body else {})
+    except Exception:
+        data = {}
+    if p == "/api/plm/views":
+        return auth.json_response(handler, views("delete", data.get("name")))
+    return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
+
+
+def _cli():
+    import argparse
+    ap = argparse.ArgumentParser(description="PLM Navigator CLI (read-only)")
+    ap.add_argument("--tops", action="store_true")
+    ap.add_argument("--facets", action="store_true")
+    ap.add_argument("--status", action="store_true")
+    ap.add_argument("--search", metavar="Q")
+    ap.add_argument("--bom", metavar="MODEL")
+    ap.add_argument("--compare", nargs=2, metavar=("LEFT", "RIGHT"))
+    ap.add_argument("--basis", default="designation")
+    ap.add_argument("--format", default="structured")
+    a = ap.parse_args()
+    if a.tops:
+        return tops({"limit": 60})
+    if a.facets:
+        return facets({})
+    if a.status:
+        return scan_status()
+    if a.search:
+        return search(a.search)
+    if a.bom:
+        return consolidated(a.bom)
+    if a.compare:
+        return compare({"left": a.compare[0], "right": a.compare[1],
+                        "basis": a.basis, "format": a.format})
+    return {"ok": False, "error": "укажите --tops/--facets/--status/--search/--bom/--compare"}
+
+
+if __name__ == "__main__":
+    print(json.dumps(_cli(), ensure_ascii=False, indent=2))

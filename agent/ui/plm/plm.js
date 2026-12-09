@@ -51,7 +51,8 @@
       hide_singles: $('f-hide_singles').checked ? 1 : 0,
       hide_duplicates: $('f-hide_duplicates').checked ? 1 : 0,
       channels: channels().join(','),
-      kinds: kinds().join(',')
+      kinds: kinds().join(','),
+      statuses: Array.prototype.slice.call(document.querySelectorAll('.st:checked')).map(function (x) { return x.value; }).join(',')
     };
     if (extra) Object.keys(extra).forEach(function (k) { f[k] = extra[k]; });
     S.filters = f;
@@ -274,7 +275,10 @@
       '<span><i style="border-color:#d29922"></i>dwg</span>' +
       '<span><i style="border-color:#f0883e"></i>mfg</span>' +
       '<span><i style="border-color:#3fb950"></i>family</span>' +
-      '<span><i style="border-color:#6e7681;border-top-style:dashed"></i>built/прочее</span>';
+      '<span><i style="border-color:#6e7681;border-top-style:dashed"></i>built/прочее</span>' +
+      '<span><i style="border-color:#3fb950"></i>sync</span>' +
+      '<span><i style="border-color:#d29922"></i>desync</span>' +
+      '<span><i style="border-color:#f85149"></i>broken</span>';
     var f = filters({ model: model, direction: 'down' });
     api('/api/plm/children?' + qs(f)).then(function (d) {
       renderGraph(d, model);
@@ -314,6 +318,11 @@
       var col = e.channel === 'inherit' || e.kind === 'inherit' ? '#a78bfa' :
         e.channel === 'dwg' ? '#d29922' : e.channel === 'mfg' ? '#f0883e' :
         e.kind === 'variant' ? '#3fb950' : e.origin === 'built' ? '#6e7681' : '#4da3ff';
+      if (e.status === 'sync') col = '#3fb950';
+      else if (e.status === 'desync') col = '#d29922';
+      else if (e.status === 'broken') col = '#f85149';
+      else if (e.status === 'built') col = '#6e7681';
+      else if (e.status === 'unverified') col = '#4da3ff';
       var dash = e.origin === 'built' ? ' stroke-dasharray="4 3"' : '';
       svg += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + col + '" stroke-width="' + Math.min(4, 1 + Math.log((e.qty || 1) + 1)) + '"' + dash + ' marker-end="url(#ar)" opacity=".85"/>';
     });
@@ -375,6 +384,7 @@
     else if (m === 'tree') loadTree();
     else if (m === 'graph') loadGraph();
     else if (m === 'bom') loadBom();
+    else if (m === 'compare') loadCompare();
     else if (m === 'where') loadWhere();
     else if (m === 'admin') loadAdmin();
   }
@@ -396,6 +406,10 @@
       setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
       setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
       $('f-depth').value = 8; setMode('bom');
+    } else if (name === 'changes') {
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      setMode('compare');
+      toast('Изменения: выберите две структуры и сравните ADD/DEL/MOD');
     } else if (name === 'noise') {
       setNoise({ service: true, mentions: true, built: true, fasteners: true, singles: true });
       $('f-hide_duplicates').checked = true;
@@ -414,12 +428,152 @@
     $('f-hide_singles').checked = !!o.singles;
   }
   function updateDepth() { $('f-depth-v').textContent = $('f-depth').value; }
+
+  function loadFacets() {
+    api('/api/plm/facets?' + qs(filters())).then(function (d) {
+      document.querySelectorAll('[data-f]').forEach(function (el) {
+        var k = el.dataset.f, group = k.split(':')[0], val = k.slice(group.length + 1);
+        var n = 0;
+        if (group === 'ch') n = (d.channels || {})[val] || 0;
+        else if (group === 'kd') n = (d.kinds || {})[val] || 0;
+        else if (group === 'st') n = (d.statuses || {})[val] || 0;
+        el.textContent = n ? String(n) : '';
+      });
+    }).catch(function () {});
+  }
+
+  function loadViews() {
+    api('/api/plm/views').then(function (d) {
+      var box = $('views-list'); if (!box) return;
+      var vs = d.views || [];
+      box.innerHTML = vs.length ? vs.map(function (v) {
+        return '<div style="display:flex;gap:4px"><button data-view="' + esc(v.name) + '" title="загрузить срез" style="flex:1">' + esc(v.name) + '</button>' +
+          '<button data-delview="' + esc(v.name) + '" title="удалить срез" style="width:24px">×</button></div>';
+      }).join('') : '<span style="color:var(--muted);font-size:11px">срезов нет</span>';
+      box.querySelectorAll('[data-view]').forEach(function (b) {
+        b.onclick = function () {
+          var v = vs.filter(function (x) { return x.name === b.dataset.view; })[0];
+          applyFilters((v && v.filters) || {});
+          toast('срез: ' + b.dataset.view);
+        };
+      });
+      box.querySelectorAll('[data-delview]').forEach(function (b) {
+        b.onclick = function () {
+          api('/api/plm/views', { method: 'DELETE', body: { name: b.dataset.delview } })
+            .then(function () { loadViews(); toast('срез удалён'); })
+            .catch(function (e) { toast('срез: ' + e.message); });
+        };
+      });
+    }).catch(function () {});
+  }
+
+  function applyFilters(f) {
+    if (!f) return;
+    if (f.hide_service !== undefined) $('f-hide_service').checked = !!+f.hide_service || f.hide_service === true;
+    if (f.hide_mentions !== undefined) $('f-hide_mentions').checked = !!+f.hide_mentions || f.hide_mentions === true;
+    if (f.hide_built !== undefined) $('f-hide_built').checked = !!+f.hide_built || f.hide_built === true;
+    if (f.hide_fasteners !== undefined) $('f-hide_fasteners').checked = !!+f.hide_fasteners || f.hide_fasteners === true;
+    if (f.hide_singles !== undefined) $('f-hide_singles').checked = !!+f.hide_singles || f.hide_singles === true;
+    if (f.hide_duplicates !== undefined) $('f-hide_duplicates').checked = !!+f.hide_duplicates || f.hide_duplicates === true;
+    if (f.depth) { $('f-depth').value = f.depth; updateDepth(); }
+    if (f.sort) $('f-sort').value = f.sort;
+    var ch = String(f.channels || '').split(',');
+    document.querySelectorAll('.ch').forEach(function (x) { x.checked = ch.indexOf(x.value) >= 0; });
+    var kd = String(f.kinds || '').split(',');
+    document.querySelectorAll('.kd').forEach(function (x) { x.checked = kd.indexOf(x.value) >= 0; });
+    var st = String(f.statuses || '').split(',');
+    document.querySelectorAll('.st').forEach(function (x) { x.checked = st.indexOf(x.value) >= 0; });
+    setMode(S.mode === 'admin' ? 'tops' : S.mode);
+  }
+
+  function loadCompare() {
+    crumb('Сравнение структур · ADD / DEL / MOD');
+    api('/api/plm/tops?limit=200').then(function (d) {
+      S.roots = d.items || [];
+      return api('/api/plm/query', { method: 'POST', body: { filters: { limit: 300 } } });
+    }).then(function (q) {
+      var by = {};
+      (S.roots || []).concat((q && q.items) || []).forEach(function (x) { if (x && x.model) by[x.model] = x; });
+      S.compareItems = Object.keys(by).map(function (k) { return by[k]; });
+      renderCompare();
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderCompare() {
+    var items = S.compareItems || S.roots;
+    var opts = items.map(function (r) {
+      return '<option value="' + esc(r.model) + '">' + esc((r.designation || r.model) + ' — ' + (r.name || '')) + '</option>';
+    }).join('');
+    var left = S.selected || (S.roots[0] && S.roots[0].model) || '';
+    var right = (S.roots[1] && S.roots[1].model) || left;
+    $('content').innerHTML = '<div class="cmp-controls">' +
+      '<b>Левая:</b><select id="cmp-left">' + opts + '</select>' +
+      '<b>Правая:</b><select id="cmp-right">' + opts + '</select>' +
+      '<select id="cmp-basis"><option value="designation">Match: обозначение</option>' +
+      '<option value="designation_rev">обозначение + ревизия</option><option value="model">модель</option></select>' +
+      '<select id="cmp-format"><option value="structured">Structured</option><option value="consolidated">Consolidated</option></select>' +
+      '<input id="cmp-depth" type="number" value="6" min="1" max="10" style="width:60px">' +
+      '<button class="btn primary" id="cmp-run">Сравнить</button></div>' +
+      '<div id="cmp-out"><div class="empty">Выберите две структуры и нажмите «Сравнить»</div></div>';
+    if (left) $('cmp-left').value = left;
+    if (right) $('cmp-right').value = right;
+    $('cmp-run').onclick = runCompare;
+  }
+  function runCompare() {
+    var body = { left: $('cmp-left').value, right: $('cmp-right').value,
+      basis: $('cmp-basis').value, format: $('cmp-format').value,
+      depth: parseInt($('cmp-depth').value || '6', 10) };
+    api('/api/plm/compare', { method: 'POST', body: body }).then(renderCompareResult)
+      .catch(function (e) { $('cmp-out').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderCompareResult(d) {
+    var c = d.counts || {};
+    var tabs = [['differences', 'Differences Only'], ['complete', 'Complete Summary'],
+      ['common', 'Common'], ['unique_left', 'Unique Left'], ['unique_right', 'Unique Right']];
+    var out = '<div class="cmp-summary"><span class="op-ADD">ADD ' + (c.ADD || 0) + '</span>' +
+      '<span class="op-DEL">DEL ' + (c.DEL || 0) + '</span><span class="op-MOD">MOD ' + (c.MOD || 0) + '</span>' +
+      '<span class="op-SAME">SAME ' + (c.SAME || 0) + '</span>' +
+      '<span>' + esc(d.basis) + ' · ' + esc(d.format) + '</span></div>' +
+      '<div class="btnrow" style="margin-bottom:8px"><button class="btn" id="cmp-csv">Экспорт различий CSV</button></div>' +
+      '<div class="tabs" id="cmp-tabs">' + tabs.map(function (t, i) {
+        return '<button data-sec="' + t[0] + '"' + (i === 0 ? ' class="active"' : '') + '>' + t[1] + '</button>';
+      }).join('') + '</div><div id="cmp-section"></div>';
+    $('cmp-out').innerHTML = out;
+    $('cmp-csv').onclick = function () {
+      var rows = [['op', 'key', 'left_model', 'left_qty', 'right_model', 'right_qty', 'fields']];
+      (d.sections.differences || []).forEach(function (r) {
+        rows.push([r.op, r.key, r.left ? r.left.model : '', r.left ? r.left.qty : '',
+          r.right ? r.right.model : '', r.right ? r.right.qty : '', (r.fields || []).join('|')]);
+      });
+      var csv = rows.map(function (x) { return x.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      a.download = 'compare_' + d.left + '_' + d.right + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    };
+    function show(sec) {
+      var rows = (d.sections || {})[sec] || [];
+      $('cmp-section').innerHTML = '<div class="tablewrap"><table><thead><tr><th>Операция</th><th>Ключ</th><th>Левая: имя / qty</th><th>Правая: имя / qty</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) {
+          return '<tr class="row-' + r.op + '"><td class="op-' + r.op + '">' + r.op + '</td><td>' + esc(r.key) + '</td>' +
+            '<td>' + (r.left ? esc((r.left.name || r.left.model) + ' / ' + r.left.qty) : '—') + '</td>' +
+            '<td>' + (r.right ? esc((r.right.name || r.right.model) + ' / ' + r.right.qty) : '—') + '</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="empty">нет строк</td></tr>') + '</tbody></table></div>';
+    }
+    $('cmp-tabs').querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () {
+        $('cmp-tabs').querySelectorAll('button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active'); show(b.dataset.sec);
+      };
+    });
+    show('differences');
+  }
+
   function resetFilters() {
     setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
     $('f-hide_duplicates').checked = false;
     setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
     document.querySelectorAll('.kd').forEach(function (c) { c.checked = true; });
-    $('f-depth').value = 3; updateDepth(); setMode(S.mode === 'admin' ? 'tops' : S.mode);
+    $('f-depth').value = 3; updateDepth(); setMode(S.mode === 'admin' ? 'tops' : S.mode); loadFacets();
   }
 
   document.addEventListener('DOMContentLoaded', function () {
@@ -434,6 +588,7 @@
     $('f-depth').oninput = updateDepth;
     document.querySelectorAll('#filters input[type=checkbox], #f-sort').forEach(function (el) {
       el.addEventListener('change', function () {
+        loadFacets();
         if (el.id === 'f-sort' && S.mode === 'tops') loadTops();
       });
     });
@@ -448,6 +603,15 @@
       }, 200);
     });
     updateDepth();
+    $('view-save').onclick = function () {
+      var name = ($('view-name').value || '').trim();
+      if (!name) { toast('введите имя среза'); return; }
+      api('/api/plm/views', { method: 'POST', body: { name: name, filters: filters() } })
+        .then(function () { $('view-name').value = ''; loadViews(); toast('срез сохранён'); })
+        .catch(function (e) { toast('срез: ' + e.message); });
+    };
+    loadFacets();
+    loadViews();
     api('/api/plm/scan/status').then(function (d) {
       setState('БД: <b>' + (d.db_exists ? 'локальная' : 'нет') + '</b> · узлов ' + ((d.counts || {}).graph_nodes || 0) +
         ' · media ' + ((d.counts || {}).media_blob || 0));

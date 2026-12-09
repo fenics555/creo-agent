@@ -116,9 +116,9 @@ CREATE TABLE IF NOT EXISTS components (path TEXT, model TEXT, comp TEXT, count I
 -- Виды и направления — из единого словаря `plm_links.KINDS/DIRS` (structure/inherit/derive/copy/variant).
 CREATE TABLE IF NOT EXISTS graph_nodes (model TEXT PRIMARY KEY, kind TEXT, folder TEXT,
   path TEXT, size INTEGER, volume REAL, material TEXT, creo TEXT, rev TEXT,
-  n_down INTEGER, n_up INTEGER, has_media INTEGER);
+  n_down INTEGER, n_up INTEGER, has_media INTEGER, system TEXT, confidence TEXT, status TEXT);
 CREATE TABLE IF NOT EXISTS graph_edges ("from" TEXT, "to" TEXT, kind TEXT, dir TEXT,
-  origin TEXT, qty INTEGER, channel TEXT);
+  origin TEXT, qty INTEGER, channel TEXT, status TEXT, system TEXT, confidence TEXT);
 CREATE TABLE IF NOT EXISTS graph_metrics (k TEXT PRIMARY KEY, v TEXT);
 
 CREATE TABLE IF NOT EXISTS arch_dims (model TEXT, arch_date TEXT, dims TEXT);
@@ -173,6 +173,9 @@ CREATE TABLE IF NOT EXISTS media (
   id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT,
   preview_blob BLOB, preview_fmt TEXT, size INTEGER, sha TEXT UNIQUE, ts TEXT);
 CREATE INDEX IF NOT EXISTS ix_media_path ON media(path);
+-- P1 (09.12.2026): полнотекстовый поиск по паспортам; FTS5 с отдельным содержимым.
+CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5(
+  model, designation, name, material, path, params, tokenize='unicode61');
 -- V141 (обещание без исполнения — закрыто в V225): индексы на changes и history.
 CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(item);
 CREATE INDEX IF NOT EXISTS ix_history_path ON history(path, model);
