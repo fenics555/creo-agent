@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 r"""
 plm_database.py — DATABASE: обслуживание базы ПЛМ (владелец схемы).
 
@@ -1645,8 +1645,8 @@ def cmd_selftest():
         if missing:
             problems.append("SCHEMA: таблицы эталона не созданы (%d): %s"
                             % (len(missing), ", ".join(missing)))
-        if len(SCHEMA) != 31:
-            problems.append("SCHEMA: ожидалось 31 таблица, в эталоне %d" % len(SCHEMA))
+        if len(SCHEMA) != 33:
+            problems.append("SCHEMA: ожидалось %d таблиц, в эталоне %d" % (33, len(SCHEMA)))
         if "file_name" not in SCHEMA.get("snapshots", []):
             problems.append("SCHEMA.snapshots: нет колонки file_name (шум EXTRA_COLUMN вернётся)")
 

@@ -20,14 +20,15 @@ plm_settings.py:27). Бэкап: `data\backup\pre_plm_e3_README.md`.
 - V225: буфер строк на таблицу, затем `executemany` (стр. 1523, 1736–1739); `except: pass` на DELETE —
   счётчик `_del_err` (стр. 1529).
 
-БД: `plm_schema.py` — единый источник схемы, 32 таблицы (счётчик `CREATE TABLE`), `media` (BLOB,
-`sha UNIQUE`) — стр. 172; тест `tests/test_schema_parity.py` (32/32). Журнал — `journal_mode=WAL` +
-`busy_timeout=5000` (plm_database.py:206–207, «Единый журнал — WAL», владелец 09.12.2026).
+БД: `plm_schema.py` — единый источник схемы, 33 таблицы (счётчик `CREATE TABLE`), `media` (BLOB,
+`sha UNIQUE`) и `occurrences` (вхождения) — стр. 172/33; тест `tests/test_schema_parity.py` (33/33).
+Журнал — `journal_mode=WAL` + `busy_timeout=5000` (plm_database.py:206–207, «Единый журнал — WAL»,
+владелец 09.12.2026).
 
-Схема версионируется: `SCHEMA_VERSION = 5` (plm_database.py:69); пошаговые `MIGRATIONS` 0→5, каждая —
+Схема версионируется: `SCHEMA_VERSION = 7` (plm_database.py:69); пошаговые `MIGRATIONS` 0→7, каждая —
 `CREATE/ADD/INDEX IF NOT EXISTS` + обязательный бэкап `backup/pre_migrate_*`. `_mig_4_to_5` делает
-таблицу `media` (BLOB превью) ШТАТНОЙ частью схемы — её создаёт любой `migrate()`/`auto_maintain`,
-а не только `engine.connect`; это и есть «бесшовность через 5–30 обновлений».
+таблицу `media` (BLOB превью) штатной, `_mig_5_to_6` — статусы/систему/FTS5, `_mig_6_to_7` —
+`occurrences`; их создаёт любой `migrate()`/`auto_maintain`, а не только `engine.connect`.
 
 Превью старых баз: `plm_db_worker.py` — кэш→BLOB (A1), добор из CAD порциями (A2), безопасная уборка
 в урну ТОЛЬКО после проверки `media` (B). Урна по умолчанию — `<папка_базы>/urn_legacy_previews/<ts>/`.
@@ -113,11 +114,11 @@ V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фа�
 те же 4 моста, что CLI/HTTP/UI; имена в `tool.json` → `commands` для веб-витрины Агента.
 
 ## 6. Обновление / релиз
-- `APP_VERSION` на диске — `V227` (plm_reader.py:37); `version.json` пересобирается из него.
-  V227: ВСЕ 4 моста `plm_db_worker` — CLI (`plm_db_worker.py diagnose|run`), файловый API
-  (`db_worker_diagnose`/`db_worker_run`), HTTP (`/api/db_worker/diagnose|run`), UI («Аудит/БД → Превью
-  (BLOB)»); `tool.json` → `commands`. V226: `SCHEMA_VERSION=5` (`_mig_4_to_5`), тик в `auto_maintain`,
-  настройки `db_worker_*`.
+- `APP_VERSION` на диске — `V228` (plm_reader.py:37); `version.json` пересобирается из него.
+  V228: P2 — `occurrences` (схема 7), API вариантов/ревизий, `.docx`-экспорт; V227: ВСЕ 4 моста
+  `plm_db_worker` — CLI (`plm_db_worker.py diagnose|run`), файловый API (`db_worker_diagnose`/`db_worker_run`),
+  HTTP (`/api/db_worker/diagnose|run`), UI («Аудит/БД → Превью (BLOB)»); `tool.json` → `commands`.
+  V226: `SCHEMA_VERSION=5` (`_mig_4_to_5`), тик в `auto_maintain`, настройки `db_worker_*`.
 - `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
   `schema_version`, `files`, `remove`; хеш `sha256` нормализованного (CRLF→LF); `--verify` сверяет
   манифест с диском, выход 1 при расхождениях (0 = 100% сходимость).
@@ -125,5 +126,5 @@ V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фа�
   не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
 - Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
   `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+): тест 6 — миграция
-  `schema_version=3 → 5` + BLOB + урна; тест 7 — все 4 моста `plm_db_worker` (CLI + файловый API + UI +
-  HTTP `/api/db_worker/diagnose|run`).
+  `schema_version=3 → 7` + BLOB + урна; тест 7 — все 4 моста `plm_db_worker` (CLI + файловый API + UI +
+  HTTP `/api/db_worker/diagnose|run`); P2: `smoke_plm_nav.py` проверяет occurrences/variants/revisions/docx/compare.
