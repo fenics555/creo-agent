@@ -282,6 +282,8 @@
   }
   function renderGraph(d, rootModel) {
     var nodes = {}; (d.items || []).forEach(function (n) { nodes[n.model.toUpperCase()] = n; });
+    var rk = rootModel.toUpperCase();
+    if (!nodes[rk]) nodes[rk] = { model: rootModel, designation: rootModel, name: '', kind: 'ASM', n_down: (d.edges || []).length, n_up: 0, has_media: false };
     var edges = d.edges || [];
     var levels = {}; levels[rootModel.toUpperCase()] = 0;
     var adj = {};
@@ -336,7 +338,7 @@
         '<dt>Скан</dt><dd>' + (d.scan_running ? 'идёт' : 'свободен') + '</dd>' +
         '<dt>Worker</dt><dd>' + (d.worker_running ? 'идёт' : 'свободен') + '</dd>' +
         '<dt>Snapshots</dt><dd>' + (c.snapshots || 0) + '</dd>' +
-        '<dt>Узлы / рёбра</dt><dd>' + (c.nodes || 0) + ' / ' + (c.edges || 0) + '</dd>' +
+        '<dt>Узлы / рёбра</dt><dd>' + (c.graph_nodes || 0) + ' / ' + (c.graph_edges || 0) + '</dd>' +
         '<dt>Media BLOB</dt><dd>' + (c.media_blob || 0) + '</dd></dl>' +
         '<div class="btnrow"><button class="btn" id="adm-diag">Диагностика worker</button>' +
         '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button>' +
@@ -447,7 +449,7 @@
     });
     updateDepth();
     api('/api/plm/scan/status').then(function (d) {
-      setState('БД: <b>' + (d.db_exists ? 'локальная' : 'нет') + '</b> · узлов ' + ((d.counts || {}).nodes || 0) +
+      setState('БД: <b>' + (d.db_exists ? 'локальная' : 'нет') + '</b> · узлов ' + ((d.counts || {}).graph_nodes || 0) +
         ' · media ' + ((d.counts || {}).media_blob || 0));
     }).catch(function () { setState('БД: проверка не удалась'); });
     setMode('tops');

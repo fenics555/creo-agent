@@ -6,6 +6,7 @@
 """
 import csv
 import html
+import importlib.util
 import io
 import json
 import os
@@ -94,6 +95,14 @@ def _node_card(con, model):
                         "AND preview_blob IS NOT NULL ORDER BY ts DESC LIMIT 1", (model,)).fetchone()
     drawing = con.execute("SELECT sheet_size FROM drawing WHERE model=? COLLATE NOCASE LIMIT 1",
                           (model,)).fetchone()
+    down = con.execute(
+        "SELECT COUNT(DISTINCT child) FROM links WHERE parent=? COLLATE NOCASE "
+        "AND (origin IS NULL OR origin<>'built') "
+        "AND (source IS NULL OR source NOT IN ('mentions','family'))", (model,)).fetchone()[0]
+    up = con.execute(
+        "SELECT COUNT(DISTINCT parent) FROM links WHERE child=? COLLATE NOCASE "
+        "AND (origin IS NULL OR origin<>'built') "
+        "AND (source IS NULL OR source NOT IN ('mentions','family'))", (model,)).fetchone()[0]
     return {
         "model": model,
         "kind": g.get("kind") or "",
@@ -104,8 +113,8 @@ def _node_card(con, model):
         "material": g.get("material") or s.get("material") or "",
         "rev": g.get("rev") or s.get("rev") or "",
         "volume": g.get("volume") or s.get("volume") or 0,
-        "n_down": g.get("n_down") or 0,
-        "n_up": g.get("n_up") or 0,
+        "n_down": down or 0,
+        "n_up": up or 0,
         "has_media": bool(g.get("has_media") or media),
         "media_id": media["id"] if media else None,
         "preview_fmt": media["preview_fmt"] if media else "",
@@ -199,6 +208,19 @@ def _filter_nodes(nodes, f):
     return out
 
 
+def _dedupe(nodes):
+    seen, out = set(), []
+    for n in nodes:
+        key = ((n.get("designation") or "").upper().strip(),
+               (n.get("rev") or "").upper().strip())
+        if key != ("", "") and key in seen:
+            continue
+        if key != ("", ""):
+            seen.add(key)
+        out.append(n)
+    return out
+
+
 def tops(params=None):
     f = params or {}
     lim = max(1, min(int(f.get("limit") or 60), 500))
@@ -206,11 +228,15 @@ def tops(params=None):
     con = _con()
     try:
         rows = con.execute(
-            "SELECT * FROM graph_nodes WHERE n_down>0 AND n_up=0 ORDER BY model").fetchall()
+            "SELECT DISTINCT parent AS model FROM links "
+            "WHERE (origin IS NULL OR origin<>'built') "
+            "AND (source IS NULL OR source NOT IN ('mentions','family')) "
+            "AND parent NOT IN (SELECT child FROM links WHERE (origin IS NULL OR origin<>'built') "
+            "AND (source IS NULL OR source NOT IN ('mentions','family'))) "
+            "ORDER BY parent").fetchall()
         if not rows:
             rows = con.execute(
-                "SELECT DISTINCT parent AS model FROM links WHERE parent NOT IN "
-                "(SELECT DISTINCT child FROM links) ORDER BY parent").fetchall()
+                "SELECT model FROM graph_nodes WHERE n_down>0 ORDER BY model").fetchall()
         cards = []
         for r in rows:
             m = dict(r).get("model")
@@ -220,6 +246,8 @@ def tops(params=None):
     finally:
         con.close()
     cards = _filter_nodes(cards, f)
+    if f.get("hide_duplicates"):
+        cards = _dedupe(cards)
     sort = str(f.get("sort") or "name")
     if sort == "children":
         cards.sort(key=lambda x: (-(x.get("n_down") or 0), x.get("designation") or x.get("model")))
@@ -320,6 +348,8 @@ def query(f):
     finally:
         con.close()
     nodes = _filter_nodes(nodes, f)
+    if f.get("hide_duplicates"):
+        nodes = _dedupe(nodes)
     if f.get("hide_singles"):
         nodes = [n for n in nodes if not (n.get("n_up") == 0 or n.get("n_down") == 0)]
     total = len(nodes)
@@ -338,11 +368,13 @@ def consolidated(model, depth=8, f=None):
             "WITH RECURSIVE bom(root, child, lvl, qty, path) AS ("
             " SELECT parent, child, 1, COALESCE(qty,1), parent||'>'||child FROM links"
             "  WHERE parent=? COLLATE NOCASE AND (source IS NULL OR source NOT IN ('mentions','family'))"
+            "   AND (origin IS NULL OR origin<>'built')"
             " UNION ALL"
             " SELECT b.root, l.child, b.lvl+1, b.qty*COALESCE(l.qty,1), b.path||'>'||l.child"
             "  FROM bom b JOIN links l ON l.parent=b.child"
             "  WHERE instr(b.path, '>'||l.child)=0 AND b.lvl < ?"
             "   AND (l.source IS NULL OR l.source NOT IN ('mentions','family'))"
+            "   AND (l.origin IS NULL OR l.origin<>'built')"
             ") SELECT child, SUM(qty) AS total, MAX(lvl) AS max_lvl FROM bom "
             "GROUP BY child ORDER BY total DESC, child", (model, depth)).fetchall()
         items = []
@@ -453,16 +485,20 @@ def scan_start(roots=None, full=False, max_mb=8):
         return {"ok": False, "error": "скан уже идёт"}
 
     def _run():
-        os.environ["PLM_DATA_DIR"] = str(LOCAL_DB.parent)
-        os.environ["PLM_DB"] = str(LOCAL_DB)
-        sys.path.insert(0, str(PLM_DIR))
-        import engine as eng  # noqa: E402
-        eng.set_base_dir(str(LOCAL_DB.parent))
         try:
+            os.environ["PLM_DATA_DIR"] = str(LOCAL_DB.parent)
+            os.environ["PLM_DB"] = str(LOCAL_DB)
+            sys.path.insert(0, str(PLM_DIR))
+            spec = importlib.util.spec_from_file_location("plm_nav_engine", str(PLM_DIR / "engine.py"))
+            eng = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(eng)
+            eng.set_base_dir(str(LOCAL_DB.parent))
             eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
                              exclude=[], recurse=True, latest_only=True)
-        except Exception as e:
-            (LOCAL_DB.parent / "nav_scan_error.log").write_text(str(e), encoding="utf-8")
+        except BaseException as e:
+            import traceback
+            (LOCAL_DB.parent / "nav_scan_error.log").write_text(
+                traceback.format_exc(), encoding="utf-8")
 
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-scan")
     _RUN["scan"] = t
@@ -508,7 +544,7 @@ def _resolve_series(values):
 
 def _filters_from_qs(qs):
     f = {}
-    for k in ("q", "kind", "material", "sort"):
+    for k in ("q", "kind", "material", "sort", "model", "direction"):
         f[k] = (qs.get(k) or [""])[0]
     for k in ("limit", "offset", "depth", "qty_min"):
         try:
@@ -517,7 +553,7 @@ def _filters_from_qs(qs):
             f[k] = 0
     for k in ("channels", "kinds", "dirs"):
         f[k] = _resolve_series(qs.get(k) or [])
-    for k in ("hide_fasteners", "hide_singles", "hide_service", "hide_mentions", "hide_built"):
+    for k in ("hide_fasteners", "hide_singles", "hide_service", "hide_mentions", "hide_built", "hide_duplicates"):
         v = (qs.get(k) or ["1" if k in ("hide_service", "hide_mentions", "hide_built") else "0"])[0]
         f[k] = v not in ("0", "false", "False")
     return f
@@ -610,7 +646,10 @@ def handle_get(handler, p, qs):
 
 def handle_post(handler, p, body):
     try:
-        data = json.loads(body.decode("utf-8") or "{}") if body else {}
+        if isinstance(body, dict):
+            data = body
+        else:
+            data = json.loads(body.decode("utf-8") or "{}") if body else {}
     except Exception as e:
         return auth.json_response(handler, {"ok": False, "error": "JSON: %s" % e}, 400)
     if p == "/api/plm/query":
