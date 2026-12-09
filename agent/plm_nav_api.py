@@ -1040,6 +1040,12 @@ def handle_get(handler, p, qs):
                      "canonical_csv": "text/csv; charset=utf-8",
                      "3dxml": "application/xml; charset=utf-8"}.get(fmt, "application/octet-stream")
             return _send_bytes(handler, b, ctype, fname)
+        if p == "/api/plm/exchange/packages":
+            import plm_exchange_import as XI
+            return auth.json_response(handler, XI.list_packages())
+        if p.startswith("/api/plm/exchange/package/"):
+            import plm_exchange_import as XI
+            return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
         if p == "/api/plm/scan/status":
             return auth.json_response(handler, scan_status())
         if p == "/api/plm/worker/diagnose":
@@ -1071,6 +1077,14 @@ def handle_post(handler, p, body):
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, scan_start(data.get("roots"), data.get("full"),
                                                       data.get("max_mb") or 8))
+    if p == "/api/plm/exchange/import":
+        import plm_exchange_import as XI
+        try:
+            r = XI.import_file(data.get("file") or "", data.get("format") or "auto",
+                               bool(data.get("apply")))
+        except Exception as e:
+            return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
+        return auth.json_response(handler, r)
     if p == "/api/plm/worker/run":
         if not data.get("apply"):
             return auth.json_response(handler, {"ok": False,

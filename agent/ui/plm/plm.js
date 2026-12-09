@@ -459,6 +459,60 @@
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
+  function loadPackages() {
+    crumb('Пакеты обмена · exchange.db (L0–L1)');
+    api('/api/plm/exchange/packages').then(function (d) {
+      var rows = (d.items || []).map(function (p) {
+        return '<tr data-pkg="' + p.id + '" style="cursor:pointer"><td>' + p.id + '</td><td>' + esc(p.format) + '</td>' +
+          '<td class="mono" style="font-size:11px;max-width:280px;overflow:hidden;text-overflow:ellipsis">' + esc(p.file) + '</td>' +
+          '<td>' + p.item_count + '</td><td>' + esc(p.sha_status) + '</td><td>' + esc(p.status) + '</td><td>' + esc(p.created) + '</td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel" style="margin-bottom:12px"><h3>Импорт пакета</h3>' +
+        '<div class="cmp-controls"><input id="pkg-file" placeholder="D:\\...\\PLM_00080-00_canonical_json.json" style="flex:1;min-width:360px">' +
+        '<select id="pkg-format"><option value="auto">auto</option><option value="canonical_json">canonical_json</option>' +
+        '<option value="canonical_xml">canonical_xml</option><option value="3dxml">3dxml</option></select>' +
+        '<button class="btn" id="pkg-dry">Пробный импорт</button>' +
+        '<button class="btn primary" id="pkg-apply">Импорт (apply)</button></div>' +
+        '<div id="pkg-report" class="empty" style="text-align:left">Отчёт появится здесь</div></div>' +
+        '<h3>Пакеты в exchange.db (' + (d.total || 0) + ')</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>ID</th><th>Формат</th><th>Файл</th><th>Позиций</th><th>SHA</th><th>Статус</th><th>Создан</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="7" class="empty">пакетов нет</td></tr>') + '</tbody></table></div>';
+      $('pkg-dry').onclick = function () { pkgImport(false); };
+      $('pkg-apply').onclick = function () {
+        if (!confirm('Записать пакет в exchange.db (ядро plm_reader не меняется)?')) return;
+        pkgImport(true);
+      };
+      document.querySelectorAll('[data-pkg]').forEach(function (tr) {
+        tr.onclick = function () { pkgShow(tr.dataset.pkg); };
+      });
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function pkgImport(apply) {
+    var body = { file: $('pkg-file').value.trim(), format: $('pkg-format').value, apply: apply };
+    if (!body.file) { toast('укажите путь к файлу'); return; }
+    $('pkg-report').textContent = 'импорт…';
+    api('/api/plm/exchange/import', { method: 'POST', body: body }).then(function (d) {
+      $('pkg-report').innerHTML = '<pre style="white-space:pre-wrap;font-size:11.5px">' + esc(JSON.stringify(d, null, 2)) + '</pre>';
+      if (apply) loadPackages();
+      else toast('dry-run готов: matched ' + d.matched + ' / ' + d.items);
+    }).catch(function (e) { $('pkg-report').textContent = 'ошибка: ' + e.message; });
+  }
+  function pkgShow(id) {
+    api('/api/plm/exchange/package/' + id).then(function (d) {
+      var items = (d.items || []).map(function (i) {
+        return '<tr><td>' + esc(i.external_id) + '</td><td>' + esc(i.designation) + '</td><td>' + (i.qty || 0) + '</td><td>' + (i.level || 0) + '</td></tr>';
+      }).join('');
+      var maps = (d.map || []).map(function (m) {
+        return '<tr><td>' + esc(m.external_id) + '</td><td>' + esc(m.core_model || '—') + '</td><td>' + esc(m.confidence) + '</td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel"><h3>Пакет #' + id + ' · ' + esc(d.package.format) + '</h3>' +
+        '<p class="mono" style="font-size:11px">' + esc(d.package.file) + '</p>' +
+        '<p>items ' + (d.items || []).length + ' · occurrences ' + (d.occurrences || []).length + ' · ' + esc(d.package.status) + '</p>' +
+        '<div class="tablewrap"><table><thead><tr><th>External</th><th>Designation</th><th>Qty</th><th>Lvl</th></tr></thead><tbody>' + items + '</tbody></table></div>' +
+        '<h3 style="margin-top:10px">Маппинг</h3><div class="tablewrap"><table><thead><tr><th>External</th><th>Core model</th><th>Confidence</th></tr></thead><tbody>' + maps + '</tbody></table></div></div>';
+    }).catch(function (e) { toast('пакет: ' + e.message); });
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -470,6 +524,7 @@
     else if (m === 'compare') loadCompare();
     else if (m === 'where') loadWhere();
     else if (m === 'admin') loadAdmin();
+    else if (m === 'packages') loadPackages();
   }
 
   function preset(name) {

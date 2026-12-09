@@ -1,6 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
 """smoke_plm_nav.py — P1 smoke: CLI/API-функции PLM Navigator (read-only)."""
 import json
+import hashlib
 import os
 import subprocess
 import sys
@@ -15,6 +16,7 @@ os.environ.setdefault("PLM_DB", str(HERE / "plm_reader" / "db" / "plm_reader.db"
 
 import plm_nav_api as A  # noqa: E402
 import plm_exchange_export as X  # noqa: E402
+import plm_exchange_import as I  # noqa: E402
 
 problems = []
 
@@ -78,6 +80,33 @@ if tops.get("items"):
     print("%-22s %s" % ("export_cli", "OK" if cli_ok else "FAIL"))
     if not cli_ok:
         problems.append(("export_cli", r.stdout + r.stderr))
+    # Трек C: export -> import в temp exchange.db -> core не меняется
+    try:
+        tdx = Path(tempfile.mkdtemp(prefix="plm_exchange_")) / "exchange.db"
+        os.environ["PLM_EXCHANGE_DB"] = str(tdx)
+        files = []
+        for fmt in ("canonical_json", "3dxml"):
+            b, name, _ = X.build_package(m, fmt)
+            fp = Path(td) / name
+            fp.write_bytes(b)
+            files.append(fp)
+        core = Path(os.environ["PLM_DB"])
+        h0 = hashlib.sha256(core.read_bytes()).hexdigest()
+        ids = []
+        for fp in files:
+            rep = I.import_file(str(fp), "auto", True)
+            ids.append(rep.get("package_id"))
+        h1 = hashlib.sha256(core.read_bytes()).hexdigest()
+        lst = I.list_packages()
+        show = I.show_package(ids[0])
+        ok = (len(ids) == 2 and all(ids) and h0 == h1 and lst.get("total") == 2
+              and show.get("ok") and show.get("items"))
+        print("%-22s %s" % ("exchange_roundtrip", "OK" if ok else "FAIL"))
+        if not ok:
+            problems.append(("exchange_roundtrip", "import/core/list/show"))
+    except Exception as e:
+        print("%-22s FAIL %s" % ("exchange_roundtrip", e))
+        problems.append(("exchange_roundtrip", str(e)))
     try:
         b, card = A.docx_bytes(m)
         print("%-22s %s" % ("docx", "OK" if b[:2] == b"PK" and len(b) > 500 else "FAIL"))
