@@ -162,7 +162,7 @@
           <span class="sub" id="router-chip">статус: —</span>
           <span class="sub" id="router-memchip">память: —</span>
           <span class="spacer"></span>
-           <a class="btn sm primary" id="router-open" href="#" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
+           <a class="btn sm primary" id="router-open" href="/router/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
         <div class="grid" style="grid-template-columns:minmax(300px,42%) 1fr;align-items:start">
           <div class="card"><h3>Железо — автообновление каждые 4 с</h3>
             <div class="gauges">
@@ -183,8 +183,14 @@
             <div class="field"><label>Роль Агента → модель (быстрое переключение через /api/omni/settings)</label>
               <div class="row">
                 <select id="rt-role"><option value="">— роль —</option></select>
-                <input id="rt-model" placeholder="модель (например strata:qwen3.8-flash-next-iq2_xs)" style="flex:1">
+                <input id="rt-model" list="rt-models" placeholder="модель (например strata:qwen3.8-flash-next-iq2_xs)" style="flex:1">
                 <button class="btn sm primary" id="rt-apply">Применить</button>
+              </div>
+              <datalist id="rt-models"></datalist>
+              <div class="row" style="margin-top:8px">
+                <button class="btn sm ghost" id="rt-vram-free">Освободить VRAM</button>
+                <button class="btn sm ghost" id="rt-unload">Выгрузить модель</button>
+                <span class="mono" id="rt-msg2" style="color:var(--muted);font-size:11.5px"></span>
               </div>
             </div>
             <div class="mono" id="rt-msg" style="color:var(--muted);margin-top:6px">—</div>
@@ -192,6 +198,18 @@
         </div>
         <div class="card" style="margin-top:12px"><h3>Провайдеры роутера</h3>
           <div id="rt-provlist" class="list"></div>
+        </div>
+        <div class="card" style="margin-top:12px"><h3>Кошелёк и экономия дома</h3>
+          <div id="rt-wallet" class="mono" style="color:var(--muted);font-size:12px">—</div>
+          <div class="row" style="margin-top:8px">
+            <select id="rt-eco-period">
+              <option value="day">день</option>
+              <option value="week" selected>неделя</option>
+              <option value="month">месяц</option>
+              <option value="year">год</option>
+            </select>
+            <button class="btn sm" id="rt-eco-refresh">Обновить кошелёк</button>
+          </div>
         </div>
       </section>
 

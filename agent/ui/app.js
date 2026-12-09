@@ -944,7 +944,7 @@ function setBar(barId, valId, val, max, txt) {
 }
 function applyRouterUrl() {
   var ro = $('router-open');
-  if (ro) ro.href = (LLM_URL.indexOf('http') === 0 ? LLM_URL : 'http://' + LLM_URL) + '/';
+  if (ro) ro.href = '/router/';
   fillRouterPort();
   paintModelPill();
 }
@@ -962,13 +962,27 @@ function loadRouter() {
     paintModelPill();
     var prov = $('rt-provlist');
     if (prov) prov.innerHTML = (s.providers || []).map(function (p) {
-      return '<div class="pcard"><span class="dot ' + (p.available ? 'on' : '') + '"></span>' +
-        '<div class="grow"><b>' + esc(p.name) + '</b> <span class="meta">' + esc(p.type || 'cloud') + '</span></div></div>';
+      var dot = '<span class="dot ' + (p.available ? 'on' : '') + '"></span>';
+      var btn = p.cloud ? '' :
+        '<button class="btn sm ghost" data-rcmd="server_start" data-rprov="' + esc(p.name) + '">Старт</button>' +
+        '<button class="btn sm ghost" data-rcmd="server_stop" data-rprov="' + esc(p.name) + '">Стоп</button>' +
+        '<button class="btn sm ghost" data-rcmd="memory_free" data-rcmd-target="' + esc(p.name) + '">VRAM</button>';
+      return '<div class="pcard">' + dot +
+        '<div class="grow"><b>' + esc(p.name) + '</b> <span class="meta">' + esc(p.type || 'cloud') +
+        (p.running ? ' · движок запущен' : '') + (p.available ? ' · доступен' : ' · недоступен') + '</span></div>' +
+        btn + '</div>';
     }).join('') || '<div class="empty">провайдеров нет</div>';
     var rs = $('rt-providers');
-    if (rs) rs.innerHTML = (s.providers || []).map(function (p) {
-      return '<div class="item"><div class="grow"><div class="name">' + esc(p.name) + '</div></div></div>';
-    }).join('');
+    if (rs) {
+      var lm = s.loaded_models || [];
+      rs.innerHTML = (s.providers || []).map(function (p) {
+        return '<div class="item"><div class="grow"><div class="name">' + esc(p.name) +
+          '</div><div class="d">' + esc(p.type || 'cloud') + ' · ' + (p.available ? 'доступен' : 'нет') +
+          (p.running ? ' · запущен' : '') + '</div></div></div>';
+      }).join('') +
+      (lm.length ? '<div class="item"><div class="grow"><div class="name">в памяти: ' +
+        esc(lm.join(', ')) + '</div></div></div>' : '');
+    }
     if (!s.ok && s.error) { var c2 = $('router-chip'); if (c2) c2.textContent = 'роутер: ' + s.error; }
   });
   rget('hw', function (h) {
@@ -998,12 +1012,9 @@ function loadRouter() {
     var mem = $('router-memchip'); if (mem) mem.textContent = 'VRAM ' + ((used === null || used < 0) ? '—' : (used + ' / ' + vtot + ' MiB'));
     var misc = $('rt-misc'); if (misc) misc.textContent = 'control-порт: ' + (h.control_port || 'нет живого');
   });
-  var selR = $('rt-role');
-  if (selR && selR.options.length <= 1) {
-    ['chat', 'subagent', 'translate'].forEach(function (r) {
-      var o = document.createElement('option'); o.value = r; o.textContent = r; selR.appendChild(o);
-    });
-  }
+  if (!RT_ROLES_LOADED) loadRouterRoles();
+  if (!RT_MODELS_LOADED) loadRouterModels();
+  if (!RT_ECO_LOADED) loadRouterEconomy();
 }
 function routerApply() {
   var selR = $('rt-role'), model = ($('rt-model') || {}).value || '';
@@ -1012,6 +1023,63 @@ function routerApply() {
     var msg = $('rt-msg');
     if (msg) msg.textContent = d.ok ? ('применено: ' + selR.value + ' → ' + model + ' · бэкап ' + (d.data && d.data.backup)) : ('отказ: ' + (d.error || ''));
   }, function (e) { var msg = $('rt-msg'); if (msg) msg.textContent = 'отказ: ' + (e.error || 'нет прав'); });
+}
+var RT_ROLES_LOADED = false, RT_MODELS_LOADED = false, RT_ECO_LOADED = false;
+function routerCmd(obj, cb, err) {
+  api('/api/omni/router', { target: 'cmd', cmd: obj }, cb, err);
+}
+function loadRouterRoles() {
+  api('/api/omni/settings?prog=agent', null, function (d) {
+    var cfg = (d && d.data) || {};
+    var roles = Object.keys(cfg).filter(function (k) { return k.indexOf('model_') === 0; });
+    var sel = $('rt-role');
+    if (sel) {
+      sel.innerHTML = '<option value="">— роль —</option>';
+      roles.forEach(function (k) {
+        var r = k.slice(6);
+        var o = document.createElement('option'); o.value = r; o.textContent = r; sel.appendChild(o);
+      });
+      sel.onchange = function () {
+        var mi = $('rt-model');
+        if (mi) mi.value = cfg['model_' + sel.value] || '';
+      };
+    }
+    RT_ROLES_LOADED = true;
+  }, function () {});
+}
+function loadRouterModels() {
+  routerCmd({ cmd: 'models_list' }, function (d) {
+    var dl = $('rt-models');
+    var models = (d && d.models) || [];
+    if (dl) dl.innerHTML = models.map(function (m) {
+      return '<option value="' + esc(m.name) + '">' + esc(m.provider || '') + '</option>';
+    }).join('');
+    RT_MODELS_LOADED = true;
+  }, function () {});
+}
+function loadRouterEconomy() {
+  var period = ($('rt-eco-period') || {}).value || 'week';
+  routerCmd({ cmd: 'economy', period: period }, function (d) {
+    var box = $('rt-wallet'); if (!box) return;
+    if (!d || !d.ok) { box.textContent = 'кошелёк: ' + ((d && d.error) || 'нет данных'); return; }
+    var t = d.totals || {};
+    var bal = (d.balance_rub === null || d.balance_rub === undefined) ? '—' : (d.balance_rub + ' ₽');
+    box.innerHTML =
+      'провайдер: <b>' + esc(d.provider || '—') + '</b> · период: ' + esc(d.period || '') +
+      '<br>расход (облако): <b>' + (d.cost_rub || 0).toFixed(2) + ' ₽</b> · баланс: <b>' + esc(String(bal)) + '</b>' +
+      '<br>экономия (локально): <b>' + (d.saved_rub || 0).toFixed(2) + ' ₽</b>' +
+      '<br>итого облако: ' + (t.cloud_cost_rub || 0).toFixed(2) + ' ₽ · локальная экономия: ' + (t.local_saved_rub || 0).toFixed(2) + ' ₽';
+    RT_ECO_LOADED = true;
+  }, function () {});
+}
+function routerQuickCmd(cmd, extra, label) {
+  var obj = { cmd: cmd };
+  if (extra) { for (var k in extra) obj[k] = extra[k]; }
+  routerCmd(obj, function (d) {
+    var m = $('rt-msg2');
+    if (m) m.textContent = label + ': ' + (d && d.ok ? 'ок' : 'отказ') + ' · ' + ((d && (d.action || d.error)) || '');
+    loadRouter();
+  }, function (d) { var m = $('rt-msg2'); if (m) m.textContent = label + ': отказ ' + ((d && d.error) || 'нет прав'); });
 }
 
 /* ---------- инспектор БД ---------- */
@@ -1301,6 +1369,22 @@ window.addEventListener('DOMContentLoaded', function () {
   var mc = $('modal-close'); if (mc) mc.addEventListener('click', closeModal);
   var md = $('modal'); if (md) md.addEventListener('click', function (e) { if (e.target === md) closeModal(); });
   var rt = $('rt-apply'); if (rt) rt.addEventListener('click', routerApply);
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.getAttribute) return;
+    var c = t.getAttribute('data-rcmd'); if (!c) return;
+    var prov = t.getAttribute('data-rprov') || '';
+    var tgt = t.getAttribute('data-rcmd-target') || prov;
+    if (c === 'server_start' || c === 'server_stop') routerQuickCmd(c, { provider: prov }, c);
+    else if (c === 'memory_free') routerQuickCmd(c, { target: tgt }, c);
+  });
+  var vf = $('rt-vram-free'); if (vf) vf.addEventListener('click', function () { routerQuickCmd('memory_free', { target: 'strata' }, 'VRAM'); });
+  var un = $('rt-unload'); if (un) un.addEventListener('click', function () {
+    var model = ($('rt-model') || {}).value || (ROUTER && ROUTER.model) || '';
+    if (!model) { var m = $('rt-msg2'); if (m) m.textContent = 'укажите модель'; return; }
+    routerQuickCmd('model_unload', { model: model }, 'unload');
+  });
+  var er = $('rt-eco-refresh'); if (er) er.addEventListener('click', loadRouterEconomy);
+  var ep = $('rt-eco-period'); if (ep) ep.addEventListener('change', loadRouterEconomy);
   var db = $('db-run'); if (db) db.addEventListener('click', function () { runDbQuery(($('db-sql').value || '').trim()); });
   $('db-refresh').addEventListener('click', loadDb);
   $('chart-kind').addEventListener('change', renderChart);
@@ -1320,5 +1404,5 @@ window.addEventListener('DOMContentLoaded', function () {
   });
   if (hasToken()) showApp(); else { var ls = $('login-screen'); if (ls) ls.style.display = 'flex'; }
   setInterval(pollSteps, 2000);
-  setInterval(function () { if (hasToken()) loadRouter(); }, 4000);
+  setInterval(function () { var scr = $('screen-router'); if (hasToken() && scr && scr.classList.contains('active')) loadRouter(); }, 6000);
 });

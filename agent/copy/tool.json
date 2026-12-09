@@ -11,12 +11,17 @@
  "gui_bat": "copy_gui.bat",
  "readme": "README.md",
  "cli": [],
- "inputs": [
-  {
-   "name": "port",
-   "type": "int",
-   "desc": "ключ settings.json"
-  },
+  "inputs": [
+   {
+    "name": "port",
+    "type": "int",
+    "desc": "ключ settings.json"
+   },
+   {
+    "name": "sweep_hours",
+    "type": "int",
+    "desc": "ключ settings.json"
+   },
   {
    "name": "bind",
    "type": "str",

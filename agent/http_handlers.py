@@ -76,10 +76,18 @@ class Hd(BaseHTTPRequestHandler):
 
   def do_GET(self):
     p = urlparse(self.path).path
+    if p == "/router" or p.startswith("/router/"):
+      from web import router_proxy
+      return router_proxy.handle(self, self.path, "GET")
     qs = parse_qs(urlparse(self.path).query)
     registry.dispatch_get(self, p, qs)
 
   def do_POST(self):
     p = urlparse(self.path).path
+    if p.startswith("/router/"):
+      n = int(self.headers.get("Content-Length") or 0)
+      raw = self.rfile.read(n) if n else b""
+      from web import router_proxy
+      return router_proxy.handle(self, self.path, "POST", raw)
     b = self._body()
     registry.dispatch_post(self, p, b)

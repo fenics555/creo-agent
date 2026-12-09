@@ -347,7 +347,12 @@ def handle_post(handler, p, body):
         api_in = os.path.join(AGENT_ROOT, pid, "api", "in")
         if not os.path.isdir(api_in):
             return auth.json_response(handler, {"id": pid, "error": "каркас api\\ не объявлен — run/apply не принимается"}, 400)
-        cmd = {"id": pid, "cmd": sub, "apply": True, "by": body.get("by") or "",
+        # Н18: имя команды — фактическая из контракта tool.json (commands), без зашитого "run".
+        cmds = [str(c) for c in ((d or {}).get("commands") or [])]
+        name = sub
+        if cmds and sub not in cmds:
+            name = "execute" if "execute" in cmds else ("apply" if "apply" in cmds else sub)
+        cmd = {"id": pid, "cmd": name, "apply": True, "by": body.get("by") or "",
                "command": body.get("command") or body.get("cmd") or ""}
         # UP-017.10 (нога 13, шаг 2): имя очереди — timestamp + монотонный счётчик на pid.
         # Костыль снят (было: "%s_%s.json" — перезапись при одновременных вызовах).
@@ -361,7 +366,7 @@ def handle_post(handler, p, body):
                 json.dump(cmd, f, ensure_ascii=False, indent=1)
         except Exception as e:
             return auth.json_response(handler, {"error": "запись в транспорт api\\in не удалась: %s" % e}, 500)
-        return auth.json_response(handler, {"id": pid, "queued": path, "executed": False})
+        return auth.json_response(handler, {"id": pid, "cmd": name, "queued": path, "executed": False})
     if sub != "export":
         return auth.json_response(handler, {"error": "нет в реестре"}, 404)
     d = _tool(pid)

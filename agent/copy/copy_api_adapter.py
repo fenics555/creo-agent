@@ -14,6 +14,7 @@ import json
 import os
 import shutil
 import sys
+import time
 
 from copy_api import AgentApi, CommandError
 
@@ -161,3 +162,6 @@ if __name__ == '__main__':
     print('copy API: команд →', len(a.schema()))
     for c in a.schema():
         print('  %-14s %s%s' % (c['cmd'], c['doc'], '  [WRITE]' if c['write'] else ''))
+    a.start()
+    while True:
+        time.sleep(30)

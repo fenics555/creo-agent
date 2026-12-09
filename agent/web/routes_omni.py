@@ -56,7 +56,7 @@ def _router_fetch(path, body=None):
             headers={"Content-Type": "application/json"},
             method="POST" if body is not None else "GET",
         )
-        with urllib.request.urlopen(req, timeout=8) as r:
+        with urllib.request.urlopen(req, timeout=20) as r:
             raw = r.read().decode("utf-8", "replace")
     except Exception as e:
         return {"ok": False, "error": "router unavailable: %s" % e}, 503

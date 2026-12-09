@@ -43,6 +43,8 @@ def _cfg():
     except Exception:
         pass
     return {}
+SKIP_DIRS_DEF = {"_trash", "_trash_dup", ".git", "__pycache__", "node_modules", "backup", "backups"}
+CREO_EXT_DEF = ("prt", "asm", "drw", "frm", "sec", "lay", "mfg", "xpr", "xas", "cgr", "neu", "stp")
 SKIP_DIRS = {str(x).lower() for x in (_cfg().get("skip_dirs") or SKIP_DIRS_DEF)}
 CREO_EXT = tuple(str(x).lower().lstrip(".") for x in (_cfg().get("creo_ext") or CREO_EXT_DEF))
 
