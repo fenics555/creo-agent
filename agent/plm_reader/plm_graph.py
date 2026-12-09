@@ -181,6 +181,24 @@ def _save_media_cache(cache):
         pass
 
 
+def _media_ids(con):
+    """V225: id строк таблицы `media` (BLOB в базе) — модель → id.
+
+    Нужен для `/preview/<mid>` (сервер plm_http.py, порт 8767). Disk-fallback
+    (`media_cache.json` + папка `media`) остаётся для file://.
+    """
+    out = {}
+    try:
+        for _mid, _mm in con.execute(
+                "SELECT id, model FROM media WHERE preview_blob IS NOT NULL"):
+            _k = canon_model(_mm) or _norm(_mm)
+            if _k and _k not in out:
+                out[_k] = _mid
+    except Exception:                  # noqa: BLE001
+        pass
+    return out
+
+
 def plm_edges():
     """V136: ЕДИНЫЙ ИСТОЧНИК СВЯЗЕЙ — ТЕПЕРЬ ПРОКСИ НА `plm_links.edges()` (ДОГМА §4/§5).
 
@@ -221,9 +239,10 @@ def collect_from_db(media_dir=None):
     nodes, edges = {}, []
     import hashlib
     _c = _load_media_cache() if media_dir else {}
+    _mid = _media_ids(con)          # V225: id превью в базе (`/preview/<mid>`)
     try:
-        for row in con.execute("SELECT model, path, volume, material, creo, role, size "
-                               "FROM snapshots"):
+        for row in con.execute("SELECT model, path, volume, material, creo, role, size, "
+                               "designation, rev FROM snapshots"):
             model = _norm(row[0]) or _norm((row[1] or "").split("\\")[-1])
             if not model:
                 continue
@@ -257,8 +276,12 @@ def collect_from_db(media_dir=None):
                     "PART" if path.lower().endswith(".prt") else "?")
             if not img and model in nodes:          # уже есть узел с превью — не затираем
                 continue
-            nodes[model] = {"k": kind, "v": v, "m": mfg, "i": img, "i2": img2,
-                            "s": int(row[6] or 0), "p": path.split("\\")[-1],
+            nodes[model] = {"k": kind, "v": v, "c": v, "m": mfg, "i": img, "i2": img2,
+                            "s": int(row[6] or 0), "p": path,
+                            # V225 ЕДИНАЯ СХЕМА УЗЛА: все поля карточки — здесь же.
+                            "vol": int(row[2] or 0), "d": row[7] or "", "r": row[8] or "",
+                            "t": kind, "mid": _mid.get(canon_model(model) or model) or "",
+                            "dm": {"Материал": row[3]} if row[3] else {},
                             "role": role}
         # V128: ЕДИНАЯ ЛОГИКА СВЯЗЕЙ (как в collect_by_path — «база одна, связи одни»).
         # Владелец: «разве могут быть несколько графов и связей в одной плм-ридере?»
@@ -348,6 +371,10 @@ def selfcheck(html):
         return ["нет <script>"]
     js = m.group(1)
     errs = []
+    # V225: `</script>` внутри строковых данных обрывает блок JS → страница ПУСТАЯ.
+    # Генератор экранирует `</` → `<\/`; здесь — контроль, что экранирование не обошли.
+    if "</script>" in js:
+        errs.append("в данных есть </script> — браузер оборвёт блок JS (нужен эскейп <\\\\/)")
     code = re.sub(r'"(\\.|[^"\\])*"', '""', js)
     code = re.sub(r"'(\\.|[^'\\])*'", "''", code)
     code = re.sub(r"//[^\n]*", "", code)
@@ -459,6 +486,16 @@ def load_settings():
         except Exception:              # noqa: BLE001
             pass
     return cfg
+
+
+def _js_json(obj):
+    """V225: JSON для страницы — безопасный для JS-блока.
+
+    `</` → `<\\/` (браузер не оборвёт `<script>` на строке данных),
+    U+2028/U+2029 → эскейп (в JS это разделители строк → SyntaxError).
+    """
+    return (json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+            .replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
 def build_html(nodes, edges, media_dir, stats_extra=None):
@@ -734,7 +771,16 @@ def build_html(nodes, edges, media_dir, stats_extra=None):
                       # что реально уходит в HTML, — их НЕ ПЕРЕНОСИЛ. Поэтому на странице были
                       # «паспорт/история», а параметров не было ВООБЩЕ. Теперь переносим.
                       "dm": v.get("dm") or {},                 # параметры модели (arch_dims)
-                      "dch": (v.get("dch") or [])[:40]}        # изменения параметров (arch_dim_ch)
+                      "dch": (v.get("dch") or [])[:40],        # изменения параметров (arch_dim_ch)
+                      # V225 ЕДИНАЯ СХЕМА УЗЛА — в страницу уходят ВСЕ поля карточки:
+                      "d": v.get("d") or "",                   # обозначение
+                      "c": v.get("c") or v.get("v") or "",     # Creo-версия (`v` — она же)
+                      "r": v.get("r") or "",                   # ревизия
+                      "t": v.get("t") or v.get("k") or "",     # тип
+                      "p": v.get("p") or "",                   # путь
+                      "vol": v.get("vol", 0),                  # объём — ОТДЕЛЬНО от версии
+                      "mid": v.get("mid") or "",               # id строки `media` (`/preview/<mid>`)
+                      "ts": v.get("ts") or 0, "dt": v.get("dt") or ""}
     # статистика — ПО СТРАНИЦЕ (в неё попадает часть узлов), а не по всей базе
     n_img = sum(1 for v in nd.values() if v.get("i"))
     n_e = sum(len(v.get("o") or []) for v in nd.values())
@@ -763,7 +809,8 @@ def build_html(nodes, edges, media_dir, stats_extra=None):
     # `os.path.relpath` между дисками падает (`ValueError: path is on mount 'Z:'`). Тогда
     # показываем АБСОЛЮТНЫЙ путь (страница на той же машине — ссылка рабочая).
     try:
-        rel = os.path.relpath(media_dir, HERE).replace("\\", "/") if media_dir else "."
+        # V225: rel-путь превью — от ТУДА, ГДЕ ЛЕЖИТ СТРАНИЦА (`_out_dir()`), а не от HERE.
+        rel = os.path.relpath(media_dir, _out_dir()).replace("\\", "/") if media_dir else "."
     except ValueError:
         rel = (media_dir or ".").replace("\\", "/")
     cfg = load_settings()
@@ -804,8 +851,8 @@ def build_html(nodes, edges, media_dir, stats_extra=None):
             con_pairs.close()
     except Exception:                  # noqa: BLE001
         pass
-    return (page.replace("__DATA__", json.dumps(first_chunk["nodes"], ensure_ascii=False))
-                .replace("__STATS__", json.dumps(first_chunk["stats"], ensure_ascii=False))
+    return (page.replace("__DATA__", _js_json(first_chunk["nodes"]))
+                .replace("__STATS__", _js_json(first_chunk["stats"]))
                 .replace("__MEDIA__", rel))
 
 
@@ -856,7 +903,7 @@ def _write_chunks(nd, st):
     try:
         with open(data_js_path(), "w", encoding="utf-8") as f:
             f.write("window.PLM_CHUNKS = ")
-            json.dump(chunks, f, ensure_ascii=False, separators=(",", ":"))
+            f.write(_js_json(chunks))          # V225: то же экранирование, что и в HTML
             f.write(";\n")
     except Exception as e:                 # noqa: BLE001
         print("данные-порции не записаны: %s" % e)
@@ -908,6 +955,7 @@ def collect_from_graph_db(media_dir=None):
         return None, None
     nodes, edges = {}, []
     cache = _load_media_cache()        # путь → (превью1, превью2)
+    mid_by_model = _media_ids(con)     # V225: модель → id строки `media` (BLOB в базе)
     # 🔴 V153 (владелец: «ПАРАМЕТРЫ МОДЕЛИ — ничего, ИЗМЕНЕНИЯ ПАРАМЕТРОВ — пусто»):
     # параметры лежат в `arch_dims` (JSON {«d26»: 27.19}), история — в `arch_dim_ch`.
     # В `collect_from_graph_db` (быстрый путь через `graph_nodes`) они НЕ читались ⇒
@@ -1058,9 +1106,15 @@ def collect_from_graph_db(media_dir=None):
             except Exception:
                 _nm_show = m
             _ts = ts_by_model.get(m, 0) or ts_by_model.get(_nm_show, 0) or 0   # V216: время модели
+            _des = (snap_meta.get(m) or snap_meta.get(_nm_show) or {}).get("des") or ""
             nodes[m] = {"nm": _nm_show, "k": _ext,
-                        "t": kind or "", "p": path or "", "d": folder or "",
-                        "s": size or 0, "v": vol or 0, "c": creo or "", "r": rev or "",
+                        "t": kind or "", "p": path or "",
+                        # V225: `d` = ОБОЗНАЧЕНИЕ (карточка), папку `build_html` берёт из `p`.
+                        "d": _des,
+                        "s": size or 0,
+                        # V225: `v` = Creo-версия; объём — ОТДЕЛЬНЫЙ ключ `vol` (было `"v": vol`).
+                        "v": creo or "", "vol": vol or 0, "c": creo or "", "r": rev or "",
+                        "mid": mid_by_model.get(m) or mid_by_model.get(_nm_show) or "",
                         "i": img, "i2": img2,
                         # 🔴 V153: ПАРАМЕТРЫ (`arch_dims`) · ИХ ИСТОРИЯ (`arch_dim_ch`) ·
                         # ИСТОРИЯ ФАЙЛА (`changes`) — как в `collect_by_path`; иначе пусто.

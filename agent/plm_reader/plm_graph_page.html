@@ -111,6 +111,11 @@
   </div>
   <div id="filters">
     <input id="q" placeholder="Поиск по имени…">
+    <!-- V225: ЖИВЫЕ ФИЛЬТРЫ — материал, обозначение, ревизия, дата -->
+    <input id="fm" placeholder="материал…" title="Фильтр по материалу (V225)">
+    <input id="fd" placeholder="обозначение…" title="Фильтр по обозначению (V225)">
+    <input id="fr" placeholder="ревизия…" title="Фильтр по ревизии (V225)">
+    <input id="fdate" placeholder="дата (дд.мм.гггг)…" title="Фильтр по дате (V225)">
     <select id="fk">
       <option value="">— все типы —</option>
       <option value="mfg">обработка (ASSEM_MFG)</option>
@@ -153,13 +158,24 @@
 // Страница рисуется СРАЗУ (пустой скелет), затем данные приходят ПОРЦИЯМИ (window.PLM_CHUNKS из
 // CREO_GRAPH_data.js). Каждая порция дорисовывает узлы и рёбра — видно, как «прибывают» входящие.
 // Совместимость: если чанков нет (старый файл) — берём встроенный __DATA__ как одну порцию.
-const ND = {};                       // узлы: ключ → {k,v,m,i,i2,s,nm,dir,o,n}
+const ND = {};    // узлы: ключ → {k,v,vol,c,r,t,p,d,mid,ts,dt,m,i,i2,s,nm,dir,o,n} (V225)
 let ST = __STATS__;                  // статистика (обновится по ходу)
 const IMG = "__MEDIA__/";
 let cur = null, shown = [];
 const list = document.getElementById("list");
 const q = document.getElementById("q"), fk = document.getElementById("fk"),
-      fv = document.getElementById("fv"), fs = document.getElementById("fs");
+      fv = document.getElementById("fv"), fs = document.getElementById("fs"),
+      fm = document.getElementById("fm"), fd = document.getElementById("fd"),
+      fr = document.getElementById("fr"), fdate = document.getElementById("fdate");
+// V225: ЭКРАНИРОВАНИЕ — ОДНО ПРАВИЛО: любая вставка в innerHTML/SVG/title идёт через `esc`.
+const esc = s => String(s == null ? "" : s)
+  // V225: кавычки (`"`) — уже здесь. Апостроф через `/…/` НЕ добавляем: `selfcheck`
+  // считает парность кавычек и на `/' /g` даёт ложный дисбаланс скобок (проверено пробником).
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// V225: превью из БД по HTTP (`/preview/<mid>`, сервер plm_http.py на 8767);
+// при file:// — прежний disk-fallback (`__MEDIA__/<файл>`). Ничего не ломается.
+const HTTP_MODE = location.protocol.indexOf("http") === 0;
+const srcOf = n => (HTTP_MODE && n.mid) ? "/preview/" + n.mid : (n.i ? IMG + n.i : "");
 
 // V104: показать, ОТКУДА взяты настройки страницы (владелец: «не понятно, откуда читает»)
 try {
@@ -440,7 +456,7 @@ function kindTag(n){
   if (k.indexOf("ASSEMBLY") === 0 || k.indexOf("ASM") === 0) return '<span class="t as">ASM</span>';
   if (k.indexOf("PART") === 0 || k.indexOf("PRT") === 0) return '<span class="t pr">PRT</span>';
   if (k.indexOf("DRAW") === 0) return '<span class="t drw">DRW</span>';
-  return '<span class="t">' + (k || "?") + '</span>';
+  return '<span class="t">' + esc(k || "?") + '</span>';   // V225: `k` — из базы, через `esc`
 }
 // 🔴 V178: ЕДИНЫЙ КОД ТИПА из любого формата поля `k` (PRT/PART/деталь → `prt`).
 function kindCode(n){
@@ -456,8 +472,16 @@ function kindCode(n){
 function matches(m){
   const n = ND[m];
   // ключ узла — ЧИСЛО (index); ищем по имени и по папке (одноимённые различимы)
-  const hay = ((n.nm || m) + " " + (n.dir || "")).toLowerCase();
+  // V225: `hay` расширен на обозначение (`d`) и параметры (`dm`, в т. ч. материал)
+  const hay = ((n.nm || m) + " " + (n.dir || "") + " " + (n.d || "") + " " +
+               Object.values(n.dm || {}).join(" ")).toLowerCase();
   if (q.value && !hay.includes(q.value.toLowerCase())) return false;
+  // V225: ЖИВЫЕ ФИЛЬТРЫ — материал (`fm`), обозначение (`fd`), ревизия (`fr`), дата (`fdate`)
+  const lc = s => String(s == null ? "" : s).toLowerCase();
+  if (fm.value && !lc((n.dm || {})["Материал"]).includes(lc(fm.value))) return false;
+  if (fd.value && !lc(n.d).includes(lc(fd.value))) return false;
+  if (fr.value && !lc(n.r).includes(lc(fr.value))) return false;
+  if (fdate.value && !(lc(n.dt) + " " + lc(n.ts)).includes(lc(fdate.value))) return false;
   // 🔴🔴 V178: ФИЛЬТР ТИПА ПОНИМАЕТ ВСЕ 3 ФОРМАТА `k` (бардак из трёх источников):
   //   1) `PRT`/`ASM`/`DRW`/`MFG`  — быстрый путь HTML (`collect_from_graph_db`);
   //   2) `PART`/`ASSEMBLY`/`DRAWING` — резервный путь (`collect_from_db`);
@@ -467,7 +491,7 @@ function matches(m){
   if (fv.value && n.v !== fv.value) return false;
   const linked = n.o.length + n.n.length;
   if (fs.value === "linked" && !linked) return false;
-  if (fs.value === "img" && !n.i) return false;
+  if (fs.value === "img" && !(n.i || n.mid)) return false;   // V225: превью и из базы (`mid`)
   if (fs.value === "loose" && linked) return false;
   return true;
 }
@@ -532,15 +556,16 @@ function render(){
   shown = keys.slice(0, LIM("list_max", __LISTMAX__));
   list.innerHTML = shown.map(m => {
     const n = ND[m], linked = n.o.length + n.n.length;
-    // если превью нет — показываем заглушку с типом, а не пустой квадрат
-    const im = n.i ? '<img loading="lazy" src="' + IMG + n.i + '" title="' + n.i + '">'
+    // V225: картинка — `/preview/<mid>` по http, иначе disk-fallback; ВСЕ вставки через `esc`.
+    const src = srcOf(n);
+    const im = src ? '<img loading="lazy" src="' + esc(src) + '" title="' + esc(n.i || ("превью #" + n.mid)) + '">'
                    : '<div class="noimg" title="в файле нет превью">' +
-                     (n.k.split("/")[0].slice(0, 4)) + '</div>';
-    const nm = n.nm || m, dir = n.dir ? ' <i style="color:#5f6f7f">· ' + n.dir + '</i>' : '';
+                     esc((n.k || "?").split("/")[0].slice(0, 4)) + '</div>';
+    const nm = esc(n.nm || m), dir = n.dir ? ' <i style="color:#5f6f7f">· ' + esc(n.dir) + '</i>' : '';
     return '<div class="row" data-m="' + m + '">' + im +
-      '<div class="nm"><b>' + kindTag(n) + nm + '</b><span>' + n.v + dir +
+      '<div class="nm"><b>' + kindTag(n) + nm + '</b><span>' + esc(n.v || n.c) + dir +
       ' · состав ' + n.o.length + ' · входит ' + n.n.length + ' · ' +
-      (n.s/1048576).toFixed(2) + ' МБ' + (n.dt ? ' · ' + n.dt : '') + '</span></div></div>';
+      (n.s/1048576).toFixed(2) + ' МБ' + (n.dt ? ' · ' + esc(n.dt) : '') + '</span></div></div>';
   }).join("");
   // «ЖИВОЙ» статус: пока порции идут — показываем рост узлов/рёбер, потом — итог.
   const live = (LIVE.chunks > 1) ? (" · порций " + LIVE.chunks + " · узлов " + LIVE.nodes +
@@ -559,7 +584,8 @@ function render(){
 list.addEventListener("click", e => {
   const r = e.target.closest(".row"); if (r) show(r.dataset.m);
 });
-[q, fk, fv, fs].forEach(el => el.addEventListener("input", render));
+// V225: живые фильтры — материал/обозначение/ревизия/дата redraw-ят список так же, как `q`
+[q, fk, fv, fs, fm, fd, fr, fdate].forEach(el => el && el.addEventListener("input", render));
 // V216: переключатель порядка списка моделей («Свежие ↓ / По связям ↓ / По имени ↑»).
 try { const _sort = document.getElementById("sort");
       if (_sort) { _sort.addEventListener("change", render);
@@ -571,7 +597,8 @@ function show(m){
     r.classList.toggle("on", r.dataset.m === m));
   // КАРТИНКА и ЧЕРТЁЖ — оба (требование владельца). Верх — главный вид, ниже — второй.
   let prev = '';
-  if (n.i) prev += '<figure><img src="' + IMG + n.i + '" alt="картинка"' +
+  const src1 = srcOf(n);   // V225: http → `/preview/<mid>`, иначе disk-fallback
+  if (src1) prev += '<figure><img src="' + esc(src1) + '" alt="картинка"' +
     // V109: если файла картинки нет — страница СТАРАЯ (собрана до докачки превью).
     // Раньше было просто пусто («нет картинки» без причины) — теперь честная подсказка.
     ' onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),' +
@@ -580,14 +607,12 @@ function show(m){
     'border:1px dashed #3a444f;border-radius:4px\',textContent:' +
     '\'картинки нет — соберите страницу заново (PDM-Консоль)\'}))">' +
                    '<figcaption>картинка модели</figcaption></figure>';
-  if (n.i2) prev += '<figure><img src="' + IMG + n.i2 + '" alt="чертёж">' +
+  if (n.i2) prev += '<figure><img src="' + esc(IMG + n.i2) + '" alt="чертёж">' +
                     '<figcaption>чертёж</figcaption></figure>';
   if (!prev) prev = '<span style="color:#5a6773;text-align:center;padding:10px">' +
                     'нет превью<br><small>в файле нет картинки/чертежа</small></span>';
   const nmOf = k => (ND[k] && (ND[k].nm || k)) || k;
-  // V110: экранирование текста для истории (в именах/описаниях бывают < > & ").
-  const esc = s => String(s == null ? "" : s)
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  // V225: `esc` — ОДИН общий (объявлен выше), расширен на кавычки; применяется ко всем вставкам.
   // V104: в списке связей — имя + КОЛИЧЕСТВО (xN), если больше 1. Одна строка на связь (без дублей).
   // V107: перед именем — БЕЙДЖ ТИПА (Д/С/М/Ч), иначе «не понять, что за файл» (владелец).
   // V119: В «СОСТАВ / КУДА ВХОДИТ» ПОКАЗЫВАЛСЯ ВИД СВЯЗИ, А НЕ ТИП МОДЕЛИ.
@@ -625,7 +650,7 @@ function show(m){
         '<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:' + mc +
         ';color:#14171a;font-size:9px;font-weight:700;text-align:center;line-height:12px;' +
         'margin-right:5px">' + mk + '</span>' +
-        tag + nmOf(x[0]) +
+         tag + esc(nmOf(x[0])) +
         ((x[2] && x[2] > 1) ? ' <b style="color:#8fa0b3">×' + x[2] + '</b>' : '') + '</li>';
     }).join("")
     : "<li style='color:#5a6773'>—</li>";
@@ -754,18 +779,25 @@ function show(m){
   } else {
     pch = '<ul><li style="color:#5a6773">изменений параметров нет</li></ul>';
   }
+  // V225: при обрезке списка — честно говорим, сколько ПОКАЗАНО из полного числа
+  const LMAX = LIM("links_max", __LINKSMAX__);
+  const cut = tot => tot > LMAX ? ' <span style="color:#5f6f7f">показано ' + LMAX + ' из ' + tot + '</span>' : '';
   document.getElementById("card").innerHTML =
-    '<h2>' + (n.nm || m) + '</h2>' +
-    '<div class="meta">' + kindTag(n) + ' тип ' + n.k + ' · Creo ' + n.v +
-      ' · ' + (n.s/1048576).toFixed(2) + ' МБ<br>' +
-      '<span style="color:#7f8fa2">папка:</span> ' + (n.dir || '—') +
+    '<h2>' + esc(n.nm || m) + '</h2>' +
+    '<div class="meta">' + kindTag(n) + ' тип ' + esc(n.k) + ' · Creo ' + esc(n.v || n.c) +
+      (n.r ? ' · рев. ' + esc(n.r) : '') +
+      ' · ' + (n.s/1048576).toFixed(2) + ' МБ' +
+      (n.vol ? ' · объём ' + esc(n.vol) + ' мм³' : '') +
+      (n.dt ? ' · ' + esc(n.dt) : '') + '<br>' +
+      '<span style="color:#7f8fa2">папка:</span> ' + esc(n.dir || '—') +
+      (n.p ? ' <span style="color:#5f6f7f">(' + esc(n.p) + ')</span>' : '') +
       // V130: обозначение и параметры-паспорт рядом с типом (как в Creo «свойства модели»)
       (n.d ? '<br><span style="color:#7f8fa2">обозначение:</span> ' + esc(n.d) : '') +
       (n.a ? ' · <span style="color:#7f8fa2">компьютер:</span> ' + esc(n.a) : '') +
       '</div>' +
     '<div class="flex"><div class="prev">' + prev + '</div>' +
-    '<div><h3>Состав — что использует (' + n.o.length + ')</h3><ul>' + li(n.o) + '</ul></div>' +
-    '<div><h3>Куда входит (' + n.n.length + ')</h3><ul>' + li(n.n) + '</ul></div>' +
+    '<div><h3>Состав — что использует (' + n.o.length + ')' + cut(n.o.length) + '</h3><ul>' + li(n.o) + '</ul></div>' +
+    '<div><h3>Куда входит (' + n.n.length + ')' + cut(n.n.length) + '</h3><ul>' + li(n.n) + '</ul></div>' +
     '<div class="hist"><h3>Параметры модели (' + dmKeys.length + ')</h3>' + pcol + '</div>' +
     '<div class="hist"><h3>Изменения параметров (' + dch.length + ')</h3>' + pch + '</div>' +
     '<div class="hist"><h3>История изменений (' + hist.length + ')</h3>' + hcol + '</div>' +
@@ -1039,7 +1071,7 @@ function draw(root){
       '<text x="' + (px + 5.5) + '" y="' + (py + 12.5) + '" style="font-size:9px;font-weight:700" ' +
       'fill="#14171a">' + mk + '</text>' +
       '<text x="' + (px + 19) + '" y="' + (py + 13) + '">' +
-      (((n.nm || m).length > 30) ? (n.nm || m).slice(0, 29) + '…' : (n.nm || m)) + '</text></g>';
+      esc(((n.nm || m).length > 30) ? (n.nm || m).slice(0, 29) + '…' : (n.nm || m)) + '</text></g>';   // V225
   }
   let leg = "";
   for (const k of Object.keys(CLR)){

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
-<meta name="ui-ver" content="27">
+<meta name="ui-ver" content="29">
 <title>АГЕНТ v16 — витрина дома (порт 8765)</title>
 <link rel="stylesheet" href="/ui/style.css?v=5">
 </head>
@@ -265,6 +265,8 @@
                 <button class="btn sm" id="prog-run">Запустить</button>
                 <button class="btn sm ghost" id="prog-db">Инспектор БД</button>
                 <button class="btn sm ghost" id="prog-logs">Логи</button>
+                <button class="btn sm ghost" id="prog-api-start" title="Поднять API-поток программы без окна (api\in|out)">API-мост</button>
+                <button class="btn sm ghost" id="prog-api-stop" title="Остановить headless API-мост">Стоп моста</button>
               </div>
               <div class="card" style="background:var(--bg2);padding:10px 12px">
                 <h3>API-команды</h3>
@@ -503,6 +505,6 @@ setTimeout(function () {
 <script>
 /* Плейсхолдер # заполняет app.js из настройки llm_url (единый источник) — литерала порта здесь нет. */
 </script>
-<script src="/ui/app.js?v=8"></script>
+<script src="/ui/app.js?v=10"></script>
 </body>
 </html>

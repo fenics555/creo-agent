@@ -362,16 +362,21 @@ def _validate_settings(out):
     оставались без картинок. Теперь нормализация идёт ПО ВСЕМУ РЕЕСТРУ `SETTINGS_SPEC`:
     строка «25000» → число 25000, «true» → True, и т.д.
     """
-    def _num(key, caster, fallback):
+    def _num(key, caster):
+        # V225: умолчание — из DEFAULT_SETTINGS, зашитых дублей в вызовах больше нет.
+        fallback = DEFAULT_SETTINGS.get(key)
+        if fallback is None:
+            log_line("settings: «%s» нет в DEFAULT_SETTINGS — честный пропуск без умолчания" % key)
+            return
         try:
             out[key] = caster(out.get(key, fallback))
         except Exception:
             out[key] = fallback
-            log_line("settings: ключ «%s» не число — беру умолчание" % key)
-    _num("max_size_mb", float, 24)
-    _num("show_limit", int, 50000)
-    _num("depth", int, 0)
-    _num("purge_keep", int, 2)
+            log_line("settings: ключ «%s» не число — беру умолчание из DEFAULT_SETTINGS" % key)
+    _num("max_size_mb", float)
+    _num("show_limit", int)
+    _num("depth", int)
+    _num("purge_keep", int)
 
     # V141: `config_pro` — ЕДИНСТВЕННОЕ место хранения пути к config.pro.
     # Тип `special` = поле рисуется ОТДЕЛЬНО (кнопка «Обзор…»), в общий цикл рисования и записи

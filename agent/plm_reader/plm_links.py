@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 _SVC_RX = re.compile(r"^(SBORKA_MM|SBORKA_MFG|MFG_NC|MFG_NC_NEW|INLBS_MFG_NC|MM_PART|"
                      r"MM_ASSY|MM_|TEMPLATE|REGEN_BACKUP|NONE|NULL)$", re.I)
 
-CHANNELS = ("db", "family", "inherit", "mentions")   # 4 канала, больше нет
+CHANNELS = ("db", "family", "inherit", "mentions", "dwg", "mfg")   # V225: + dwg, mfg
 PHYSICAL = ("db",)                                   # «физический состав»
 
 
@@ -175,6 +175,11 @@ def channel_of(source):
         return "mentions"
     if s == "family":
         return "family"
+    # V225: каналы чертежа и мануфактуринга (`links.source = 'dwg' / 'mfg'`) — не сливать в db.
+    if s == "dwg":
+        return "dwg"
+    if s == "mfg":
+        return "mfg"
     return "db"
 
 
@@ -182,7 +187,7 @@ def load(engine_mod=None, channels=None):
     """ВСЕ СВЯЗИ ИЗ БАЗЫ — ОДИН ЗАХОД. Возвращает список словарей.
 
     Каждая связь: {parent, child, qty, source, channel}
-      channel — из `channel_of(source)` (db / family / inherit / mentions)
+      channel — из `channel_of(source)` (db / family / inherit / mentions / dwg / mfg)
 
     `channels` — какие каналы брать (None = ВСЕ, включая `mentions`; окна обычно просят
     без `mentions`, т.к. это не связь). Фильтр по СЛУЖЕБНЫМ применяется всегда.

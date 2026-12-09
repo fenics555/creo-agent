@@ -41,22 +41,48 @@ DEFAULT_ROOTS = []      # единый корень склада берётся 
 SETTINGS_FILE = os.environ.get("PLM_SETTINGS") or os.path.join(HERE, "settings", "settings.json")
 
 
+_SETTINGS_CACHE = None
+
+
+def _settings_log(msg):
+    """V225: печать строки в лог по house-стандарту (`log` движка). При раннем импорте
+    (до определения `log`) — печать на экран; молчаливых except больше нет."""
+    try:
+        (globals().get("log") or print)(msg)
+    except Exception:
+        print(msg)
+
+
+def _settings_once(settings=None):
+    """V225: ЕДИНЫЙ читатель настроек — делегирует plm_settings.load_settings_file(), кэш.
+
+    Честный возврат: None при неудаче чтения (строка в лог). Молчаливых дефолтов нет."""
+    global _SETTINGS_CACHE
+    if settings is not None:
+        return settings
+    if _SETTINGS_CACHE is None:
+        try:
+            import plm_settings
+            _SETTINGS_CACHE = plm_settings.load_settings_file()
+        except Exception as e:
+            _settings_log("settings: единый читатель не прочитал «%s» (%s)" % (SETTINGS_FILE, e))
+            return None
+    return _SETTINGS_CACHE
+
+
 def scan_config(settings=None):
     """Корни и исключения ИЗ НАСТРОЕК окна — чтобы CLI и окно сканировали ОДНО И ТО ЖЕ.
 
     Возвращает (roots, exclude). Раньше CLI брал только DEFAULT_ROOTS и не знал про
     исключения — из-за чего `check` считал исключённые папки «пропавшими», а `scan`
-    затирал в базе meta exclude пустым списком (найдено аудитом 02.10.2026)."""
-    try:
-        if settings is None:
-            with open(SETTINGS_FILE, encoding="utf-8") as f:
-                settings = json.load(f)
-    except Exception:
+    затирал в базе meta exclude пустым списком (найдено аудитом 02.10.2026).
+    V225: читает через _settings_once; контракт — КОРТЕЖ (tests/test_update_cfg.py)."""
+    s = _settings_once(settings)
+    if not isinstance(s, dict):
+        _settings_log("settings: scan_config — читатель не дал словаря → честные (None, None)")
         return None, None
-    if not isinstance(settings, dict):
-        return None, None
-    roots = [r for r in (settings.get("folders") or []) if isinstance(r, str) and r.strip()]
-    excl = [e for e in (settings.get("exclude") or []) if isinstance(e, str) and e.strip()]
+    roots = [r for r in (s.get("folders") or []) if isinstance(r, str) and r.strip()]
+    excl = [e for e in (s.get("exclude") or []) if isinstance(e, str) and e.strip()]
     return (roots or None), (excl or None)
 
 
@@ -671,16 +697,17 @@ def parser_tag_changed():
 #   УДАЛИТЬ при переходе на `plm_database.py` (владелец схемы и обслуживания базы).
 # ═════════════════════════════════════════════════════════════════════════════
 def _setting(key, fallback):
-    """Значение из настроек (settings.json) с запасным путём. Читает БЕЗ цикла импорта."""
-    try:
-        import json
-        _p = os.path.join(HERE, "settings", "settings.json")
-        with open(_p, encoding="utf-8") as _f:
-            _v = json.load(_f).get(key)
-        if _v not in (None, ""):
-            return _v
-    except Exception:                       # noqa: BLE001 — настройки не критичны для чтения
-        pass
+    """Значение из настроек через ЕДИНЫЙ читатель V225 (`_settings_once`, без цикла импорта).
+
+    Неудача чтения — строка в лог + честный запасной путь; молчаливых except больше нет."""
+    s = _settings_once()
+    if not isinstance(s, dict):
+        _settings_log("settings: _setting(«%s») — читатель не дал словаря, беру запасной %r" % (key, fallback))
+        return fallback
+    _v = s.get(key)
+    if _v not in (None, ""):
+        return _v
+    _settings_log("settings: _setting(«%s») — ключ пуст, беру запасной %r" % (key, fallback))
     return fallback
 
 
@@ -3549,12 +3576,14 @@ _SERVICE_STEMS = None
 
 
 def _settings_json():
-    """Настройки окна (settings\\settings.json) словарём; {} при неудаче."""
-    try:
-        with open(SETTINGS_FILE, encoding="utf-8") as f:
-            return json.load(f) or {}
-    except Exception:
+    """Настройки окна словарём — через ЕДИНЫЙ читатель V225 (`_settings_once`). Контракт — dict.
+
+    Молчаливого `{}` больше нет: неудача чтения — строка в лог + честный возврат {}."""
+    s = _settings_once()
+    if not isinstance(s, dict):
+        _settings_log("settings: _settings_json — читатель не дал словаря → честный {}")
         return {}
+    return s
 
 
 def reset_service_cache():

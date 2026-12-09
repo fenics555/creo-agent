@@ -895,14 +895,29 @@ function quickProgramCommand(id, cmd, btn) {
   if (/(set|run|apply|write|delete|rename|create|start|stop|purge)/i.test(cmd) &&
       !confirm('Команда «' + cmd + '» может менять дом. Запустить?')) return;
   if (btn) btn.disabled = true;
-  PANEL.out.textContent = 'выполняю ' + cmd + '…';
-  api('/tool', { name: 'api_call', args: { program: id, cmd: cmd, params: {},
-    timeout: parseInt((PANEL.timeout && PANEL.timeout.value) || '120', 10) } }, function (d) {
+  PANEL.out.textContent = 'выполняю ' + cmd + ' (API-мост с автостартом)…';
+  api('/tool', { name: 'prog_bridge_call', args: { program: id, cmd: cmd, params: {},
+    timeout: parseInt((PANEL.timeout && PANEL.timeout.value) || '120', 10), start: 1 } }, function (d) {
     if (btn) btn.disabled = false;
-    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, d.result);
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) {
+      renderResult(PANEL.out, d.result);
+      loadProgramCommands(id, true);
+    }
   }, function (e) {
     if (btn) btn.disabled = false;
     if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, 'отказ: ' + (e.error || ''));
+  });
+}
+function bridgeAction(id, name) {
+  if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+  PANEL.out.textContent = (name === 'prog_api_start' ? 'поднимаю API-мост…' : 'останавливаю API-мост…');
+  api('/tool', { name: name, args: { program: id } }, function (d) {
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) {
+      renderResult(PANEL.out, d.result);
+      if (name === 'prog_api_start') loadProgramCommands(id, true);
+    }
+  }, function (e) {
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, 'мост: ' + (e.error || ''));
   });
 }
 function quickProgramTool(id, name, btn) {
@@ -1003,7 +1018,7 @@ function renderCommandFields() {
     '<input type="checkbox" id="pc-apply"></div>';
   PANEL.argsBox.innerHTML = html;
 }
-function loadProgramCommands(id) {
+function loadProgramCommands(id, silent) {
   api('/tool', { name: 'api_call', args: { program: id, cmd: 'schema', timeout: 6 } }, function (d) {
     if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     var parsed = parseMaybe(d.result);
@@ -1016,7 +1031,7 @@ function loadProgramCommands(id) {
     }).join('');
     renderCommandFields();
     renderQuickCommands(id);
-    renderResult(PANEL.out, d.result);
+    if (!silent) renderResult(PANEL.out, d.result);
   }, function (e) {
     if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     PANEL.cmds = [];
@@ -1712,6 +1727,8 @@ window.addEventListener('DOMContentLoaded', function () {
   var pgui = $('prog-gui'); if (pgui) pgui.addEventListener('click', function () { if (CUR_PROG) openProgramWindow(CUR_PROG.id); });
   var prun = $('prog-run'); if (prun) prun.addEventListener('click', function () { if (CUR_PROG) runProgram(CUR_PROG.id); });
   var pdb = $('prog-db'); if (pdb) pdb.addEventListener('click', function () { setTab('db'); });
+  var pasti = $('prog-api-start'); if (pasti) pasti.addEventListener('click', function () { if (CUR_PROG) bridgeAction(CUR_PROG.id, 'prog_api_start'); });
+  var pasto = $('prog-api-stop'); if (pasto) pasto.addEventListener('click', function () { if (CUR_PROG) bridgeAction(CUR_PROG.id, 'prog_api_stop'); });
   var plog = $('prog-logs'); if (plog) plog.addEventListener('click', function () { if (CUR_PROG) { loadPanelLog(CUR_PROG.id); var l = $('prog-log'); if (l) l.scrollIntoView({ block: 'nearest' }); } });
   $('people-refresh').addEventListener('click', loadPeople);
   $('btn-add-user').addEventListener('click', addUser);

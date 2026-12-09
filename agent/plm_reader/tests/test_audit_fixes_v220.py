@@ -4,6 +4,9 @@ import sqlite3
 import re
 import tempfile
 import shutil
+import sys
+
+sys.path.insert(0, r"D:\AI\tools\agent\plm_reader")
 
 # Импортируем модули проекта
 import plm_database as _DBm
