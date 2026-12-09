@@ -196,48 +196,69 @@ def check_contract():
                errs, cli_ok, code_ok, tj.get("version"), appv))
 
 
-def check_migrate():
+def check_migrate_versions():
+    import shutil
+    import engine
     import plm_database
 
-    mig_blob = b"\xff\xd8\xff" + b"SMOKE-MIGRATE-UNIQUE-JPEG" + b"\xff\xd9"
-    mdir = os.path.join(BASE, "media")
-    os.makedirs(mdir, exist_ok=True)
-    fake_cad = os.path.join(BASE, "smoke_migrate_part.prt.1")
-    with open(fake_cad, "wb") as f:
-        f.write(mig_blob)
-    old_img = os.path.join(mdir, "oldlegacy.jpg")
-    with open(old_img, "wb") as f:
-        f.write(mig_blob)
-    cache_p = os.path.join(BASE, "media_cache.json")
-    with open(cache_p, "w", encoding="utf-8") as f:
-        json.dump({fake_cad: ["oldlegacy.jpg"]}, f)
+    mbase = os.path.join(BASE, "migv")
+    if os.path.isdir(mbase):
+        shutil.rmtree(mbase, ignore_errors=True)
+    os.makedirs(os.path.join(mbase, "media"))
+    db = os.path.join(mbase, "plm_reader.db")
 
-    con = sqlite3.connect(DB)
+    con = engine.connect(db=db)
+    con.execute("DROP TABLE IF EXISTS media")
+    try:
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except Exception:
+        pass
+    con.close()
+    plm_database.set_schema_version(3, db)
+
+    jpg = b"\xff\xd8\xff" + b"MIGV-OK" + b"\xff\xd9"
+    pA = os.path.join(mbase, "a.prt.1")
+    pB = os.path.join(mbase, "b.prt.1")
+    with open(pA, "wb") as f:
+        f.write(jpg)
+    with open(pB, "wb") as f:
+        f.write(b"NO-IMAGE-DATA")
+    with open(os.path.join(mbase, "media", "a.jpg"), "wb") as f:
+        f.write(jpg)
+    with open(os.path.join(mbase, "media", "b.jpg"), "wb") as f:
+        f.write(b"NOT-AN-IMAGE")
+    with open(os.path.join(mbase, "media_cache.json"), "w", encoding="utf-8") as f:
+        json.dump({pA: ["a.jpg"], pB: ["b.jpg"]}, f)
+
+    con = sqlite3.connect(db)
     con.execute("PRAGMA busy_timeout=5000")
-    con.execute("INSERT INTO snapshots(path, model, file_ext) VALUES (?,?,?)",
-                (fake_cad, "SMOKE_MIG", "prt"))
+    con.execute("INSERT INTO snapshots(path, model, file_ext) VALUES (?,?,?)", (pA, "A", "prt"))
+    con.execute("INSERT INTO snapshots(path, model, file_ext) VALUES (?,?,?)", (pB, "B", "prt"))
     con.commit()
     con.close()
 
-    r1 = plm_database.migrate_previews(DB, media_dir=mdir, dry_run=True, quiet=True)
-    con = sqlite3.connect(DB)
-    before = con.execute("SELECT COUNT(*) FROM media WHERE path=?", (fake_cad,)).fetchone()[0]
-    con.close()
-    dry_ok = before == 0 and r1["phase_a"]["would_write"] >= 1
+    plm_database.auto_maintain(db)
 
-    r2 = plm_database.migrate_previews(DB, media_dir=mdir, dry_run=False, quiet=True)
-    con = sqlite3.connect(DB)
+    con = sqlite3.connect(db)
     con.execute("PRAGMA busy_timeout=5000")
-    row = con.execute("SELECT preview_fmt, LENGTH(preview_blob) FROM media WHERE path=?",
-                      (fake_cad,)).fetchone()
+    r = con.execute("SELECT v FROM meta WHERE k='schema_version'").fetchone()
+    sv = int(r[0]) if r and str(r[0]).isdigit() else None
+    has_media = bool(con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='media'").fetchone())
+    ra = con.execute("SELECT LENGTH(preview_blob) FROM media WHERE path=?", (pA,)).fetchone()
+    rb = con.execute("SELECT COUNT(*) FROM media WHERE path=?", (pB,)).fetchone()[0]
     con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     con.close()
-    db_ok = bool(row) and row[0] in ("jpg", "png") and row[1] > 0
-    moved_ok = not os.path.isfile(old_img) and r2["phase_b"]["moved"] >= 1
 
-    ok = dry_ok and db_ok and moved_ok
-    report(check_migrate.label, ok, "dry_write=%s before=%d db=%s moved=%s" % (
-        r1["phase_a"]["would_write"], before, row, moved_ok))
+    a_moved = not os.path.isfile(os.path.join(mbase, "media", "a.jpg"))
+    b_kept = os.path.isfile(os.path.join(mbase, "media", "b.jpg"))
+    urn_ok = os.path.isdir(os.path.join(mbase, "urn_legacy_previews"))
+    ok = (sv == 5 and has_media and bool(ra) and ra[0] > 0
+          and rb == 0 and a_moved and b_kept and urn_ok)
+    report(check_migrate_versions.label, ok,
+           "schema=%s media=%s A_blob=%s B_rows=%s A→урна=%s B_цел=%s v3→v5=%s" % (
+               sv, has_media, (ra[0] if ra else None), rb, a_moved, b_kept,
+               "ok" if (sv == 5 and has_media) else "FAIL"))
 
 
 check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)"
@@ -245,11 +266,13 @@ check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · sn
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
 check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
 check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
-check_migrate.label = "6. migrate_previews: dry-run без записи · apply пишет media · старый файл в урне"
+check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v5, "
+                                "media создана, BLOB записан, отработанное в урну, неверифицированное цело")
 
 
 def main():
-    for fn in (check_db, check_backfill, check_http, check_page, check_contract, check_migrate):
+    for fn in (check_db, check_backfill, check_http, check_page, check_contract,
+               check_migrate_versions):
         try:
             fn()
         except Exception as exc:

@@ -1209,6 +1209,15 @@ def run_gui():
                 import engine as _eng
                 import plm_database as _dbm
                 txt = _dbm.auto_maintain(_eng.active_db())
+                try:                              # V226: лёгкий статус превью (после скана, в фоне)
+                    import plm_db_worker as _w
+                    _d = _w.diagnose(_eng.active_db())
+                    if _d.get("ok"):
+                        txt = (txt or "") + " · превью %s/%s · кэш %s · сироты %s" % (
+                            _d.get("media_verified"), _d.get("snapshots"),
+                            _d.get("cache_available"), _d.get("orphans"))
+                except Exception:                 # noqa: BLE001
+                    pass
             except Exception as e:                # noqa: BLE001
                 try:
                     import engine as _eng2

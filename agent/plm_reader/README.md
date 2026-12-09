@@ -24,6 +24,15 @@ plm_settings.py:27). Бэкап: `data\backup\pre_plm_e3_README.md`.
 `sha UNIQUE`) — стр. 172; тест `tests/test_schema_parity.py` (32/32). Журнал — `journal_mode=WAL` +
 `busy_timeout=5000` (plm_database.py:206–207, «Единый журнал — WAL», владелец 09.12.2026).
 
+Схема версионируется: `SCHEMA_VERSION = 5` (plm_database.py:69); пошаговые `MIGRATIONS` 0→5, каждая —
+`CREATE/ADD/INDEX IF NOT EXISTS` + обязательный бэкап `backup/pre_migrate_*`. `_mig_4_to_5` делает
+таблицу `media` (BLOB превью) ШТАТНОЙ частью схемы — её создаёт любой `migrate()`/`auto_maintain`,
+а не только `engine.connect`; это и есть «бесшовность через 5–30 обновлений».
+
+Превью старых баз: `plm_db_worker.py` — кэш→BLOB (A1), добор из CAD порциями (A2), безопасная уборка
+в урну ТОЛЬКО после проверки `media` (B). Урна по умолчанию — `<папка_базы>/urn_legacy_previews/<ts>/`.
+Автотик подключён в `auto_maintain` (настройка `db_worker_auto`), сбои не ломают скан.
+
 HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767 на 127.0.0.1, аргумент или
 `PLM_PREVIEW_PORT` (стр. 5, 92–97); fallback без BLOB — `media_cache.json` + папка `media`; порт 8765 и
 витрину `ui\*`, `web\*` не трогает (стр. 4).
@@ -32,7 +41,7 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 (plm_graph_page.html:479–484); «показано N из M» при обрезке (стр. 579); каналы `db`, `inherit`, `dwg`,
 `mfg` (plm_graph.py:288–303; plm_build_links.py:86–94).
 
-## 3. Настройки — 44 записи `SETTINGS_SPEC` (plm_settings.py:140–234)
+## 3. Настройки — 47 записей `SETTINGS_SPEC` (plm_settings.py:140–234)
 Дефолты — из `DEFAULT_SETTINGS` (стр. 28–132). Группы: С=СКАН, П=ПОКАЗ, СБ=СБОРКА, ПР=ПРЕВЬЮ, ПА=ПАРАМЕТРЫ.
 
 | гр | ключ | тип | дефолт | что меняет |
@@ -71,6 +80,9 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 | ПР | graph_image_mode | choice | auto | auto/pict/draw/none |
 | ПР | graph_media_limit | int | 0 | предел превью |
 | ПР | graph_scan_budget | int | 120 | бюджет, сек |
+| ПР | db_worker_auto | bool | true | авто-добор превью в BLOB после скана |
+| ПР | db_worker_batch | int | 300 | CAD-файлов за один проход добора |
+| ПР | db_worker_urn | text | "" | урна старых превью (пусто = рядом с базой) |
 | ПА | param_layout | choice | col | в строку / под столб |
 | ПА | param_glue | text | ` · ` | разделитель |
 | ПА | param_max | int | 0 | максимум (0=все) |
@@ -85,6 +97,9 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 - `python plm_reader.py --folder --csv --max-mb --no-recurse --history ФАЙЛ[ы] --history-csv --backfill`
   (plm_reader.py:523–530); `--backfill` — добор превью в `media` (стр. 532–541).
 - `python plm_database.py backfill-media [--db ПУТЬ]` (стр. 33, 2652); без команды — `stats`.
+- `python plm_db_worker.py diagnose | run [--apply] [--batch N] [--urn ПУТЬ] [--db ПУТЬ]` —
+  превью: `diagnose` (RO: без превью/в кэше/сироты) и `run` (A1 кэш→BLOB, A2 порция из CAD, B уборка
+  в `<папка_базы>/urn_legacy_previews/`). Также кнопки в окне «Аудит / БД → Превью (BLOB)».
 - `python plm_http.py [порт]` (аргумент или `PLM_PREVIEW_PORT`).
 - `python engine.py <cmd> [model] [new]` + `--roots --limit --max-mb --n --depth --max-depth --full`
   (engine.py:4169–4182): scan · check · count · where · changes · tree · rename-plan.
@@ -95,13 +110,14 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 plm_api_adapter.py:459); handler `backfill_media` (:454) — write (:501).
 
 ## 6. Обновление / релиз
-- `APP_VERSION` на диске — `V224` (plm_reader.py:37), `version.json` — V224/01.12.2026; V225 — работа в
-  коде (executemany, media, фильтры, plm_http), релиз не выкатан.
+- `APP_VERSION` на диске — `V226` (plm_reader.py:37); `version.json` пересобирается из него.
+  V226: `SCHEMA_VERSION=5` (`_mig_4_to_5` — `media` штатная схема), `plm_db_worker.py`, тик в
+  `auto_maintain`, блок «Превью (BLOB)», настройки `db_worker_*`.
 - `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
-  `schema_version`, `files`; хеш `sha256` нормализованного (CRLF→LF, стр. 73–77); `--verify` сверяет
-  манифест с диском, выход 1 при расхождениях (стр. 133–162).
-- Релизный репозиторий — `fenics555/creo-agent` (engine.py:3808, :3810). Правило шары:
-  `Z:\PTC\CREO-START\plm_reader` агент не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
-- Гейт перед push (AGENTS.md §7): py_compile → selftest → `--verify` → тесты (`tests\` 27 файлов,
-  `test_schema_parity.py`). `smoke_plm_reader.py` на диске нет; самопроверка — `debug\_smoke_v87.py`
-  → `SMOKE OK` (AGENTS.md §4, Tk).
+  `schema_version`, `files`, `remove`; хеш `sha256` нормализованного (CRLF→LF); `--verify` сверяет
+  манифест с диском, выход 1 при расхождениях (0 = 100% сходимость).
+- Релизный репозиторий — `fenics555/creo-agent`. Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
+  не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
+- Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
+  `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+), включает тест 6:
+  миграция `schema_version=3 → 5` + перенос превью в BLOB + уборка в урну рядом с базой.

@@ -34,7 +34,11 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V225"      # 🔴 V225: media-BLOB+plm_http /preview/<id>+executemany+единый WAL/схема/settings+фильтры/esc; headless-гейт smoke_plm_reader.py; история V224: аудит P0/P1, отчёт log\urn\cline\bench_plm\AUDIT_PLM_READER.md —
+APP_VERSION = "V226"      # 🔴 V226: SCHEMA_VERSION=5 (_mig_4_to_5: media штатная схема) + plm_db_worker
+                          #    (кэш→BLOB, добор из CAD порциями, безопасная урна рядом с базой) +
+                          #    auto_maintain-тик + блок «Превью (BLOB)» в окне БД + db_worker_* настройки;
+                          #    smoke: тест 6 — миграция v3→v5 + превью. История V225:
+                          #    media-BLOB+plm_http /preview/<id>+executemany+единый WAL/схема/settings+фильтры/esc —
                           #    запись ответа out — tmp + os.replace С ПОВТОРОМ; команда in захватывается
                           #    ДО исполнения (src -> src.busy, вне маски) + карантин битых (.bad) + чистка остатков.
                           # V222: ЧИСТОТА API — plm_api.py чистит САМ (закон писаря):

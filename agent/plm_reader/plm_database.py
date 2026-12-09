@@ -31,7 +31,6 @@ plm_database.py — DATABASE: обслуживание базы ПЛМ (влад
     python plm_database.py compact [--apply] [--db ПУТЬ] — ОБРЕЗКА длинных дампов unknown_fields
     python plm_database.py normalize [--apply] [--db ПУТЬ] — ВЫРАВНИВАНИЕ регистра имён моделей
     python plm_database.py backfill-media [--db ПУТЬ] — ДОБОР ПРЕВЬЮ В media (только media)
-    python plm_database.py migrate-previews [--apply] [--cache-only] [--db ПУТЬ] — перенос старых превью в media + уборка диска в урну (dry-run по умолчанию)
 
 КОДЫ ВОЗВРАТА `check`: 0 — чисто, 1 — предупреждения, 2 — ошибки.
 Флаг `--json` — структурированный вывод с кодами проблем (ORPHAN / DUPLICATE /
@@ -67,7 +66,10 @@ sys.path.insert(0, HERE)
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 4          # ← версия схемы, которую ждёт ЭТОТ код
+SCHEMA_VERSION = 5          # ← версия схемы, которую ждёт ЭТОТ код
+                            # V226 (09.12.2026): 4 → 5 — `_mig_4_to_5`: таблица `media` (BLOB)
+                            # становится ШТАТНОЙ миграцией (раньше жила только в SCHEMA/engine.connect,
+                            # поэтому `migrate()` её не создавал и schema_version её не отражал).
                             # V171 (05.11.2026): 3 → 4 — миграция `_mig_3_to_4`: ИНДЕКСЫ по колонкам
                             # очистки (`write_item` делал 17 DELETE без индекса ⇒ полный скан таблиц).
                             # ЗАМЕР: запись 168 мс/файл → 1 мс/файл (ускорение скана в 168 раз).
@@ -416,11 +418,38 @@ def _mig_3_to_4(con):
     con.commit()
 
 
+def _mig_4_to_5(con):
+    """V4 → V5: СДЕЛАТЬ `media` (превью CAD в BLOB) ШТАТНОЙ ЧАСТЬЮ СХЕМЫ.
+
+    🔴 ЗАЧЕМ (09.12.2026, V226): таблица `media` появилась в V225 только в `plm_schema.SCHEMA`
+    и создавалась лишь через `engine.connect()->executescript(SCHEMA)`. `plm_database.migrate()`
+    (а значит и `sync_by_manifest`, и `auto_maintain`) её НЕ создавал, а `SCHEMA_VERSION=4` её
+    не отражал. Теперь `media` — полноценный шаг миграции: её получит ЛЮБАЯ база на любой машине.
+
+    Только `CREATE ... IF NOT EXISTS` — данные и прочие таблицы не трогаются. Идемпотентно.
+    """
+    cur = con.cursor()
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS media ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT, "
+        "preview_blob BLOB, preview_fmt TEXT, size INTEGER, sha TEXT UNIQUE, ts TEXT)")
+    for sql in (
+        "CREATE INDEX IF NOT EXISTS ix_media_path ON media(path)",
+        "CREATE INDEX IF NOT EXISTS ix_media_model ON media(model)",
+    ):
+        try:
+            cur.execute(sql)
+        except sqlite3.Error:
+            pass
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
     (2, _mig_2_to_3),           # 2 → 3   чистка следов V167 (дубли связей)
     (3, _mig_3_to_4),           # 3 → 4   ИНДЕКСЫ по колонкам очистки (скан ×168 быстрее)
+    (4, _mig_4_to_5),           # 4 → 5   `media` (BLOB превью) — штатная миграция схемы
 ]
 
 
@@ -2193,6 +2222,17 @@ def _auto_maintain_inner(p):
             return "БД оптимизирована (-%.0f МБ)" % freed
     except Exception as e:                        # noqa: BLE001
         _soft_log("vacuum: %s" % e)
+    # ── 5. БД-работник превью: A1 (кэш→BLOB), A2 (порция из CAD), B (уборка в урну) ──
+    #   Мягко: сбой превью не должен ломать обслуживание/скан. Порции ограничены внутри.
+    try:
+        import plm_db_worker as _W
+        _w = _W.tick(p)
+        if isinstance(_w, dict) and (_w.get("a1_written") or _w.get("a2_written")
+                                     or _w.get("b_moved")):
+            did.append("превью A1=%s A2=%s урна=%s" % (
+                _w.get("a1_written"), _w.get("a2_written"), _w.get("b_moved")))
+    except Exception as e:                        # noqa: BLE001
+        _soft_log("db_worker: %s" % e)
     if did:
         return "БД обслужена (%s)" % ", ".join(did)
     return "БД в норме"
@@ -2595,265 +2635,6 @@ def backfill_media(db_path=None, batch=200):
     return counters
 
 
-def _media_cache_load(cache_path):
-    try:
-        with open(cache_path, encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return {k: (list(v) if isinstance(v, (list, tuple)) else [v])
-                    for k, v in data.items()}
-    except Exception:                              # noqa: BLE001
-        pass
-    return {}
-
-
-def _img_fmt_ok(bts):
-    if not bts:
-        return None
-    if bts[:4] == b"\x89PNG":
-        return "png"
-    if bts[:3] == b"\xff\xd8\xff":
-        return "jpg"
-    return None
-
-
-def migrate_previews(db_path=None, media_dir=None, dry_run=True, quiet=False, urn_root=None, cache_only=False):
-    """Двухшаговый перенос старых файловых превью в `media` и уборка диска в урну.
-
-    Фаза A: добрать в `media` отсутствующие превью изделий (.prt/.asm/.drw) —
-      из старого кэша `media_cache.json`/папки `media` либо свежим `extract_media`
-      из CAD-файла; строка принимается только при `LENGTH(preview_blob) > 0`
-      и валидном заголовке PNG/JPEG.
-    Фаза B: ТОЛЬКО для моделей, чья запись `media` существует и прошла проверку,
-      старые файлы картинок переносятся в `D:\\AI\\log\\urn\\plm_legacy_previews\\`
-      (сироты без записи в `snapshots` — в подпапку `orphans\\`). Прямого удаления нет.
-    `dry_run=True` (по умолчанию) — только план и счётчики.
-    """
-    import hashlib
-    import plm_scanner
-
-    p = _arg_db(db_path)
-    if not p or not os.path.isfile(p):
-        return {"dry_run": dry_run, "db": p, "error": "база не найдена"}
-    dbdir = os.path.dirname(p)
-    if media_dir is None:
-        media_dir = os.path.join(dbdir, "media")
-    cache_path = os.path.join(dbdir, "media_cache.json")
-    cache = _media_cache_load(cache_path)
-    urn_root = urn_root or os.path.join("D:\\AI\\log\\urn", "plm_legacy_previews")
-    con = connect_safe(p)
-    cur = con.cursor()
-    try:
-        snap_paths = set(r[0] for r in cur.execute("SELECT path FROM snapshots") if r[0])
-        missing = cur.execute(
-            "SELECT path, model FROM snapshots WHERE lower(file_ext) IN ('prt','asm','drw') "
-            "AND path NOT IN (SELECT path FROM media)").fetchall()
-        existing_sha = set(r[0] for r in
-                           cur.execute("SELECT sha FROM media WHERE sha IS NOT NULL"))
-    except sqlite3.Error as exc:
-        con.close()
-        return {"dry_run": dry_run, "db": p, "error": "чтение базы: %s" % exc}
-
-    if not dry_run:
-        try:
-            ts = time.strftime("%Y%m%d_%H%M%S")
-            bdir = os.path.join(dbdir, "backup")
-            os.makedirs(bdir, exist_ok=True)
-            shutil.copy2(p, os.path.join(bdir, "pre_plm_migrate_%s.db" % ts))
-        except Exception as exc:                   # noqa: BLE001
-            con.close()
-            return {"dry_run": False, "db": p, "error": "бэкап не сделан: %s" % exc}
-
-    c = {"candidates": len(missing), "from_cache": 0, "from_cad": 0,
-         "verified": 0, "written": 0, "would_write": 0,
-         "no_file": 0, "no_media": 0, "errors": 0, "skipped_locked": 0,
-         "deferred_cad": 0}
-    errs = []
-    valid_paths = set()
-    sql = ("INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,size,sha,ts) "
-           "VALUES (?,?,?,?,?,?,?)")
-    for path, model in missing:
-        blob = None
-        fmt = None
-        names = cache.get(path) or []
-        if names and os.path.isdir(media_dir):
-            for name in names:
-                fp = os.path.join(media_dir, str(name))
-                if not os.path.isfile(fp):
-                    continue
-                try:
-                    with open(fp, "rb") as fh:
-                        bts = fh.read()
-                except OSError:
-                    bts = None
-                fm = _img_fmt_ok(bts)
-                if fm:
-                    blob, fmt = bts, fm
-                    break
-        if blob:
-            c["from_cache"] += 1
-        elif cache_only:
-            c["deferred_cad"] += 1
-            continue
-        else:
-            if not os.path.isfile(path):
-                c["no_file"] += 1
-                continue
-            try:
-                raw = plm_scanner.read_file(path)
-            except Exception as exc:               # noqa: BLE001
-                c["errors"] += 1
-                errs.append("%s: %s" % (path, exc))
-                continue
-            if raw is None:
-                c["errors"] += 1
-                errs.append("read_file: %s" % path)
-                continue
-            for rec in plm_scanner.extract_media(raw, None):
-                bts = rec.get("bytes") or b""
-                fm = _img_fmt_ok(bts)
-                if fm:
-                    blob, fmt = bts, fm
-                    break
-            if blob:
-                c["from_cad"] += 1
-        if not blob:
-            c["no_media"] += 1
-            continue
-        sha = hashlib.sha256(blob).hexdigest()
-        if len(blob) > 0 and _img_fmt_ok(blob):
-            c["verified"] += 1
-            valid_paths.add(path)
-        row = (path, model, fmt, blob, len(blob), sha,
-               time.strftime("%Y-%m-%dT%H:%M:%S"))
-        if dry_run:
-            if sha not in existing_sha:
-                c["would_write"] += 1
-                existing_sha.add(sha)
-        else:
-            try:
-                c["written"] += cur.execute(sql, row).rowcount
-            except sqlite3.Error as exc:           # noqa: BLE001
-                c["errors"] += 1
-                errs.append("sqlite %s: %s" % (path, exc))
-    if not dry_run:
-        con.commit()
-    verified = set()
-    try:
-        for pa, bl in cur.execute(
-                "SELECT path, preview_blob FROM media WHERE preview_blob IS NOT NULL"):
-            if bl and len(bl) > 0 and _img_fmt_ok(bytes(bl)):
-                verified.add(pa)
-    except sqlite3.Error as exc:                   # noqa: BLE001
-        errs.append("media: %s" % exc)
-    effective = verified | (valid_paths if dry_run else set())
-
-    moves, orphans = [], []
-    if os.path.isdir(media_dir):
-        refs = {}
-        for pa, names in cache.items():
-            for nm in names:
-                refs.setdefault(str(nm), set()).add(pa)
-        sha_names = set()
-        for pa in snap_paths:
-            h = hashlib.sha256(pa.encode("utf-8")).hexdigest()[:20]
-            for ex in ("jpg", "bmp", "png"):
-                sha_names.add(h + "." + ex)
-        try:
-            disk = [n for n in os.listdir(media_dir)
-                    if os.path.isfile(os.path.join(media_dir, n))]
-        except OSError:
-            disk = []
-        for nm in disk:
-            r = refs.get(nm)
-            if r:
-                if r <= effective:
-                    moves.append(nm)
-                else:
-                    c["skipped_locked"] += 1
-            elif nm not in sha_names:
-                orphans.append(nm)
-
-    moved, orphan_moved = [], []
-    if not dry_run:
-        try:
-            tsd = os.path.join(urn_root, time.strftime("%Y%m%d_%H%M%S"))
-            os.makedirs(os.path.join(tsd, "orphans"), exist_ok=True)
-        except OSError as exc:                     # noqa: BLE001
-            errs.append("урна: %s" % exc)
-            tsd = None
-        if tsd:
-            def _mv(nm, sub=""):
-                src = os.path.join(media_dir, nm)
-                dst = os.path.join(tsd, sub, nm)
-                stem, ext = os.path.splitext(dst)
-                k = 1
-                while os.path.exists(dst):
-                    dst = "%s_%d%s" % (stem, k, ext)
-                    k += 1
-                try:
-                    shutil.move(src, dst)
-                    return True
-                except OSError as exc:             # noqa: BLE001
-                    errs.append("перенос %s: %s" % (nm, exc))
-                    c["errors"] += 1
-                    return False
-            for nm in moves:
-                if _mv(nm):
-                    moved.append(nm)
-            for nm in orphans:
-                if _mv(nm, "orphans"):
-                    orphan_moved.append(nm)
-            gone = set(moved) | set(orphan_moved)
-            if gone:
-                new_cache = {}
-                for pa, names in cache.items():
-                    keep = [n for n in names if str(n) not in gone]
-                    if keep and pa in snap_paths:
-                        new_cache[pa] = keep
-                try:
-                    with open(cache_path, "w", encoding="utf-8") as fh:
-                        json.dump(new_cache, fh, ensure_ascii=False)
-                except OSError as exc:             # noqa: BLE001
-                    errs.append("кэш: %s" % exc)
-            try:
-                if os.path.isdir(media_dir) and not os.listdir(media_dir):
-                    os.rmdir(media_dir)
-            except OSError:
-                pass
-            try:
-                cur.execute("PRAGMA optimize")
-                con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            except sqlite3.Error:
-                pass
-    con.close()
-    res = {"dry_run": dry_run, "db": p, "media_dir": media_dir,
-           "phase_a": c,
-           "phase_b": {"to_move": len(moves), "orphans": len(orphans),
-                       "moved": len(moved), "orphans_moved": len(orphan_moved)},
-           "error_list": errs}
-    if not quiet:
-        print("=" * 68)
-        print("MIGRATE-PREVIEWS (%s)" % ("DRY-RUN: план" if dry_run else "ИТОГ"))
-        print("=" * 68)
-        print("  Фаза A (в базу): кандидатов %d · из кэша %d · из CAD %d · проверено %d"
-              % (c["candidates"], c["from_cache"], c["from_cad"], c["verified"]))
-        print("  %s %d · нет файла %d · нет превью %d · ошибок %d"
-              % ("записано" if not dry_run else "будет записано",
-                 c["written"] if not dry_run else c["would_write"],
-                 c["no_file"], c["no_media"], c["errors"]))
-        if cache_only:
-            print("  отложено для CAD (backfill-media): %d" % c["deferred_cad"])
-        print("  Фаза B (в урну): файлов %d · сирот %d · заблокировано %d"
-              % (len(moves), len(orphans), c["skipped_locked"]))
-        if not dry_run:
-            print("  перенесено: %d · сирот: %d" % (len(moved), len(orphan_moved)))
-        for e in errs[:20]:
-            print("  ОШИБКА:", e)
-        print("=" * 68)
-    return res
-
-
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     arg = sys.argv[2] if len(sys.argv) > 2 else None
@@ -2915,10 +2696,5 @@ if __name__ == "__main__":
               % (r["found"], r["extracted"], r["written"], r["no_file"], r["errors"]))
         for e in r["error_list"][:20]:
             print("  ОШИБКА:", e)
-    elif cmd == "migrate-previews":
-        r = migrate_previews(arg if (arg and not arg.startswith("--")) else None,
-                             dry_run=("--apply" not in sys.argv),
-                             cache_only=("--cache-only" in sys.argv))
-        sys.exit(0 if not r.get("error") else 1)
     else:
         print(__doc__)

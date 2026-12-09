@@ -118,6 +118,32 @@ class _DBAdminWindow(tk.Toplevel):
                 "Может занять время; перезаписывает файл базы (бэкап не создаётся).",
                 self.act_vacuum, strong=True)
 
+        pv = ttk.LabelFrame(self, text=" Превью (BLOB) ", padding=6)
+        pv.pack(fill="x", padx=10, pady=(6, 0))
+
+        def add_pv(text, hint, cmd, strong=False):
+            row = ttk.Frame(pv)
+            row.pack(fill="x", pady=2)
+            b = ttk.Button(row, text=text, width=32, command=cmd)
+            b.pack(side="left")
+            self._buttons.append(b)
+            ttk.Label(row, text=hint, foreground=("#a00" if strong else "#444"),
+                      wraplength=520, justify="left").pack(side="left", padx=8)
+
+        add_pv("Диагностика превью (только чтение)",
+               "READ-ONLY: сколько без превью / в кэше / сирот. Базу НЕ меняет.",
+               self.act_pv_diag)
+        add_pv("Кэш → БД (импорт в media)",
+               "ИЗМЕНИТ базу: готовые картинки кэша → BLOB с проверкой; создаёт бэкап.",
+               self.act_pv_cache, strong=True)
+        add_pv("Добрать из CAD (порция)",
+               "ИЗМЕНИТ базу: читает до 300 CAD-файлов, добор превью в media; бэкап.",
+               self.act_pv_cad, strong=True)
+        add_pv("Уборка диска в урну",
+               "СОЗДАЁТ БЭКАП; переносит файлы ТОЛЬКО с проверенной media в "
+               "<папка_базы>/urn_legacy_previews/.",
+               self.act_pv_gc, strong=True)
+
         rep = ttk.LabelFrame(self, text=" Отчёт ", padding=6)
         rep.pack(fill="both", expand=True, padx=10, pady=(4, 10))
         self.txt = scrolledtext.ScrolledText(rep, height=18, wrap="none",
@@ -292,6 +318,40 @@ class _DBAdminWindow(tk.Toplevel):
             return
         self._run("Сжатие файла базы (Vacuum)",
                   lambda: plm_database.vacuum(self.db_path))
+
+    # ── превью (BLOB): БД-работник ───────────────────────────────────────────
+    def act_pv_diag(self):
+        """READ-ONLY: сколько без превью / в кэше / сирот."""
+        import plm_db_worker
+        self._run("Диагностика превью (только чтение)",
+                  lambda: plm_db_worker._print_diag(plm_db_worker.diagnose(self.db_path)))
+
+    def act_pv_cache(self):
+        """Импорт готовых картинок из старого кэша в таблицу `media` (BLOB)."""
+        import plm_db_worker
+        self._run("Кэш → БД (импорт в media)",
+                  lambda: print(plm_db_worker.run(self.db_path, phases=("A1",), apply=True)))
+
+    def act_pv_cad(self):
+        """Добор превью из CAD-файлов порцией (до 300 за проход)."""
+        import plm_db_worker
+        self._run("Добрать из CAD (порция)",
+                  lambda: print(plm_db_worker.run(self.db_path, phases=("A2",),
+                                                  apply=True, batch=300)))
+
+    def act_pv_gc(self):
+        """Уборка диска в урну ТОЛЬКО для файлов с проверенной `media` (с подтверждением)."""
+        import plm_db_worker
+        if not messagebox.askyesno(
+                "Уборка диска в урну",
+                "Старые файлы картинок будут ПЕРЕНЕСЕНЫ (не удалены) в урну рядом с базой:\n"
+                "<папка_базы>/urn_legacy_previews/<ts>/.\n\n"
+                "• Переносятся ТОЛЬКО модели с проверенной записью в media (BLOB>0).\n"
+                "• Сироты (нет пути в snapshots) — в подпапку orphans/.\n"
+                "• Сначала создаётся БЭКАП базы.\n\nПродолжить?"):
+            return
+        self._run("Уборка диска в урну",
+                  lambda: print(plm_db_worker.run(self.db_path, phases=("B",), apply=True)))
 
 
 def open_db_admin_window(parent, db_path=None, on_after_repair=None):

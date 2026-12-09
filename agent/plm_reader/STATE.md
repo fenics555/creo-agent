@@ -2077,6 +2077,23 @@ plm_graph импорт OK · функции: collect_from_graph_db · collect_fr
 | `plm_graph.py` | ❌ нет (только база) |
 | `plm_history.py` | ⚠️ только если в базе пусто (резерв) |
 
+## V226 (09.12.2026) — БД-работник превью + schema v5
+
+- **Схема:** `SCHEMA_VERSION = 5`; `_mig_4_to_5` делает таблицу `media` (BLOB превью) ШТАТНОЙ частью
+  схемы (раньше жила только в `plm_schema.SCHEMA`/`engine.connect`). Её создаёт любой `migrate()` /
+  `auto_maintain` на любой машине. Реестр `MIGRATIONS` 0→5.
+- **`plm_db_worker.py` (новый):** фаза A1 — кэш→BLOB (проверка заголовка PNG/JPEG + `LENGTH>0`);
+  A2 — добор из CAD порциями по курсору; B — перенос в урну ТОЛЬКО для проверенной `media`, сироты →
+  `orphans/`. Урна по умолчанию — `<папка_базы>/urn_legacy_previews/<ts>/` (переносимо, без D:\AI).
+  Состояние — `.db_worker.json`; бэкап `backup/pre_db_worker_<ts>.db` перед apply.
+- **Автопилот:** `_auto_maintain_inner` → `plm_db_worker.tick()` (A1/A2 порцией/B), сбои `_soft_log`.
+- **UI:** окно «Аудит / БД» → блок «Превью (BLOB)» (диагностика RO, кэш→БД, добор из CAD, уборка в урну);
+  строка состояния после скана показывает «превью X/Y · кэш Z · сироты W».
+- **Настройки:** `db_worker_auto` (true), `db_worker_batch` (300), `db_worker_urn` ("" = рядом с базой).
+- **Тесты:** `smoke_plm_reader.py` тест 6 — миграция v3→v5 + BLOB + урна + неверифицированное цело;
+  все `tests\` 26/26 зелёные. `APP_VERSION = V226`, `version.json` пересобран, `--verify` сходится.
+- **Боевая шара `Z:` в этой версии НЕ мигрировалась и не чистилась** (по слову владельца).
+
 
 ```
 ```
