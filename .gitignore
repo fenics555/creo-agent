@@ -40,4 +40,6 @@ crash_*.txt
 _trash/
 # Вложенный репозиторий llm_router (свой git, по образцу plm_reader)
 llm_router/
+# JDK 17 (бинарники, jdk17/lib/modules = 123 МБ > лимита GitHub; поставляется отдельно)
+jdk17/
 
