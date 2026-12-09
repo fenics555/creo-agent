@@ -11,6 +11,15 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
+_HERE = Path(__file__).resolve().parent
+
+
+def _st():
+    try:
+        return json.loads((_HERE / "settings" / "settings.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
 
 INVALID_FILE_NAME = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 COLUMNS = (
@@ -122,7 +131,8 @@ def _report_sheet_xml(table_rows, image_rows=None, image_column=None):
             ),
             default=0,
         )
-        width = max(10, min(60, longest + 2))
+        st = _st()
+        width = max(int(st.get('width_min', 10)), min(int(st.get('width_max', 60)), longest + 2))
         if image_column is not None and column_index == image_column:
             width = max(20, width)
         widths.append(width)

@@ -31,8 +31,8 @@ def _dbs_path(role):
 DB_AGENT = _dbs_path("agent")
 DB_HARVEST = _dbs_path("harvest")
 
-SEARCH_PRO = _CFG.get("search_pro") or r"Z:\PTC\Work\search.pro"
-WORK_ROOT = _CFG.get("work_root") or r"Z:\PTC\Work"       # эталон «верхней папки» для распределения сирот
+SEARCH_PRO = _CFG.get("search_pro") or ""
+WORK_ROOT = _CFG.get("work_root") or ""       # эталон «верхней папки» для распределения сирот
 LOG_DIR = r"D:\AI\log\orphan_scan"
 REPORT_DIR = r"D:\AI\log\reports"
 REPORT_PREFIX = "REPORT_orphan_scan"          # имя отчёта не привязано к номеру спеки

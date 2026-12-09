@@ -10,8 +10,10 @@ catch-all и `_legacy()` сняты на Этапе 4 (К-3 закрыт). Ал�
 """
 import json
 import os
+import threading
 import time
 
+import tool_contract
 from web import auth
 from web import serve_static
 from web import health
@@ -144,6 +146,7 @@ ROUTES_POST = {
 
 
 _SEQ = {}  # UP-017.10: монотонный счётчик очереди run/apply на pid
+_SEQ_LOCK = threading.Lock()  # П1.1: ThreadingHTTPServer — инкремент под Lock
 
 
 def gate(handler, level):
@@ -174,17 +177,13 @@ def contract():
                                 "checks": "/api/checks, /api/checks/run, /api/checks/reports"}}
 
 
-def validate():
-    for alias, canonical in ALIASES_GET.items():
-        la = ROUTES_GET.get(alias)
-        lc = ROUTES_GET.get(canonical)
-        if la and lc and la[0] != lc[0]:
-            return "конфликт уровней: %s vs %s" % (alias, canonical)
-    return "ok"
+
 
 
 def resolve_get(p):
     # UP-017.2: динамический сегмент <id> — запись таблицы хранится с литеральным "<id>".
+    if p.startswith("/ui/"):
+        return ROUTES_GET.get("/ui/*")
     parts = p.split("/")
     if len(parts) >= 5 and parts[1:3] == ["api", "subprograms"]:
         return ROUTES_GET.get("/api/subprograms/<id>/" + "/".join(parts[4:]))
@@ -201,9 +200,7 @@ def resolve_post(p):
 def dispatch_get(handler, p, qs):
     canonical = ALIASES_GET.get(p, p)
     rec = ROUTES_GET.get(canonical)
-    if rec is None and canonical.startswith("/ui/"):
-        rec = ("public", "static")
-    if rec is None and canonical.startswith("/api/subprograms/"):
+    if rec is None:
         rec = resolve_get(canonical)
     if rec is None:
         return auth.json_response(handler, {"error": "нет в реестре"}, 404)
@@ -252,15 +249,9 @@ def dispatch_post(handler, p, b):
 
 
 def _tool(pid):
-    path = os.path.join(AGENT_ROOT, pid, "tool.json")
-    if not os.path.isfile(path):
-        return None
-    try:
-        with open(path, encoding="utf-8") as f:
-            d = json.load(f)
-        return d if isinstance(d, dict) else None
-    except Exception:
-        return None
+    """Единый источник описания программы — её контракт tool.json (tool_contract)."""
+    c, _err = tool_contract.load_dir(os.path.join(AGENT_ROOT, pid))
+    return c if isinstance(c, dict) else None
 
 
 def _card(pid, d):
@@ -273,7 +264,11 @@ def _card(pid, d):
 def _split(p):
     parts = p.split("/")
     if len(parts) >= 5 and parts[1:3] == ["api", "subprograms"]:
-        return parts[3], "/".join(parts[4:])
+        # П0.2: pid валидируется — ".." не проходит, путь остаётся внутри AGENT_ROOT.
+        pid = parts[3]
+        if ".." in parts or not os.path.normpath(os.path.join(AGENT_ROOT, pid)).startswith(os.path.normpath(AGENT_ROOT)):
+            return None
+        return pid, "/".join(parts[4:])
     return None
 
 
@@ -296,7 +291,10 @@ def handle_get(handler, p):
         decl = d.get("settings") or ""
         out = {"id": pid, "settings_declared": decl, "exists": False, "data": None}
         if decl:
+            # П0.3: абсолютный путь из tool.json допускается только внутри AGENT_ROOT.
             fp = decl if os.path.isabs(decl) else os.path.join(AGENT_ROOT, pid, decl)
+            if not os.path.normpath(fp).startswith(os.path.normpath(AGENT_ROOT)):
+                return auth.json_response(handler, {"error": "путь настроек вне AGENT_ROOT"}, 400)
             if os.path.isfile(fp):
                 out["exists"] = True
                 try:
@@ -349,13 +347,15 @@ def handle_post(handler, p, body):
         api_in = os.path.join(AGENT_ROOT, pid, "api", "in")
         if not os.path.isdir(api_in):
             return auth.json_response(handler, {"id": pid, "error": "каркас api\\ не объявлен — run/apply не принимается"}, 400)
-        cmd = {"id": pid, "op": sub, "apply": True, "by": body.get("by") or "",
+        cmd = {"id": pid, "cmd": sub, "apply": True, "by": body.get("by") or "",
                "command": body.get("command") or body.get("cmd") or ""}
         # UP-017.10 (нога 13, шаг 2): имя очереди — timestamp + монотонный счётчик на pid.
         # Костыль снят (было: "%s_%s.json" — перезапись при одновременных вызовах).
-        _SEQ[pid] = _SEQ.get(pid, 0) + 1
+        with _SEQ_LOCK:
+            _SEQ[pid] = _SEQ.get(pid, 0) + 1
+            n = _SEQ[pid]
         path = os.path.join(api_in, "%s_%s_%s_%06d.json" % (
-            pid, sub, time.strftime("%Y%m%d%H%M%S"), _SEQ[pid]))
+            pid, sub, time.strftime("%Y%m%d%H%M%S"), n))
         try:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(cmd, f, ensure_ascii=False, indent=1)
@@ -369,9 +369,29 @@ def handle_post(handler, p, body):
         return auth.json_response(handler, {"error": "подпрограмма не найдена"}, 404)
     prog = os.path.join(AGENT_ROOT, pid)
     target = prog if os.path.isdir(prog) else URN_DIR
-    path = os.path.join(target, "%s_export.json" % pid)
+    # П1.1b: уникальное имя — timestamp+PID+счётчик под _SEQ_LOCK (затирание при параллельных вызовах снято).
+    with _SEQ_LOCK:
+        _SEQ[pid] = _SEQ.get(pid, 0) + 1
+        n = _SEQ[pid]
+    path = os.path.join(target, "%s_export_%s_%d_%06d.json" % (pid, time.strftime("%Y%m%d%H%M%S"), os.getpid(), n))
     data = {"card": _card(pid, d), "mode": body.get("mode") or "settings",
             "settings": d.get("settings") or "", "by": body.get("by") or ""}
+    if data["mode"] == "db":
+        # П0.4: реальный экспорт БД — роль из settings dbs или локальный файл программы.
+        sj = data["settings"]
+        sjp = sj if os.path.isabs(sj) else os.path.join(prog, sj)
+        dbs = {}
+        try:
+            with open(sjp, encoding="utf-8") as f:
+                dbs = json.load(f).get("dbs") or {}
+        except Exception:
+            pass
+        cand = list(dbs.values()) + [os.path.join(prog, "%s.sqlite" % pid), os.path.join(prog, "db", "%s.db" % pid)]
+        dbp = next((c for c in cand if c and os.path.isfile(c) and os.path.normpath(c).startswith(os.path.normpath(AGENT_ROOT))), None)
+        data["db_path"] = dbp
+        data["db_exists"] = bool(dbp)
+        if dbp:
+            data["db_size"] = os.path.getsize(dbp)
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=1)

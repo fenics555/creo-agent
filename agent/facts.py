@@ -21,8 +21,10 @@ import sys
 from pathlib import Path
 
 AGENT = Path(__file__).resolve().parent
-if str(AGENT) not in sys.path:
-    sys.path.insert(0, str(AGENT))
+_PLM_READER = AGENT / "plm_reader"
+for _p in (AGENT, _PLM_READER):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import creo_read as CR   # noqa: E402
 

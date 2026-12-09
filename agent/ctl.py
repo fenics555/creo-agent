@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """АГЕНТ — ctl.py: единый пуск/стоп/сторож стека (Ollama, CREOSON, агент).
-up [--browser] [--hidden] — идемпотентный пуск: поднимает ТОЛЬКО недостающее.
+up [--browser] — идемпотентный пуск: поднимает ТОЛЬКО недостающее.
 down — явный стоп. restart — down+up. status — таблица портов. --watch — сторож 60 сек.
 diag/checks/reports/selfcheck [--fast] — data-команды через чистый контракт реестра (UP-011);
 граница: up/down/status остаются сервисным слоем портов/pid, данные — только HTTP-ручками."""
@@ -31,12 +31,16 @@ AG = TOOLS + r"\agent"
 
 
 def _cfg(key, defl):
+  # Единый источник config.json — резолвер settings.py (REGISTRY + дефолты); своего чтения файла нет.
   try:
-    import json as _j
-    d = _j.load(open(TOOLS + r"\agent\data\config.json", encoding="utf-8"))
-    return d.get(key) or defl
+    import settings
+    return settings.get(key, defl)
   except Exception:
     return defl
+
+def _panel_port():
+  # П1.4: единый источник порта панели — settings/config.json (panel_port), хардкода нет.
+  return int(_cfg("panel_port", 8765))
 
 
 CREOSON_DIR = _cfg("creoson_dir", r"D:\PTC\CREO-LOCAL-SETUP\creoson")
@@ -121,7 +125,7 @@ def start_copyserver():
   _spawn([_PYW, os.path.join("copy", "copy_server.py")], AG, "copy")
 
 
-def start_agent(hidden=True):
+def start_agent():
   # 23.11.2026: агент ВСЕГДА без окна (pythonw) — окна консоли больше не открываются.
   # Состояние смотреть: `python ctl.py status` и data\tmp\agent_err.txt.
   _spawn([_PYW, "agent.py"], AG, "agent")
@@ -137,8 +141,8 @@ def verify_agent():
     pid = int(open(AG + r"\agent.pid").read().strip() or 0)
   except Exception:
     pass
-  if not alive(8765):
-    return False, "порт 8765 не слушается (agent.pid=%s)" % pid
+  if not alive(_panel_port()):
+    return False, "порт %d не слушается (agent.pid=%s)" % (_panel_port(), pid)
   if not pid:
     return False, "порт слушается, но agent.pid пуст — нечем управлять"
   # PID из файла должен совпадать с живым процессом, который держит порт
@@ -146,14 +150,14 @@ def verify_agent():
   try:
     for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
                  errors="replace", timeout=20).stdout.splitlines():
-      if ":8765" in _p and "LISTENING" in _p:
+      if (":%d" % _panel_port()) in _p and "LISTENING" in _p:
         out = _p.split()[-1]
         break
   except Exception:
     out = ""
   if out and out.isdigit() and int(out) != pid:
     return False, "порт держит процесс %s, а в agent.pid %s — не совпадают" % (out, pid)
-  return True, "порт 8765 держит PID %s (совпадает с agent.pid)" % pid
+  return True, "порт %d держит PID %s (совпадает с agent.pid)" % (_panel_port(), pid)
 
 
 def agent_stderr_tail(n=8):
@@ -168,7 +172,7 @@ def agent_stderr_tail(n=8):
   return "stderr агента пуст"
 
 
-def up(browser=False, hidden=False):
+def up(browser=False):
   log("== ctl up ==")
   if alive(11434): log("Ollama уже на 11434")
   else:
@@ -182,20 +186,20 @@ def up(browser=False, hidden=False):
   else:
     log("поднимаю copy-server..."); start_copyserver()
     log("copy-server на 8000" if wait_port(8000, 30) else "ВНИМАНИЕ: copy-server не поднялся")
-  if alive(8765): log("агент уже на 8765")
+  if alive(_panel_port()): log("агент уже на %d" % _panel_port())
   else:
     kill_pid(AG + r"\agent.pid")
-    log("поднимаю агента..."); start_agent(hidden)
-    if wait_port(8765, 60):
+    log("поднимаю агента..."); start_agent()
+    if wait_port(_panel_port(), 60):
       ok, why = verify_agent()
-      log("агент на 8765 — %s" % why if ok else "ВНИМАНИЕ: %s" % why)
+      log("агент на %d — %s" % (_panel_port(), why) if ok else "ВНИМАНИЕ: %s" % why)
       if not ok:
         log("хвост вывода агента: %s" % agent_stderr_tail())
     else:
       log("ВНИМАНИЕ: агент не поднялся за 60 сек")
       log("хвост вывода агента: %s" % agent_stderr_tail())
   if browser:
-    webbrowser.open("http://%s:8765" % socket.gethostname())
+    webbrowser.open("http://127.0.0.1:%d" % _panel_port())
 
 
 def down():
@@ -217,7 +221,7 @@ def down():
 
 
 def status():
-  for name, port in (("Ollama", 11434), ("CREOSON", 8080), ("агент", 8765), ("copy", 8000)):
+  for name, port in (("Ollama", 11434), ("CREOSON", 8080), ("агент", _panel_port()), ("copy", 8000)):
     print("%-8s %-6d %s" % (name, port, "жив" if alive(port) else "МЁРТВ"))
   ok, why = verify_agent()
   print("приёмка агента: %s — %s" % ("OK" if ok else "ПРОВАЛ", why))
@@ -245,7 +249,7 @@ def _kill_stray_agents():
     holder = 0
     for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
                  errors="replace", timeout=20).stdout.splitlines():
-      if ":8765" in _p and "LISTENING" in _p:
+      if (":%d" % _panel_port()) in _p and "LISTENING" in _p:
         holder = int(_p.split()[-1])
         break
   except Exception:
@@ -256,7 +260,7 @@ def _kill_stray_agents():
     try:
       with open(AG + r"\agent.pid", "w", encoding="utf-8") as f:
         f.write(str(holder))
-      log("agent.pid подтянут к держателю порта 8765: %s" % holder)
+      log("agent.pid подтянут к держателю порта %d: %s" % (_panel_port(), holder))
     except Exception as e:
       log("agent.pid не обновлён: %s" % e)
 
@@ -264,7 +268,7 @@ def _kill_stray_agents():
 def cli_call(path, body=None, tk="", port=None):
   """Контрактный вызов CLI — только ручка реестра (УР-012: body is not None — пустое {} не ложен)."""
   import json, urllib.request
-  port = int(port or _cfg("panel_port", 8765))
+  port = int(port or _panel_port())
   req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path),
                  data=json.dumps(body).encode() if body is not None else None,
                  headers={"X-Token": tk, "Content-Type": "application/json"})
@@ -278,7 +282,7 @@ def cli_pre():
   """Общая часть data-команд (Шаг 3, Этап 4): порт жив + токен штатным POST /login.
   Граница UP-011: up/down/status остаются сервисным слоем портов/pid; данные — только контракт."""
   import json
-  port = int(_cfg("panel_port", 8765))
+  port = _panel_port()
   if not alive(port):
     log("CLI контракт: порт %d не отвечает — сервисный слой не поднят" % port)
     return None, ""
@@ -310,7 +314,8 @@ def quick_diag():
     lvl.update(c.get("levels_post") or {})
     for p in ("/health", "/api/contract", "/api/checks", "/api/checks/reports", "/api/checks/run"):
       print("контракт: %s → %s" % (p, lvl.get(p) or "нет в реестре"))
-  print("GET /api/checks → %d проверок" % len(cli_call("/api/checks", None, tk, port).get("checks") or []))
+  r = cli_call("/api/checks", None, tk, port)
+  print("GET /api/checks → " + (r.get("error") or "%d проверок" % len(r.get("checks") or [])))
   print("GET /api/checks/reports → %d отчётов" % len(cli_call("/api/checks/reports", None, tk, port).get("reports") or []))
 
 
@@ -367,7 +372,11 @@ def data_subprograms(cmd, ident="", body=""):
     if not body:
       print("sub: POST %s → UR-012: пустое тело — честный отказ до обработчика" % p)
       return
-    b = json.loads(body) if body.strip().startswith("{") else {"by": body}
+    try:
+        b = json.loads(body) if body.strip().startswith("{") else {"by": body}
+    except Exception as e:
+        print("sub: битое JSON-тело: %s (П1.7)" % e)
+        return
     r = cli_call(p, b, tk, port)
     print("sub: POST %s → %s" % (p, r.get("error") or json.dumps(r, ensure_ascii=False)))
     return
@@ -413,11 +422,11 @@ def watch():
   fails = 0
   while True:
     try:
-      if not (alive(11434) and alive(8765)):  # CREOSON не обязателен: он поднимается по требованию
+      if not (alive(11434) and alive(_panel_port())):  # CREOSON не обязателен: он поднимается по требованию
         time.sleep(8) # Q2 дебаунс: не махать up в окно ручного рестарта
-        if not (alive(11434) and alive(8765)):
-          up(browser=False, hidden=True)
-      if alive(8765):
+        if not (alive(11434) and alive(_panel_port())):
+          up(browser=False)
+      if alive(_panel_port()):
         fails = 0
         _kill_stray_agents() # Q3: pid-файл = держатель порта (без убийств)
       else:
@@ -441,9 +450,9 @@ if __name__ == "__main__":
   elif "creoson" in a:
     log("поднимаю CREOSON по команде..."); start_creoson()
     log("CREOSON на 8080" if wait_port(8080, 60) else "ВНИМАНИЕ: CREOSON не поднялся за 60 сек")
-  elif "up" in a: up("--browser" in a, "--hidden" in a)
+  elif "up" in a: up("--browser" in a)
   elif "down" in a: down()
-  elif "restart" in a: down(); up("--browser" in a, "--hidden" in a)
+  elif "restart" in a: down(); up("--browser" in a)
   elif "status" in a: status()
   elif "diag" in a: quick_diag()
   elif "checks" in a: data_checks(" ".join(x for x in a if x not in ("checks", "--fast")))

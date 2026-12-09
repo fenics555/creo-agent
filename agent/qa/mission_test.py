@@ -1,8 +1,12 @@
 import urllib.request
 import json
+import os
 
-URL = "http://127.0.0.1:8765"
-TK = "PAHJolcRE0dNd4H05J0bRUsptGTHaC9d"
+# П0.6: токен и адрес — только из ENV (AGENT_TOKEN / QA_BASE); хардкода нет.
+URL = os.environ.get("QA_BASE", "http://127.0.0.1:8765")
+TK = os.environ.get("AGENT_TOKEN") or ""
+if not TK:
+    raise SystemExit("mission_test: нужен токен — ENV AGENT_TOKEN (П0.6)")
 
 def post_json(url, data):
     req = urllib.request.Request(url, method='POST')

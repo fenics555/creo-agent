@@ -35,7 +35,12 @@ REPORT_DIR = Path(r"D:\AI\log\reports")
 # Рабочая зона программы по слову владельца: пробы только в PROBA (см. SKILL_creo_index.md,
 # «ЗОНЫ РАБОТЫ С ФАЙЛАМИ»). На Z: - только чтение, поэтому запись идёт на копию.
 DEFAULT_ROOT = r"D:\AI\PROBA\postregen_clean"
-MAX_FILES = 100
+def _st():
+    try:
+        return json.loads((Path(__file__).resolve().parent / "settings" / "settings.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+MAX_FILES = int(_st().get("limit") or 100)
 
 
 def models_in(root=None, limit=MAX_FILES, mask="*.asm"):

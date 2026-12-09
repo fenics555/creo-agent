@@ -43,15 +43,18 @@ SETTINGS = _HERE / "settings" / "settings.json"
 
 
 def _cfg_val(key, default):
+    """Чистое чтение из settings.json: default только если ключа НЕТ (falsy-значение не подменяется)."""
     try:
         if SETTINGS.exists():
-            return json.loads(SETTINGS.read_text(encoding="utf-8")).get(key) or default
+            data = json.loads(SETTINGS.read_text(encoding="utf-8"))
+            if key in data:
+                return data[key]
     except Exception:
         pass
     return default
 
 
-LIB = Path(_cfg_val("lib", r"Z:\PTC\CREO-START\Libraries\Библиотека_стандартных_изделий"))
+LIB = Path(_cfg_val("lib", ""))
 DEFAULT_DIRS = [LIB / "Заклепки" / "pdf", LIB / "Болты_винты" / "pdf",
                 LIB / "Гайки" / "pdf", LIB / "Шайбы" / "pdf"]
 ETALON = LIB / "Заклепки" / "pdf" / "10301-80.pdf"

@@ -14,7 +14,8 @@ from web import auth
 
 STATIC_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
               ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
-              ".json": "application/json; charset=utf-8", ".md": "text/plain; charset=utf-8"}
+              # П1.3: .json/.md сняты — public-статика не отдаёт данные; API-JSON идёт через auth.json_response
+              }
 
 _UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 

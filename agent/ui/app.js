@@ -304,11 +304,20 @@ function closeModal() { var m = $('modal'); if (m) m.style.display = 'none'; }
 var BASE_MODEL = '—';
 var LLM_URL = '';
 var ROUTER = {};
+function routerPort() {
+  var m = String(LLM_URL).match(/:(\d+)/);
+  return m ? m[1] : '';
+}
+function fillRouterPort() {
+  var p = routerPort();
+  var els = document.querySelectorAll('.rport');
+  for (var i = 0; i < els.length; i++) els[i].textContent = p || '—';
+}
 function paintModelPill() {
   var pill = $('pill-model');
   if (!pill) return;
-  var t = (LLM_URL.indexOf('11510') >= 0)
-    ? 'роутер 11510 · ' + (ROUTER.provider || 'default') + ' · ' + (ROUTER.model || BASE_MODEL || '—')
+  var t = (ROUTER.model || ROUTER.provider)
+    ? 'роутер ' + (routerPort() || '—') + ' · ' + (ROUTER.provider || 'default') + ' · ' + (ROUTER.model || BASE_MODEL || '—')
     : BASE_MODEL;
   pill.style.display = 'inline-flex';
   pill.innerHTML = 'модель: <b>' + esc(t) + '</b>';
@@ -582,7 +591,7 @@ function runTool() {
   var args = {};
   Object.keys(pd).forEach(function (p) {
     var el = $('arg-' + p); if (!el) return;
-    if (el.type === 'checkbox') { if (el.checked) args[p] = true; return; }
+    if (el.type === 'checkbox') { args[p] = el.checked; return; }
     var v = (el.value || '').trim();
     if (!v) return;
     args[p] = fieldKind(p, pd[p]) === 'number' ? Number(v) : v;
@@ -933,10 +942,17 @@ function setBar(barId, valId, val, max, txt) {
   b.className = p > 90 ? 'hot' : (p > 70 ? 'warm' : '');
   v.textContent = txt;
 }
+function applyRouterUrl() {
+  var ro = $('router-open');
+  if (ro) ro.href = (LLM_URL.indexOf('http') === 0 ? LLM_URL : 'http://' + LLM_URL) + '/';
+  fillRouterPort();
+  paintModelPill();
+}
 function loadRouter() {
   if (!LLM_URL) api('/api/omni/settings?prog=agent&key=llm_url', null, function (d) {
-    if (d && d.ok && d.data) { LLM_URL = String(d.data); paintModelPill(); }
+    if (d && d.ok && d.data) { LLM_URL = String(d.data); applyRouterUrl(); }
   });
+  else applyRouterUrl();
   rget('status', function (s) {
     var chip = $('router-chip');
     if (chip) chip.textContent = 'статус: ' + (s.program || '—');
@@ -1113,13 +1129,17 @@ function loadDiag() {
     var st = $('watch-state'); if (st) st.textContent = w.alive ? 'жив' : 'не найден';
     var pid = $('watch-pid'); if (pid) pid.textContent = w.pid || '—';
     var start = $('watch-started'); if (start) start.textContent = w.started || '—';
-    var hr = $('health-router'); if (hr) hr.textContent = d.router ? 'жив (11510)' : 'нет';
+    var hr = $('health-router'); if (hr) hr.textContent = d.router ? 'жив (' + (routerPort() || '—') + ')' : 'нет';
     var ho = $('health-ollama'); if (ho) ho.textContent = d.ollama ? 'жив (11434)' : 'нет';
     var up = $('diag-updated'); if (up) up.textContent = 'обновлено ' + (d.stamp || '—');
   });
   var sel = $('diag-prog');
   if (sel && sel.options.length <= 1) {
-    api('/api/omni/settings?prog=agent', null, function (d) { if (d.ok && d.data) { /* keep */ } });
+    api('/api/subprograms', null, function (d) {
+      if (d && d.subprograms) d.subprograms.forEach(function (p) {
+        var o = document.createElement('option'); o.value = p.id; o.textContent = p.title || p.id; sel.appendChild(o);
+      });
+    });
   }
   api('/api/omni/reports', null, function (d) {
     var box = $('diag-reports');

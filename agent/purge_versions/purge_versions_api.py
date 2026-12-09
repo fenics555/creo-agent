@@ -22,6 +22,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BASE = os.path.join(HERE, 'api')   # <папка программы>\\api\\in|out
 
 
+def _st():
+    try:
+        with open(os.path.join(HERE, 'settings', 'settings.json'), encoding='utf-8') as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
 class CommandError(Exception):
     """Ошибка исполнения команды: уходит в ответ как error, но НЕ роняет цикл."""
     def __init__(self, msg, code='bad_request'):
@@ -39,14 +47,15 @@ class AgentApi:
     """
 
     def __init__(self, name='program', version='0.0', base_dir=None,
-                 poll=0.02, log=None, keep_out=200, idle_max=0.5):
+                 poll=None, log=None, keep_out=None, idle_max=None):
         self.name = name
         self.version = version
         self.base = base_dir or DEFAULT_BASE
         self.din = os.path.join(self.base, 'in')
         self.dout = os.path.join(self.base, 'out')
-        self.poll = float(poll)
-        self.idle_max = float(idle_max)
+        st = _st()
+        self.poll = float(poll if poll is not None else st.get('poll', 0.02))
+        self.idle_max = float(idle_max if idle_max is not None else st.get('idle_max', 0.5))
         self._log_fn = log
         self._cmds = {}
         self._stop = False
@@ -55,7 +64,7 @@ class AgentApi:
         self._lock = threading.Lock()
         self._journal = os.path.join(self.dout, '_api_journal.log')
         # РОТОР ОТВЕТОВ: out не растёт — держим последние keep_out.
-        self.keep_out = int(keep_out) if keep_out else 200
+        self.keep_out = int(keep_out) if keep_out else int(_st().get('keep_out', 200))
         self._ensure_dirs()
 
     def _ensure_dirs(self):

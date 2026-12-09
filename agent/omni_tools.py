@@ -102,6 +102,24 @@ def tool_omni_settings_get(prog, key=None):
     return _res("omni_settings_get", d.get(key) if key else d)
 
 
+def _cast_val(value, old):
+    if isinstance(value, bool) or isinstance(old, bool):
+        return bool(value)
+    if isinstance(old, int) and not isinstance(old, bool):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return value
+    if isinstance(old, float):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return value
+    if isinstance(old, list):
+        return value if isinstance(value, list) else [value]
+    return value
+
+
 def tool_omni_settings_set(prog, key, value, login=""):
     if not users.can_manage_users(login or ""):
         return _res("omni_settings_set", None, "нужен админ-вход (login)")
@@ -118,7 +136,7 @@ def tool_omni_settings_set(prog, key, value, login=""):
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
         bkp = BACKUP_DIR / ("pre_%s_%s" % (time.strftime("%Y%m%d_%H%M%S"), path.name))
         bkp.write_text(path.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
-        d[key] = value
+        d[key] = _cast_val(value, old)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, path)

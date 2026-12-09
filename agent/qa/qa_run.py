@@ -3,12 +3,31 @@
 import urllib.request, json, re, time, os, datetime, subprocess, sys, socket
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 
-BASE = "http://127.0.0.1:8765"
+# П0.6: база — ENV QA_BASE (изолированные пробы) → настройка программы `agent_url`.
+# Хардкода порта в коде нет (абсолютных путей тоже — канон №2).
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _base():
+    v = os.environ.get("QA_BASE") or ""
+    if v:
+        return v
+    try:
+        with open(os.path.join(HERE, "settings", "settings.json"), encoding="utf-8") as f:
+            v = str((json.load(f) or {}).get("agent_url") or "")
+    except Exception:
+        v = ""
+    return v
+
+
+BASE = _base()
 TOKEN = None
 LOG_FILE = r"D:\AI\tools\agent_log_%s.txt" % re.sub(r"[^A-Za-z0-9]", "", socket.gethostname()).lower()
 
 
 def post(path, data):
+    if not BASE:
+        raise RuntimeError('база не задана: нужен ENV QA_BASE или ключ agent_url в settings/settings.json')
     req = urllib.request.Request(
         BASE + path,
         json.dumps(data).encode("utf-8"),
@@ -18,18 +37,24 @@ def post(path, data):
     return json.loads(r.read().decode("utf-8"))
 
 
-def _secret(key, fallback):
+def _secret(key, fallback=""):
+    # П0.6: секрет — ENV (QA_LOGIN/QA_PW) или data\secrets.json; хардкода нет.
+    env = os.environ.get("QA_" + key.split("_", 1)[-1].upper())
+    if env:
+        return env
     try:
-        import json as _j
-        d = _j.load(open(r"D:\AI\tools\agent\data\secrets.json", encoding="utf-8"))
+        sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "secrets.json")
+        d = json.load(open(sp, encoding="utf-8"))
         return d.get(key) or fallback
     except Exception:
         return fallback
 
 def login():
     global TOKEN
-    l = _secret("qa_login", "qa_tester")
-    p = _secret("qa_pw", "QaTester2_2026")
+    l = _secret("qa_login")
+    p = _secret("qa_pw")
+    if not l or not p:
+        raise SystemExit("qa: нет кредитов — ENV QA_LOGIN/QA_PW или secrets.json (П0.6)")
     r = post("/login", {"login": l, "pw": p})
     if r.get("ok"):
         TOKEN = r.get("token")

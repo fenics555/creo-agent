@@ -9,5 +9,6 @@
  "hatch_pages": 1,
  "vector_min": 50,
  "show_ok": "нет",
- "preview": "нет"
+ "preview": "нет",
+ "lib": "Z:\\PTC\\CREO-START\\Libraries\\Библиотека_стандартных_изделий"
 }

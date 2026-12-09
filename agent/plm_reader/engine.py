@@ -36,7 +36,7 @@ DB = os.environ.get("PLM_DB") or os.path.join(BASE_DIR, "plm_reader.db")   # д�
 # Логи: дома — в общий D:\AI\log, на чужой машине — рядом с инструментом (переносимость)
 LOG = os.environ.get("PLM_LOG") or (
     r"D:\AI\log\plm_reader\engine.log" if os.path.isdir(r"D:\AI\log") else os.path.join(HERE, "log", "engine.log"))
-DEFAULT_ROOTS = [r"Z:\PTC"]      # единый корень склада: тот же, что в окне (settings.json) и в meta базы
+DEFAULT_ROOTS = []      # единый корень склада берётся из settings.json; безопасный fallback пуст
 
 SETTINGS_FILE = os.environ.get("PLM_SETTINGS") or os.path.join(HERE, "settings", "settings.json")
 

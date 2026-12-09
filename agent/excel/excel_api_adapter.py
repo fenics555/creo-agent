@@ -162,7 +162,8 @@ def h_log_list(cmd, api):
 
 
 def h_log_tail(cmd, api):
-    n = max(1, min(int(cmd.get('lines') or 50), 2000))
+    st = _load_settings()
+    n = max(1, min(int(cmd.get('lines') or st.get('lines_default', 50)), int(st.get('max_lines', 2000))))
     d = _log_dir()
     name = cmd.get('name')
     if not name:

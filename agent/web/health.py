@@ -11,16 +11,26 @@ evidence Этапа 1.
 from web import auth
 import settings
 
-_PORTS = {"ollama": 11434, "creoson": 8080, "router": 11510}
+_PORTS = {"ollama": 11434, "creoson": 8080}
+
+
+def _router_port():
+    """Порт роутера — из единого источника настройки `llm_url`, константы нет."""
+    try:
+        return int(str(settings.get("llm_url") or "").split("//", 1)[1].split("/")[0].split(":")[1])
+    except (IndexError, ValueError):
+        return 11510
 
 
 def handle(handler):
     if not auth.token(handler):
-        return auth.json_response(handler, {"error": "no token"})
+        # П1.5: честный статус — 401, а не 200 с error.
+        return auth.json_response(handler, {"error": "no token"}, 401)
     from agent_sched import _wd_port
     d = {"ok": True, "cmd": "health", "agent": True, "version": settings.AGENT_VERSION}
     for name, port in _PORTS.items():
         d[name] = _wd_port(port)
+    d["router"] = _wd_port(_router_port())
     if hasattr(handler, "_watchdog_card"):
         d["watchdog"] = handler._watchdog_card()
     return auth.json_response(handler, d)

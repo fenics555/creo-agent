@@ -4,6 +4,14 @@
 # Запускать ТОЛЬКО по слову владельца.
 # doctor12b.py — правка ЖИВОГО CREO-START.bat на Z: + обновление зеркала в репо
 # -*- coding: utf-8 -*-
+r"""doctor.py — НЕ тест. Обслуживание боевого CREO-канона.
+
+Назначение: перезаписывает боевой `Z:\PTC\CREO-START\START-STD\CREO-START.bat`, обновляет
+зеркало `data\kb\CREO-START.bat`, проверяет порт creoson 8080, запускает GIT_SYNC.bat.
+Проверяемый контур: CREO-START.bat на Z:, зеркало в репо, порт 8080.
+Команда запуска: только по прямому слову владельца (закон §4.2).
+Изоляции нет: пишет на Z: (боевая зона); перед правкой — бэкап `data\backup\pre_*`.
+"""
 import os, sys, shutil, re, subprocess, socket, time
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 AG = r"D:\AI\tools\agent"; BAK = os.path.join(AG, "data", "backup")

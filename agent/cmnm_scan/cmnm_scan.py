@@ -18,7 +18,19 @@ except Exception:
 
 HERE = Path(__file__).resolve().parent
 CREO = re.compile(r"\.(prt|asm|drw|frm|sec|lay)(\.\d+)?$", re.I)
-REPORT_KEEP = int(os.environ.get("CMNM_REPORT_KEEP") or 20)   # сколько отчётов хранить
+def _report_keep(default=20):
+    """Сколько отчётов хранить: НАСТРОЙКА `report_keep` (int) — ключ реально работает;
+    ENV `CMNM_REPORT_KEEP` остаётся только для изолированных проб."""
+    try:
+        v = json.loads((HERE / "settings" / "settings.json").read_text(encoding="utf-8")).get("report_keep")
+        if v is not None:
+            return int(v)
+    except Exception:
+        pass
+    return int(os.environ.get("CMNM_REPORT_KEEP") or default)
+
+
+REPORT_KEEP = _report_keep()
 
 
 def _log_dir():

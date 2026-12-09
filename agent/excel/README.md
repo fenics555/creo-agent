@@ -1,64 +1,65 @@
-# excel — модули XLSX спецификаций + окно просмотра
+# excel — Спецификации XLSX: чтение и сборка
 
-Версия окна: **V2** (04.10.2026 — перевод на каркас `ui_common`)
+Класс Р (tool.json:8), автономна: только stdlib Python. Ссылки: `.clinerules` §0, `SKILL_api.md`, `CULTURE_files.md`.
 
-## Что здесь
-| Файл | Что делает |
+## Назначение и принцип работы движка
+Чтение: `excel_import.read_specification_xlsx(content: bytes)` (:115) — XLSX как zip+XML (:119, :100), строковый пул (:50-62), первый лист (:65-75), заголовки по `COLUMN_TITLES` (:127-130), разделы по `KNOWN_SECTIONS` (:142-145) → `(sections, rows)`.
+Сборка: `excel_export.create_xlsx` (:311), `create_report_xlsx` (:434) — XML внутри zip, ширина столбца от настроек (:134-135), JPEG без библиотек (:212-244), запись `.tmp`+`os.replace` (:405, :550).
+Окно (`gui.py`, V2 на `ui_common` :24, `U.load_settings` :38) читает и показывает, пишет только `last_path` (:133); API-поток поднимается в `gui.py` (:180-182) на реестре `excel_api_adapter.build_api` (:187).
+
+## Состав файлов
+| Файл | Роль |
 |---|---|
-| `excel_export.py` | **собирает** XLSX-файл спецификации и отчётный XLSX (`create_xlsx`, `create_report_xlsx`) — чистый XML без внешних библиотек (никакого openpyxl) |
-| `excel_import.py` | **читает** готовый XLSX спецификации (`read_specification_xlsx`) — возвращает `(разделы, строки)`, строки — словари по столбцам |
-| `gui.py` + `excel_gui.bat` | **окно-просмотр**: выбрал файл → видно разделы, строки, колонки (что реально записано) |
+| `tool.json` | карточка: engine :9, gui :10, bat :11, `cli: []` :13, settings :79, rc :84-85 |
+| `excel_import.py` | чтение XLSX → `(sections, rows)` (:115) |
+| `excel_export.py` | сборка спецификации/отчёта (:311, :434), читает настройки (:17-21) |
+| `excel_api.py` | каркас API: транспорт `api\in\|out`, `schema` (:87-90), apply (:169-171) |
+| `excel_api_adapter.py` | ручки + `build_api()` (:187) |
+| `gui.py` | окно просмотра V2, чтение в потоке (:127) |
+| `excel_gui.bat` | запуск окна (:5) |
+| `settings/settings.json` | 5 ключей (ниже) |
+| `api/in`, `api/out` | транспорт, вне git (:7-8); `out\_api_journal.log` |
+| `_gui_err.txt`, `__pycache__` | следы запуска, вне git (:3-5) |
 
-Эти модули **автономны**: ни Creo, ни агента им не нужно (только стандартная библиотека Python).
-Их использует агент (`spec_tools.py`) для сборки ГОСТ-спецификации из BOM живой сборки Creo.
+## Ключи settings\settings.json
+Файл есть, 5 ключей; тип — `inputs[].type` tool.json.
 
-## Окно (просмотр) — **V2, на каркасе `ui_common` (04.10.2026)**
+| Ключ | Тип | По умолчанию | На что влияет |
+|---|---|---|---|
+| `last_path` | str | `""` (settings.json:2) | gui.py:66 поле, gui.py:133 сохранение; adapter `status` :73 |
+| `lines_default` | int | 50 | adapter:166 — `n` для `log_tail` |
+| `max_lines` | int | 2000 | adapter:166 — потолок `n` |
+| `width_min` | int | 10 | excel_export.py:135 |
+| `width_max` | int | 60 | excel_export.py:135 |
+
+`xlsx` (path, tool.json:16) — не ключ settings.json, а путь окна (gui.py:66). tool.json:51-73 — дубль 4 ключей. `width_min/width_max` работают только на отчётный лист: спецификационный лист пишет жёсткие `<col>` (excel_export.py:106-112).
+
+## Команды API и CLI (группы A–E)
+Пишущие — только с `"apply": true` (excel_api.py:169-171; registry.py:345-346).
+
+| Группа | Ручка | Регистрация | Write |
+|---|---|---|---|
+| A_жизнь | ping / schema | каркас excel_api.py:163 / :160 | нет |
+| A_жизнь | `status` | adapter:190 | нет |
+| B_настройки | `settings_get` / `settings_set` | adapter:191 / :192 | нет / **write** |
+| B_настройки | spec, view, reset | не зарегистрировано | — |
+| C_база_локальная | `db_info`…`db_doctor` | adapter:201-207 = честный отказ `_h_db_no` (:184) | export/backup/doctor — write |
+| D_логи | `log_list` / `log_tail` | adapter:198 / :199 | нет; `window_state` — ручки нет |
+| E_операции | `read` / `build` | adapter:194 / :195 | нет / **write** |
+| E_операции | run / preview / apply / execute | ручек нет | — |
+
+CLI: `cli: []` (tool.json:13), `main()` нет — rc (tool.json:84-85) некому возвращать: движок бросает `ValueError` (excel_import.py:117, :122, :132), окно показывает ошибку (gui.py:137-139).
+
+## Живые примеры вызова через ctl.py
+Подкоманды ctl: status/list/settings/db/logs/export/run (ctl.py:358-383); `logs` → `reports` (ctl.py:366).
+
 ```
-excel_gui.bat
+python D:\AI\tools\agent\ctl.py sub settings excel
+python D:\AI\tools\agent\ctl.py sub logs excel
+python D:\AI\tools\agent\ctl.py sub db excel
+python D:\AI\tools\agent\ctl.py sub export excel "{\"mode\": \"settings\", \"by\": \"leg18\"}"
 ```
-- раскладка каркаса: результат **СЛЕВА**, файл **СПРАВА** во вкладке «Файл», строка сводки
-  с процентом под таблицей, моноширинный журнал внизу, кнопка **README**;
-- поле **«Файл спецификации»** (+ Обзор; после выбора файл сразу читается);
-- **путь помнится между запусками**: `excel\settings\settings.json` (`last_path`), пишется
-  каркасом. Раньше была константа `excel\gui_settings.json`, которую никто не читал и не писал —
-  окно каждый раз открывалось с пустым полем;
-- чтение XLSX идёт **в потоке каркаса** (`U.run_in_thread`) — раньше разбор выполнялся в главном
-  потоке и на большой спецификации окно белело; кнопка «ПОКАЗАТЬ» на время чтения гаснет;
-- таблица строится по фактическим колонкам файла (Обозначение, Наименование, Количество, раздел
-  и т.д.) — набор колонок перестраивается на дереве каркаса после чтения;
-- двойной щелчок по строке — открыть сам XLSX;
-- сводка: `строк · с обозначением · %`; в журнале перечислены разделы и колонки;
-- собственный метод `show_readme` **удалён** — кнопку даёт каркас (`U.readme_button`).
+`settings` GET (:88, :290), `logs` → reports (:90, :318), `db` — честный 404 (:306-314), `export` POST (:141).
+`read`/`build` через `sub` не проходят: ctl пишет `cmd: "run"` (registry.py:350-351), `run` у excel не зарегистрирован → «неизвестная команда» (excel_api.py:168). Исполнимы прямым JSON в `api\in`, напр. `{"cmd": "build", "directory": "D:\\spec", "designation": "АБВГ.123", "apply": true}`.
 
-## Окно НЕ записывает XLSX — и почему
-Сборка спецификации требует данных сборки (состав, обозначения, материалы) — их даёт Creo/BOM через агента
-(`spec_tools.py`). Выдумывать их в окне нельзя, поэтому здесь только **чтение и показ**.
-Запись выполняет агент: `spec_create_active` (живая сборка → XLSX).
-
-## Приёмка
-- `excel_import.read_specification_xlsx` проверен на файлах спецификаций дома (возвращает разделы и строки);
-- окно показывает те же строки, что читает агент (один и тот же разбор);
-- перевод на каркас 04.10.2026: `probe_win_live.py excel` — **OK=7 FAIL=0**;
-  `probe_excel_card.py` (смена колонок на дереве каркаса, поток каркаса, настройки) — **OK=7 FAIL=0**;
-  `design_check` по окну `excel` — **нет замечаний** (было: каркас; minsize; тяжёлое в потоке).
-
-## Перенос
-Копировать папку `excel\` целиком (`excel_export.py`, `excel_import.py`, `gui.py`, бат, README).
-Нужен только Python.
-
-Обновлено: 04.10.2026 (окно переведено на каркас `ui_common`, V2)
-
----
-
-## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
-
-**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — excel исполняет её
-**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
-
-- **Каркас:** `excel_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
-- **Адаптер:** `excel_api_adapter.py` — **7 команд**: `status`, `settings_get`, `settings_set` (write),
-  `read` (чтение XLSX-спецификации, read-only), `build` (**write**: нужен `apply`; `kind=spec|report`), `log_list`, `log_tail`.
-- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
-- **Безопасность:** `read` — read-only; `build` — только с `apply:true`; данные для сборки передаются в JSON-команде.
-- **Пример:** `{"cmd": "read", "path": "D:\\spec.xlsx"}`; `{"cmd": "build", "directory": "...", "designation": "АБВГ.123.001", "rows": [...], "apply": true}`.
-- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_ex_live.py` → `PROBE_EX_LIVE OK (9/9)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
+Обновлено: 09.12.2026 (нога 18).

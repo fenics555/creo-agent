@@ -1,4 +1,4 @@
-﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error
+﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil
 
 SESS = os.path.join(os.path.expanduser("~"), ".cline", "data", "sessions")
 ALERT = r"D:\AI\log\urn\cline\LOOP_ALERT.txt"
@@ -29,6 +29,11 @@ STALL_SEC = 110
 RECENT_SEC = 300
 SPIKE_BYTES = 65536
 PROBE_TIMEOUT = 1.5
+# PLAN_LOOP_WATCH_UPGRADE Этап 1–2 (08.12.2026): Kilo-контур, строго mode=ro.
+KILO_DB = r"C:\Users\User\.local\share\kilo\kilo.db"
+KILO_LIMIT_DEFAULT = 262144   # limit.context из C:\Users\User\.config\kilo\kilo.jsonc
+PCT_DOWNSHIFT = 70            # .clinerules §2.1 / SKILL_noga_health.md §2.1
+PCT_STOP = 80
 # 23.11.2026: АВТОУДАЛЕНИЕ ПО ВРЕМЕНИ (не кнопкой). Срок — из дома: D:\AI\log\retention.json,
 #   ключ "urn" (сигналы лежат в urn-папке: log\urn\cline\). По умолчанию 14 дней.
 RETENTION_FILE = r"D:\AI\log\retention.json"
@@ -117,6 +122,14 @@ RECENT_SEC = int(arg("--recent-sec", RECENT_SEC))
 SPIKE_BYTES = int(arg("--spike-bytes", SPIKE_BYTES))
 PREV_SIZE = arg("--prev-size")
 PROBE_REACHABLE = arg("--probe-reachable")
+# PLAN_LOOP_WATCH_UPGRADE Этап 4 (08.12.2026): авто-передача эстафеты — по умолчанию ВЫКЛ
+# (нужен флаг --autohandover или конфиг). Кириллица в код не входит: маркер — ASCII-safe ниже.
+DRY_RUN = "--dry-run" in sys.argv
+AUTOHANDOVER = "--autohandover" in sys.argv
+HANDOVER_CONF = arg("--autohandover-conf", r"D:\AI\tools\agent\loop_watch\autohandover.json")
+HANDOVER_DIR = arg("--estafeta-dir", r"D:\AI\ЭСТАФЕТЫ")
+HANDOVER_LOG = r"D:\AI\log\urn\cline\loop_watch_handover.json"
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # SKILL_python_hidden_run.md §3
 PROBE_TIMEOUT = float(arg("--probe-timeout", PROBE_TIMEOUT))
 
 
@@ -411,6 +424,113 @@ def check(prev_size=None):
     return None
 
 
+def sub_verdict(con, sid):
+    # CR-001 (владелец, 08.12.2026): завершённый субагент != зависший — по part:
+    # ПОСЛЕДОВАТЕЛЬНЫЙ повтор tool+input >= THRESHOLD = петля; последний part Tool при stale = зависание;
+    # последний part — step-finish без петли = завершён (факт структуры part: state.input, 08.12.2026).
+    last_type = None
+    sigs = []
+    for raw in con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid DESC LIMIT 50", (sid,)).fetchall():
+        s = raw[0] if isinstance(raw[0], str) else raw[0].decode("utf-8", "replace")
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        t = d.get("type")
+        if last_type is None:
+            last_type = t
+        if t == "tool":
+            sigs.append((d.get("tool"), json.dumps((d.get("state") or {}).get("input"), sort_keys=True)))
+    if sigs:
+        sigs.reverse()
+        run = 1
+        for i in range(1, len(sigs)):
+            if sigs[i] == sigs[i - 1]:
+                run += 1
+                if run >= THRESHOLD:
+                    return "loop"
+            else:
+                run = 1
+    return "hang" if last_type == "tool" else "completed"
+
+def handover_enabled():
+    if AUTOHANDOVER:
+        return True
+    try:
+        return bool((json.load(open(HANDOVER_CONF, encoding="utf-8")) or {}).get("enabled"))
+    except Exception:
+        return False
+
+def find_launcher():
+    # Этап 4 усил. (владелец, 08.12.2026): поиск запуска не только по PATH — стандартные пути установки.
+    try:
+        c = json.load(open(HANDOVER_CONF, encoding="utf-8")) or {}
+    except Exception:
+        c = {}
+    ws = c.get("workspace") or r"D:\AI"
+    la = os.environ.get("LOCALAPPDATA", "")
+    for x in [c.get("cli"), "kilo", "kilocode",
+              os.path.join(la, "Programs", "Kilo", "kilo.exe"),
+              os.path.join(la, "Programs", "kilo", "kilo.exe"),
+              "code", os.path.join(la, "Programs", "Microsoft VS Code", "bin", "code.cmd")]:
+        if not x:
+            continue
+        f = x if os.path.isabs(x) else shutil.which(x)
+        if f and os.path.exists(f):
+            return f, ws
+    return None, ws
+    if AUTOHANDOVER:
+        return True
+    try:
+        return bool((json.load(open(HANDOVER_CONF, encoding="utf-8")) or {}).get("enabled"))
+    except Exception:
+        return False
+
+def estafeta_prompt():
+    for p in glob.glob(os.path.join(HANDOVER_DIR, "ESTAFETA_*.md")):
+        try:
+            for ln in open(p, encoding="utf-8"):
+                if ln.startswith("АВТОСТАРТ:"):
+                    return p, ln.split(":", 1)[1].strip()
+        except Exception:
+            continue
+    return None, None
+
+def launch_handover(key, prompt, pfile):
+    # Этап 4: один старт на session_id (дедуп через журнал урны ДО всего), запуск только скрытно
+    # (SKILL_python_hidden_run.md §3). Линчающий файл не найден — адресная строка INBOX + журнал.
+    try:
+        logj = {}
+        if os.path.exists(HANDOVER_LOG):
+            logj = json.load(open(HANDOVER_LOG, encoding="utf-8"))
+        if key in logj:
+            return
+        exe, ws = find_launcher()
+        inbox_write("[ЭСТАФЕТА] dir: %s | файл: %s\n" % (ws, pfile))
+        if DRY_RUN:
+            print("DRY-RUN handover:", key, "|", prompt[:80])
+        elif exe:
+            if "code" in os.path.basename(exe).lower():
+                subprocess.Popen([exe, ws], creationflags=CREATE)
+            else:
+                subprocess.Popen([exe, "run", prompt], creationflags=CREATE)
+        else:
+            inbox_write("[ЭСТАФЕТА] key: %s — launcher не найден, нужна новая нога вручную\n" % key)
+        logj[key] = time.strftime("%Y-%m-%d %H:%M:%S")
+        json.dump(logj, open(HANDOVER_LOG, "w", encoding="utf-8"))
+    except Exception:
+        pass
+
+def inbox_write(line):
+    # PLAN_LOOP_WATCH_UPGRADE Этап 3 (08.12.2026): общий append+retention INBOX для emit
+    # и Kilo-контура (тот же путь, что был в emit — без дублирования).
+    try:
+        if os.path.exists(INBOX) and os.path.getsize(INBOX) > 2048:
+            open(INBOX, "w", encoding="utf-8").write("")
+        open(INBOX, "a", encoding="utf-8").write(line)
+    except Exception:
+        pass
+
 def emit(r):
     # 01.12.2026 (владелец): ДЕДУП ПЕРЕД записью — иначе неактивная сессия спамила INBOX/ALERT
     # одним и тем же сигналом каждые ~5 мин. Ключ = сессия|повторы|вызов.
@@ -450,13 +570,7 @@ def emit(r):
     skill = SKILL_MAP.get(r[4], "SKILL_crash_handling")
     # 26.11.2026: было "w" (перезапись) — второй сигнал затирал первый. Теперь append,
     # но при размере > 2 КБ файл перезаписывается (защита от роста).
-    try:
-        if os.path.exists(INBOX) and os.path.getsize(INBOX) > 2048:
-            open(INBOX, "w", encoding="utf-8").write("")
-        open(INBOX, "a", encoding="utf-8").write(
-            "КРАХ — признак %s (повторов %d). Крах-скилл: %s\n" % (r[4], r[1], skill))
-    except Exception:
-        pass
+    inbox_write("КРАХ — признак %s (повторов %d). Крах-скилл: %s\n" % (r[4], r[1], skill))
     # 26.11.2026: счётчик срабатываний по признаку. by_session — видно «одна петля или разные»;
     # ДЕДУП между запусками (seen) — иначе при рестарте старые сигналы снова попадают в hits.
     try:
@@ -572,6 +686,128 @@ def release_lock():
         pass
 
 
+def kilo_con():
+    try:
+        return sqlite3.connect("file:" + KILO_DB.replace("\\", "/") + "?mode=ro", uri=True, timeout=1.0)
+    except Exception:
+        return None
+
+def kilo_step(con, sid):
+    # последний step-finish ноги (формула §2.1), по part_session_idx, без скана базы
+    for raw in con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid DESC LIMIT 5", (sid,)).fetchall():
+        s = raw[0] if isinstance(raw[0], str) else raw[0].decode("utf-8", "replace")
+        if "step-finish" not in s:
+            continue
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        t = d.get("tokens") or {}
+        cache = t.get("cache") or {}
+        return t.get("input") or 0, cache.get("read") or 0, (d.get("limit") or {}).get("context") or KILO_LIMIT_DEFAULT
+    return None
+
+def once(state, key, sig, line):
+    if state.get(key) == sig:
+        return
+    ts = state.get(key + "|ts", 0.0)
+    if ts and time.time() - ts < COOLDOWN_SEC:
+        return
+    state[key] = sig
+    state[key + "|ts"] = time.time()
+    inbox_write("%s %s %s\n" % (time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), line))
+
+def kilo_pass(last):
+    con = kilo_con()
+    if con is None:
+        return
+    try:
+        now = int(time.time() * 1000)
+        state = last.setdefault("state", {})
+
+        for sid, title, directory, upd in con.execute(
+                "SELECT id, title, directory, time_updated FROM session "
+                "WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT 8"):
+            t = kilo_step(con, sid)
+            if t is None:
+                continue
+            pct = int((t[0] + t[1]) * 100 / t[2])
+            if pct < PCT_DOWNSHIFT:
+                continue
+            zone = "СТОП" if pct > PCT_STOP else "downshift"
+            once(state, "root|" + sid, pct, "[ОКНО %d%% | Задача: %s | dir: %s | %s]" % (pct, title or sid, directory, zone))
+            if zone == "СТОП" and handover_enabled():
+                pfile, prompt = estafeta_prompt()
+                if prompt:
+                    launch_handover(sid, prompt, pfile)
+        for sid, title, ptitle in con.execute(
+                "SELECT s.id, s.title, p.title FROM session s JOIN session p ON p.id = s.parent_id "
+                "WHERE s.parent_id IS NOT NULL AND s.time_archived IS NULL "
+                "AND s.time_updated < ? - ? * 1000 AND p.time_updated > ? - ? * 1000 "
+                "ORDER BY s.time_updated DESC LIMIT 20", (now, STALL_SEC, now, RECENT_SEC)):
+            v = sub_verdict(con, sid)
+            if v == "completed":
+                continue
+            once(state, "sub|" + sid, v, "[ПЕТЛЯ СУБАГЕНТА | Родитель: %s | Задача: %s | %s]" % (ptitle, title or sid, v))
+    except Exception:
+        pass
+
+def cline_context():
+    try:
+        g = json.load(open(os.path.join(os.path.dirname(SESS), "globalState.json"), encoding="utf-8"))
+        return int(((g.get("actModeOpenAiModelInfo") or {}).get("contextWindow")) or 0)
+    except Exception:
+        return 0
+
+def cline_title(name):
+    try:
+        j = json.load(open(os.path.join(SESS, name, name + ".json"), encoding="utf-8"))
+        pr = (j.get("prompt") or "").splitlines()[0]
+        return pr[:60] or name
+    except Exception:
+        return name
+
+def cline_window(last):
+    # Симметрия Cline (владелец, 08.12.2026): % окна по metrics.inputTokens последней assistant-строки.
+    # Факт 08.12.2026: api_conversation_history.json в живых сессиях отсутствует — читаем и его,
+    # и fallback <id>.messages.json (metrics = inputTokens/outputTokens/cacheReadTokens/cacheWriteTokens).
+    try:
+        s = newest()
+        if not s:
+            return
+        name = os.path.basename(s)
+        hist = os.path.join(s, "api_conversation_history.json")
+        if os.path.exists(hist):
+            recs = json.load(open(hist, encoding="utf-8"))
+        else:
+            p = session_messages_path(s)
+            if not p:
+                return
+            d = json.load(open(p, encoding="utf-8"))
+            recs = d.get("messages") or []
+        lm = None
+        for m in reversed(recs):
+            if m.get("role") == "assistant" and isinstance(m.get("metrics"), dict) and m["metrics"].get("inputTokens"):
+                lm = m["metrics"]
+                break
+        if lm is None:
+            return
+        ctx = cline_context()
+        if not ctx:
+            return
+        pct = int((lm.get("inputTokens") or 0) * 100 / ctx)
+        if pct < PCT_DOWNSHIFT:
+            return
+        zone = "СТОП" if pct > PCT_STOP else "downshift"
+        once(last.setdefault("state", {}), "cline|" + name, pct,
+            "[ОКНО %d%% | Задача: %s | Cline | %s]" % (pct, cline_title(name), zone))
+        if zone == "СТОП" and handover_enabled():
+            pfile, prompt = estafeta_prompt()
+            if prompt:
+                launch_handover(name, prompt, pfile)
+    except Exception:
+        pass
+
 if __name__ == "__main__":
     # 23.11.2026: ОДИН экземпляр сторожа (pid-lock). Второй запуск выходит с сообщением.
     if not acquire_lock():
@@ -591,7 +827,7 @@ if __name__ == "__main__":
     else:
         print("watching", SESS, "toolwin", WINDOW, "txtwin", TXT_WINDOW, "txtrepeat", TXT_REPEAT,
               "stall", STALL_ENABLED, "spike", SPIKE_ENABLED)
-        last = {"sig": None, "ts": 0.0, "size": {}}
+        last = {"sig": None, "ts": 0.0, "size": {}, "state": {}}
         while True:
             s = newest()
             name = os.path.basename(s) if s else ""
@@ -608,5 +844,7 @@ if __name__ == "__main__":
             p = session_messages_path(s) if s else None
             if p:
                 last["size"][name] = os.path.getsize(p)
+            kilo_pass(last)
+            cline_window(last)
             time.sleep(POLL_SEC)
 

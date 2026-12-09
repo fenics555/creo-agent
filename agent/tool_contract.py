@@ -65,6 +65,69 @@ def resolve(path_str, base):
     return p if p.is_absolute() else (Path(base) / p)
 
 
+def contract(name, root=None):
+    """Единственный источник истины о программе: её контракт tool.json по имени."""
+    return load_dir(Path(root or AGENT) / str(name))
+
+
+CANON_SETTINGS = "settings/settings.json"
+
+
+def settings_path(prog, tool_dir=None, root=None):
+    """Путь настроек программы: только из объявления контракта, иначе канон волны 2."""
+    base = Path(tool_dir) if tool_dir else (Path(root or AGENT) / str(prog))
+    decl = str((load_dir(base)[0] or {}).get("settings") or "")
+    return resolve(decl, base) if decl else base / CANON_SETTINGS
+
+
+def settings_types(prog, tool_dir=None, root=None):
+    """Явная типизация ключевых параметров программы из контракта (inputs[].type)."""
+    base = Path(tool_dir) if tool_dir else (Path(root or AGENT) / str(prog))
+    out = {}
+    for i in ((load_dir(base)[0] or {}).get("inputs") or []):
+        if isinstance(i, dict) and i.get("name"):
+            out[str(i["name"])] = str(i.get("type") or "str")
+    return out
+
+
+def cast_value(value, typ):
+    """Приведение значения по ЯВНОМУ типу (тот же порядок полей, что в settings.py REGISTRY)."""
+    if value is None or typ in (None, "", "any"):
+        return value
+    t = str(typ).lower()
+    if isinstance(value, bool) or t == "bool":
+        return value if isinstance(value, bool) else str(value).lower() in ("1", "true", "yes", "on", "да")
+    try:
+        if t == "int":
+            return int(value)
+        if t == "float":
+            return float(value)
+        if t == "list" and isinstance(value, str):
+            return [x.strip() for x in value.split(",") if x.strip()]
+    except (TypeError, ValueError):
+        return value
+    return value
+
+
+def read_settings(prog, key, typ=None, default=None, tool_dir=None, root=None):
+    """Единый резолвер настроек: путь — из контракта, значение — по явной типизации.
+
+    Пустой/битый файл = default без падения. Ключ, объявленный в `inputs[].type`,
+    приводится сам; тип можно задать и явно."""
+    p = settings_path(prog, tool_dir=tool_dir, root=root)
+    try:
+        with open(p, encoding="utf-8-sig") as f:
+            d = json.load(f)
+    except Exception:
+        return default
+    if not isinstance(d, dict):
+        return default
+    v = d.get(key)
+    if v is None:
+        return default
+    return cast_value(v, typ or settings_types(prog, tool_dir=tool_dir, root=root).get(key))
+
+
 def problems(prog_dir, deps_root=None):
     """(ошибки, предупреждения) контракта по факту диска — для проверки автономности.
 

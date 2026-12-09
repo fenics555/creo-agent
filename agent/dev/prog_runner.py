@@ -6,6 +6,8 @@ r"""ОБЁРТКА ЗАПУСКА ДВИЖКА ДОМА (dev\prog_runner.py)
 обёртку (prog_tools.prog_run), обёртка пишет вывод в файл запуска и ставит две строки в журнал.
 
 Зов:  python dev\prog_runner.py <id> <cwd> <файл-журнала> <команда> [аргументы…]
+Команда запуска: из Агента через prog_tools.prog_run (не тест).
+Изоляция: пишет только файл-журнал запуска и две строки в общий журнал дома по указанию вызывающего.
 """
 import sys, os, time, datetime, subprocess
 from pathlib import Path

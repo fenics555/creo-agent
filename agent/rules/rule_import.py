@@ -33,7 +33,13 @@ for _p in (_AGENT, _HERE):
 
 import rules_engine as RE   # noqa: E402
 
-REPORT_DIR = Path(r"D:\AI\log\reports")
+def _st():
+    try:
+        import json as _j
+        return _j.loads((Path(__file__).resolve().parent / "settings" / "settings.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+REPORT_DIR = Path(str(_st().get("report_dir") or r"D:\AI\log\reports"))
 
 # Перевод операций вендора -> наши. Неизвестное НЕ выдумывается: заменяется на equals
 # и попадает в отчёт, чтобы человек увидел.

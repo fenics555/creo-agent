@@ -12,7 +12,7 @@ import loop
 import agent_sched
 from http_handlers import Hd
 
-HOST, PORT = "0.0.0.0", 8765
+HOST, PORT = "0.0.0.0", int(settings.get("panel_port", 8765))
 UI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui", "index.html")
 
 

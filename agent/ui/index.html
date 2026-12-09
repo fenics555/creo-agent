@@ -55,7 +55,7 @@
         <button class="btn sm ghost" id="sb-collapse" title="Свернуть меню">▾</button></div>
       <button class="sb-item" data-tab="overview"><span class="ico">▦</span><span class="lbl">Обзор</span></button>
       <button class="sb-item active" data-tab="chat"><span class="ico">💬</span><span class="lbl">Чат / Помощник</span></button>
-      <button class="sb-item" data-tab="router"><span class="ico">🔀</span><span class="lbl">AI-Роутер (11510)</span></button>
+       <button class="sb-item" data-tab="router"><span class="ico">🔀</span><span class="lbl">AI-Роутер <span class="rport">—</span></span></button>
       <button class="sb-item" data-tab="tools"><span class="ico">🧰</span><span class="lbl">Инструменты</span></button>
       <button class="sb-item" data-tab="programs"><span class="ico">🧩</span><span class="lbl">Подпрограммы</span></button>
       <button class="sb-item" data-tab="db"><span class="ico">🗄</span><span class="lbl">Инспектор БД</span></button>
@@ -158,11 +158,11 @@
 
       <!-- AI-РОУТЕР -->
       <section class="screen" id="screen-router">
-        <div class="screen-head"><h2>AI-Роутер — живой мост (11510)</h2>
+         <div class="screen-head"><h2>AI-Роутер — живой мост <span class="rport">—</span></h2>
           <span class="sub" id="router-chip">статус: —</span>
           <span class="sub" id="router-memchip">память: —</span>
           <span class="spacer"></span>
-          <a class="btn sm primary" id="router-open" href="http://127.0.0.1:11510/" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
+           <a class="btn sm primary" id="router-open" href="#" target="_blank" rel="noopener">Открыть полную витрину роутера ↗</a></div>
         <div class="grid" style="grid-template-columns:minmax(300px,42%) 1fr;align-items:start">
           <div class="card"><h3>Железо — автообновление каждые 4 с</h3>
             <div class="gauges">
@@ -327,7 +327,7 @@
             <div class="stat-row"><span>pid</span><span id="watch-pid">—</span></div>
             <div class="stat-row"><span>запущен</span><span id="watch-started">—</span></div>
             <h3 style="margin-top:12px">Живость сервисов</h3>
-            <div class="stat-row"><span>роутер (11510)</span><span id="health-router">—</span></div>
+             <div class="stat-row"><span>роутер <span class="rport">—</span></span><span id="health-router">—</span></div>
             <div class="stat-row"><span>ollama (11434)</span><span id="health-ollama">—</span></div>
             <h3 style="margin-top:12px">Граф и карта</h3>
             <div class="row"><a class="btn sm ghost" href="/ui/graph.html">🕸 graph.html</a>
@@ -445,10 +445,7 @@ setTimeout(function () {
 }, 2500);
 </script>
 <script>
-(function () {
-  var a = document.getElementById('router-open');
-  if (a) a.href = 'http://' + (location.hostname || '127.0.0.1') + ':11510/';
-})();
+/* Плейсхолдер # заполняет app.js из настройки llm_url (единый источник) — литерала порта здесь нет. */
 </script>
 <script src="/ui/app.js?v=3"></script>
 </body>

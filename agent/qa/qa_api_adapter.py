@@ -26,25 +26,72 @@ def _mod():
     return m
 
 
+def _contract():
+    """Свой контракт программы — единственный источник схемы и пути настроек."""
+    try:
+        with open(os.path.join(HERE, 'tool.json'), encoding='utf-8-sig') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _settings_path():
+    decl = str(_contract().get('settings') or '')
+    if not decl:
+        return ''
+    return decl if os.path.isabs(decl) else os.path.join(HERE, decl.replace('/', os.sep))
+
+
+def _settings():
+    p = _settings_path()
+    if not p or not os.path.isfile(p):
+        return {}
+    try:
+        with open(p, encoding='utf-8-sig') as fh:
+            return json.load(fh) or {}
+    except Exception:
+        return {}
+
+
 # ---------- A: жизнь ----------
 def h_status(cmd, api):
     return {'ok': True, 'name': 'qa', 'kind': 'check', 'engine': 'qa_run.py',
-            'settings_declared': '', 'note': 'settings="" — файл не требуется',
+            'settings_declared': str(_contract().get('settings') or ''),
+            'settings_file': _settings_path(),
             'report': os.path.join(HERE, 'qa_results.json')}
 
 
 # ---------- B: настройки ----------
 def h_settings_get(cmd, api):
-    return {'ok': True, 'settings_declared': '', 'settings': None,
-            'note': 'settings="" — файл не требуется (по инварианту п.4)'}
+    return {'ok': True, 'settings_declared': str(_contract().get('settings') or ''),
+            'settings_file': _settings_path(), 'settings': _settings()}
 
 
 def h_settings_spec(cmd, api):
-    return {'ok': True, 'declared': '', 'keys': []}
+    return {'ok': True, 'declared': str(_contract().get('settings') or ''),
+            'types': {i.get('name'): i.get('type') for i in (_contract().get('inputs') or [])},
+            'keys': sorted(_settings())}
 
 
 def h_settings_set(cmd, api):
-    raise CommandError('настроек нет (settings="") — запись не предусмотрена', code='no_settings')
+    key = cmd.get('key')
+    if not key:
+        raise CommandError('нет key', code='bad_request')
+    p = _settings_path()
+    if not p or not os.path.isfile(p):
+        raise CommandError('файл настроек не найден: %s' % p, code='no_settings')
+    try:
+        with open(p, 'rb') as fh:
+            raw = fh.read()
+        with open(p + '.pre_', 'wb') as fh:
+            fh.write(raw)                      # бэкап перед записью (SKILL_api)
+    except OSError:
+        pass
+    st = _settings()
+    st[key] = cmd.get('value')
+    with open(p, 'w', encoding='utf-8', newline='') as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=2)
+    return {'ok': True, 'key': key, 'new': st[key], 'applied': True, 'backup': p + '.pre_'}
 
 
 # ---------- C: база ----------

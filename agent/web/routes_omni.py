@@ -39,15 +39,19 @@ _OMNI_POST = {
     "/prog_state", "/prog_run", "/rescan", "/scan",
 }
 
-ROUTER_BASE = "http://127.0.0.1:11510"
+def _router_base():
+    """Единый источник URL роутера — настройка `llm_url` (REGISTRY), хардкода порта нет."""
+    return str(settings.get("llm_url") or "http://127.0.0.1:11510").rstrip("/")
+
+
 _ROUTER_GET_PATHS = {"hw": "/ui/hw", "status": "/gateway/status", "models": "/v1/models"}
 
 
 def _router_fetch(path, body=None):
-    """Прокси на роутер 11510: JSON передаётся как есть, таймаут <=8 с, честная ошибка."""
+    """Прокси на роутер: JSON передаётся как есть, таймаут <=8 с, честная ошибка."""
     try:
         req = urllib.request.Request(
-            ROUTER_BASE + path,
+            _router_base() + path,
             data=(json.dumps(body, ensure_ascii=False).encode() if body is not None else None),
             headers={"Content-Type": "application/json"},
             method="POST" if body is not None else "GET",
@@ -616,10 +620,17 @@ def handle_post(handler, p, b):
         if not isinstance(args, dict):
             auth.json_response(handler, {"error": "args должен быть объектом {параметр: значение}"}, 400)
             return True
-        t = TR.get(name)
-        if not t:
+        ent = TR.resolve(name)
+        if not ent:
             auth.json_response(handler, {"error": "нет инструмента %s" % name}, 404)
             return True
+        if ent["source"] == "contract":
+            auth.json_response(handler, {"ok": True, "tool": name,
+                                         "result": json.dumps(ent["contract"], ensure_ascii=False),
+                                         "executed": False,
+                                         "note": "подпрограмма — запуск только через /api/subprograms/%s/run" % name})
+            return True
+        t = ent["tool"]
         prof = users.get_profile(cl) or {}
         role = prof.get("role") or "Инженер"
         if users.role_denied(role, name):

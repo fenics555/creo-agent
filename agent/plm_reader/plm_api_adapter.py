@@ -199,7 +199,8 @@ def h_db_info(cmd, api):
     path = _db_path(api)
     if not path or not os.path.isfile(path):
         raise CommandError('боевая база не найдена: %s' % path, code='no_db')
-    con = d.connect_safe(path)
+    # П0.5: read-handler — строгий ro (connect_safe rw и пишет PRAGMA в заголовок).
+    con = d._ro_connect(path)
     try:
         n = len(_tables(con.cursor()))
     finally:
@@ -211,7 +212,7 @@ def h_db_info(cmd, api):
 def h_db_stats(cmd, api):
     d = _mod(api, 'plm_database')
     path = _db_path(api)
-    con = d.connect_safe(path)
+    con = d._ro_connect(path)
     counts = {}
     try:
         cur = con.cursor()
@@ -228,7 +229,7 @@ def h_db_stats(cmd, api):
 def h_db_tables(cmd, api):
     d = _mod(api, 'plm_database')
     path = _db_path(api)
-    con = d.connect_safe(path)
+    con = d._ro_connect(path)
     out = {}
     try:
         cur = con.cursor()
@@ -249,7 +250,7 @@ def h_db_query(cmd, api):
     if not low.startswith('select'):
         raise CommandError('разрешён только SELECT', code='not_select')
     limit = max(1, min(int(cmd.get('limit') or 100), 5000))
-    con = d.connect_safe(_db_path(api))
+    con = d._ro_connect(_db_path(api))
     try:
         cur = con.cursor()
         cur.execute(q)
@@ -280,7 +281,7 @@ def h_db_repair(cmd, api):
 
 def h_db_view(cmd, api):
     d = _mod(api, 'plm_database')
-    con = d.connect_safe(_db_path(api))
+    con = d._ro_connect(_db_path(api))
     try:
         t = cmd.get('table')
         limit = max(1, min(int(cmd.get('limit') or 20), 200))
@@ -300,7 +301,7 @@ def h_db_view(cmd, api):
 
 def h_db_export(cmd, api):
     d = _mod(api, 'plm_database')
-    con = d.connect_safe(_db_path(api))
+    con = d._ro_connect(_db_path(api))
     try:
         data = {}
         for (t,) in con.execute(

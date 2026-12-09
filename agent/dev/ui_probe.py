@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-"""ui_probe.py - avtotest vitriny (pravilo 10.14). index.html + ui/app.js.
-JS-sintaks: node --check (esli est), inache python-balans skobok s
-uvazheniem k strokam, kommentariyam i regex-literal (speka 36 shag 3)."""
+r"""ui_probe.py — автотест витрины (правило 10.14): index.html + ui/app.js + ui/subprograms.html.
+
+Назначение: JS-синтаксис — node --check (если есть), иначе python-баланс скобок с уважением
+к строкам, комментариям и regex-литералам (спека 36 шаг 3); якоря fetch по контрактным ручкам.
+Проверяемый контур: витрина v16 (ui\index.html, ui\app.js, ui\subprograms.html).
+Команда запуска: python dev\ui_probe.py (RC 0 = ALL PASS)
+Изоляция: temp — PROBA\agent8767\testtmp (самочистимый); боевые пути не писались.
+"""
 import os
 import shutil
 import subprocess
@@ -224,7 +229,7 @@ def check_fold():
 
 
 SUBHTML = os.path.join(ROOT, "ui", "subprograms.html")
-URN_DIR = r"D:\AI\log\urn\cline"
+URN_DIR = r"D:\AI\PROBA\agent8767\testtmp"  # штатный temp тестов dev\ (самочистимый)
 ANCHORS7 = ("/api/subprograms", "fetchSettings", "fetchDb", "fetchReports",
             "fetchExport", "fetchRun", "fetchApply")
 
@@ -258,6 +263,11 @@ def check_subprograms():
     if missing:
         log_fail("subprograms.html: missing fetch anchors: " + ", ".join(missing))
     log_pass("subprograms.html: fetch anchors 7 ruchkam (5 est + run/apply)")
+    try:
+        os.remove(tmp)
+        os.rmdir(URN_DIR)
+    except OSError:
+        pass
 
 
 if __name__ == "__main__":

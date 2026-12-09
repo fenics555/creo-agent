@@ -1,95 +1,49 @@
-﻿# 🛠️ Комплект инструментов для реверс-инжиниринга Creo (CR-Toolkit)
+﻿# creo_reverse_engineering — CR-TOOLKIT — реверс-инжиниринг Creo (набор исследовательских скриптов)
 
-**Версия:** 1.0.0  
-**Статус:** `STABLE`  
-**Последнее обновление:** 20.10.2026  
-**Владелец:** Engineering Agent
+Контракт `tool.json`: class Р, kind read, needs_creo, engine `creo_orchestrator.py` (:8-9). Закон — по ссылкам: `.clinerules` §§, `SKILL_api.md`, `SKILL_recon.md`.
 
----
+## Назначение и принцип работы движка
 
-## 🎯 Обзор
+Бинарный (без Creo) разбор `.prt/.asm/.drw`: TOC `#UGC_TOC` (creo_mapping_table_parser.py:23)
+→ таблица связей `id_map_info_ptr` (:71) → декодер `0xE0` (src/creo_protocol_decoder.py:7)
+→ признаки (src/creo_geom_extractor.py:19), классификация `AE_Type`
+(src/creo_feature_classifier.py:89), дерево по `parent_id`/`sub_feat_id`
+(src/creo_tree_builder.py:24,69). Движок — ручной скрипт: `execute()` полный цикл + отчёт
+(creo_orchestrator.py:32-121). Управление из API — файловый транспорт `api\in|out`
+(api.py:22), реестр ручек — адаптер (adapter.py:69-87).
 
-**CR-Toolkit** — это профессиональный набор инструментов, предназначенный для хирургического извлечения структурных и параметрических данных из моделей PTC Creo (`.prt`, `.asm`, `.drw`).
+## Состав файлов
 
-В отличие от высокоуровневых API (CREOSON/JLINK), которые требуют запущенного экземпляра Creo, CR-Toolkit работает на **бинарном уровне**. Он выполняет прямой парсинг файлов для реконструкции внутренней иерархии признаков (Feature Tree), параметров и связей модели, что делает его идеальным для высокоскоростной, "безголовой" (headless) и масштабной обработки данных.
+- `tool.json` — контракт; `creo_orchestrator.py` — движок; `creo_plm_orchestrator.py` — PLM-цикл по ролям, выход в `D:\AI\log\creo_reverse_engineering\orchestration_results` (:127); `creo_mapping_table_parser.py` — парсер TOC/таблицы; `creo_reverse_engineering_api.py` — каркас; `creo_reverse_engineering_api_adapter.py` — реестр ручек.
+- Разовые пробы цикла: `analyze_depen.py`, `analyze_feat_defs.py`, `check_bom.py`, `check_extractor.py`, `check_id.py`, `check_ids_final.py`, `compare_ids.py`, `find_all_body_ids.py`, `find_body_id_locations.py`, `find_body_link.py`, `run_validation.py`, `scan_*.py`, `write_examples.py` — пишут в `validation_results\` и `EXAMPLES_CONNECTIONS.md`.
+- `src/` — модули движка; `work/` — зонды формата и mock; `output/` — графы/raw_json тестовых сборок; `validation_results/` — проверки; `PODSKAZKA/`, `HANDOVER_*.md`, `RESUME_*.md`, `STRATEGY.md`, `session_log.md`, `test_case_*.md`, `target_files*.txt` — заметки/данные цикла.
+- Пустые папки (проверено 09.12.2026): `docs\`, `tests\`, `api\in\`, `api\out\`.
 
-## 🏗️ Архитектура и конвейер данных
+## Ключи settings\settings.json
 
-Инструментарий следует модульному конвейеру (pipeline), который преобразует необработанные бинарные данные в структурированную информацию.
+Честно: `settings=""` (tool.json:16), файла нет, `inputs=[]` (:14) — ключей нет;
+настройки зашиты в скриптах (Z:-пути — кандидат на вынос, tool.json:19).
+`settings_set` — честный отказ (adapter.py:40-41).
 
-### 🔄 Поток данных (Pipeline)
+## Команды API и CLI (группы A–E)
 
-1.  **Обнаружение TOC** (`creo_read`): Поиск таблицы содержимого (TOC) для определения смещений критических секций (например, `FeatDefs`, `NeuPrtSld`).
-2.  **Сканирование признаков** (`creo_geom_extractor`): Идентификация маркеров определения признаков (`feat_defs_`) и извлечение их необработанных бинарных записей.
-3.  **Декодирование параметров** (`creo_protocol_decoder`): Хирургическое декодирование проприетарного протокола на основе заголовков `e0` для извлечения значений `INT`, `DOUBLE` и `STRING`.
-4.  **Классификация типов** (`creo_feature_classifier`): Анализ атрибутивных ключей (например, `AE_Type`) для определения типа признака (Extrude, Sketch, Datum Plane и т.д.).
-5.  **Восстановление дерева** (`creo_tree_builder`): Парсинг ключей отношений родитель-потомок (например, `parent_id`, `sub_feat_id`) для восстановления иерархии модели.
-6.  **Оркестрация** (`creo_orchestrator`): Агрегация всех модулей в единый структурированный отчет.
+Только в `build_api()` (adapter.py:70-86) + встроенные каркаса `ping`/`schema`
+(api.py:163,160). Write — **[WRITE]**, нужен `"apply": true` (api.py:169-171).
 
-## 📦 Каталог модулей
+- A_жизнь: `ping` (api.py:163), `schema` (api.py:160), `status` (adapter.py:23→71).
+- B_настройки: `settings_get` (:31→72), `settings_spec` (:36→73), `settings_set` **[WRITE]** (:40→74); view/reset/export — нет.
+- C_база: `db_info` (:45→76) — честный отказ; `db_stats/view/query/export/backup/doctor` — все через `_h_db_no` (:66→81-86), export/backup/doctor **[WRITE]**.
+- D_логи: `log_list` (:51→77) — честный отказ; tail/window_state — нет.
+- E_операции: `preview` (:56→78), `execute` **[WRITE]** — честный отказ, write-точки нет (:61→79); `run/apply` как команды API нет — маршрут реестра кладёт JSON в `api\in` без исполнения (web/registry.py:338-364).
 
-| Модуль | Ответственность | Ключевой метод |
-| :--- | :--- | :--- |
-| **`creo_protocol_decoder.py`** | Низкоуровневое декодирование бинарного потока (работа с сигнатурой `e0`). | `decode_next_value()` |
-| **`creo_geom_extractor.py`** | Высокоуровневое сканирование признаков и параметров. | `scan_all_features()` |
-| **`creo_tree_builder.py`** | Реконструкция иерархии признаков (дерева). | `build_tree()` |
-| **`creo_feature_classifier.py`** | Идентификация типов признаков (Extrude, Sketch и др.). | `classify()` |
-| **`creo_orchestrator.py`** | Полный автоматизированный рабочий процесс. | `execute()` |
+## Живые примеры вызова через ctl.py
 
-## 🚀 Использование
+`python D:\AI\tools\agent\ctl.py sub <cmd> creo_reverse_engineering <json>`
+(ctl.py:349-383, маршруты web/registry.py):
 
-### Основная команда (Оркестратор)
-Основной способ использования — через оркестратор, который выполняет полный цикл анализа.
-
-```bash
-python D:\AI\tools\agent\creo_reverse_engineering\creo_orchestrator.py <путь_к_файлу>
-```
-
-**Пример:**
-```bash
-python D:\AI\tools\agent\creo_reverse_engineering\creo_orchestrator.py "D:\AI\PROBA\models\...\23-1017gri-02.prt.1"
-```
-
-### Интеграция в пользовательские скрипты
-Вы можете импортировать отдельные модули для создания специализированных инструментов. 
-*Примечание: Убедитесь, что `D:\AI\tools\agent\creo_reverse_engineering\src` добавлена в ваш `sys.path`.*
-
-```python
-from creo_geom_extractor import scan_all_features
-from creo_tree_builder import CreoTreeBuilder
-
-# 1. Извлечение параметров
-features = scan_all_features("model.prt.1")
-
-# 2. Построение дерева
-builder = CreoTreeBuilder("model.prt.1")
-# ... (загрузка признаков и построение)
-```
-
-## 🛠️ Технические характеристики
-
-*   **Кодировка:** UTF-8 / Windows-1251 (обработка через санитайзер).
-*   **Поддерживаемые типы данных:** 
-    *   `INT` (4 байта, Little/Big Endian)
-    *   `DOUBLE` (8 байт, IEEE 754)
-    *   `STRING` (терминированные нулем строки)
-*   **Сигнатура протокола:** `0xe0` (Подтип/Длина + `e0` + Тип).
-
-## ⚠️ Известные ограничения
-
-*   **Только чтение:** Инструментарий работает только в режиме чтения. Он не поддерживает запись или изменение файлов Creo.
-*   **Сложность:** Чрезвычайно сложные сборки с глубокими циклическими зависимостями в TOC могут потребовать ручной проверки смещений.
-*   **Версии файлов:** Оптимизировано для Creo от 7.0 до 13.0.
-
-## 📜 Лицензия и обслуживание
-
-Этот инструментарий является частью **Creo Agent Engineering Tools**. 
-Любые изменения должны соответствовать протоколу `D:\AI\.clinerules`.
-
-
----
-
-## 🔌 API
-
-**API у программы нет.** Управление — только через её `.bat`-вход (ОКНО), движок (CLI) и инструменты
-агента. Файлового API `api\in|out` эта программа не несёт (см. `D:\AI\repo\CORE\SKILL_api.md`).
+- `sub settings` — GET (registry.py:88): `settings_declared=""`, файла нет (:290-305).
+- `sub db` — GET (registry.py:89): локальной БД нет → 404 (:313-314).
+- `sub logs` — GET reports (ctl.py:366, registry.py:90): нет отчётов/журнала → 404 (:323-324).
+- `sub export "{\"mode\":\"settings\",\"by\":\"leg18\"}"` — POST (registry.py:141), пишет выгрузку (:376-400).
+- `sub run "{\"apply\": true, \"command\": \"execute\"}"` — POST (registry.py:143), `apply:true` обязателен (:345), пишет в `api\in` (:347,357), `executed:false`. Замечание: исполнителя нет — адаптер печатает список без `start()` (adapter.py:90-93); реестр пишет `cmd:"run"`, адаптер зарегистрировал `execute` (:79) → исполнитель ответил бы «неизвестная команда» (api.py:167-168).
+- `sub status` не доходит до `h_status`: ctl.py трактует его как общий список карт (ctl.py:358-361).

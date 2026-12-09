@@ -64,7 +64,7 @@ def find_plugins_card():
 # Путь к config.pro по умолчанию — через общий поиск (рядом с батом запуска).
 CONFIG = sys.argv[1] if len(sys.argv) > 1 else ((BOOT.config_path() if BOOT else "") or "")
 # $PROSTD не зависит от версии Creo: это папка настроек дома.
-VAR_DEFAULT = {"$PROSTD": r"Z:\PTC\CREO-START\НАСТРОЙКИ"}
+VAR_DEFAULT = {}
 
 
 # 03.10.2026: собственные копии поиска удалены. Их работу делает общий `creo_path.find()`:

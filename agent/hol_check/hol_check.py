@@ -41,7 +41,7 @@ def _settings():
 
 
 HOLE_ROOT = Path(_settings().get("hole_root")
-                 or r"Z:\PTC\CREO-START\НАСТРОЙКИ\ТАБЛИЦА_ОТВЕРСТИЙ")
+                 or "")
 DEFAULT_DIRS = [HOLE_ROOT, HOLE_ROOT / "СТАРОЕ"]
 ETALON = HOLE_ROOT / "g6111_konich_60.hol"
 

@@ -1,73 +1,59 @@
-# DRAWING_AUDIT — АУДИТ ЧЕРТЕЖА БЕЗ CREO (класс Р)
+# drawing_audit — Аудит чертежа без Creo (плашки, штриховка, листы)
 
-**Волна 6, этап 4 плана** (`ПЛАН_ОБНОВЛЕНИЯ_10_26\06_ПЛАН_РАБОТ_ПО_ЭТАПАМ.md`).
-Проверяет чертёж **по файлу**, ничего в нём не меняя. Саму штриховку и примечания
-не рисуем — это дело Creo (прямой запрет плана, раздел «ЧЕГО НЕ ДЕЛАЕМ»).
+Класс Р (tool.json:8): читает, не чинит и не рисует. Ссылки: `.clinerules`, `SKILL_edit_gotchas.md` §0, `SKILL_api.md`.
 
-## ТРИ РУКИ
-| Рука | Как запустить | Что делает |
-|---|---|---|
-| CLI | `drawing_audit\drawing_audit.bat [папка]` | прогон и отчёт, RC 0/1/2 |
-| Окно | `drawing_audit\drawing_audit_gui.bat` | дерево замечаний, чек-лист, превью |
-| Агент | `drawing_audit` / `drawing_report` | те же проверки из того же движка |
+## Назначение и принцип работы движка
+`drawing_audit.py` открывает PDF (`pymupdf`, ленивый импорт — :144), по странице берёт формат листа (ISO A, :63-64, допуск :110), долю букв (:115-124), вектор/растр (:160-166). 6 проверок на файл: `sheet_size` (:179), `text_readable` (:184), `notes_present` — плашки чек-листа по основе марки без точки (:191-197), `graphics` — пуст = нет вектора, растра и текста (:205-212), `hatch` — страниц с графикой ≥ `hatch_pages` (:216-226), `empty_page` (:227-231). Отчёт MD/CSV — жёсткие папки `log\reports`, `log\drawing_audit` (:37-38, :269-302). RC 0/1/2 (:345/:343/:329). Окно и API зовут тот же движок.
 
-Все три зовут ОДИН движок `drawing_audit.py`, делят лок `D:\AI\log\drawing_audit`
-и пишут отчёт в `D:\AI\log\reports\REPORT_drawing_audit_*.md` + CSV.
+## Состав файлов
+| Файл | Роль |
+|---|---|
+| `tool.json` | карточка: id, title, kind=check, class Р, rc, deps |
+| `drawing_audit.py` | движок + CLI `main()` (:320-345) |
+| `gui.py` | окно `ui_common`: замечания, чек-лист, превью (:182-205), API-поток (:212-218) |
+| `drawing_audit_api.py` | каркас API: транспорт `api\in\|out`, реестр, `schema` (:87-90), apply (:169-171) |
+| `drawing_audit_api_adapter.py` | ручки + `build_api()` (:168-187) |
+| `settings/settings.json` | чек-лист и папки, пишет `save_settings` (:95-99) |
+| `drawing_audit.bat` / `drawing_audit_gui.bat` | CLI (RC 0/1/2) / окно |
+| `api/in`, `api/out`, `.gitignore` | транспорт, не в git (.gitignore:6-7) |
 
-## ЧТО ПРОВЕРЯЕТСЯ
-| Проверка | Что означает | Уровень |
-|---|---|---|
-| `sheet_size` | формат листа определён (A4…A0) | error |
-| `text_readable` | текст извлекается (доля букв ≥ 30 %) | warn |
-| `notes_present` | все плашки чек-листа найдены в тексте | warn |
-| `graphics` | нет по-настоящему пустых листов (нет ни вектора, ни растра, ни текста) | error |
-| `hatch` | графика есть хотя бы на `hatch_pages` листах | warn |
-| `empty_page` | страниц без текста и графики нет | warn |
+## Ключи settings\settings.json
+Файл есть, 7 ключей; тип — `inputs[].type` из tool.json.
 
-## ЧЕК-ЛИСТ ПРАВИТСЯ ФАЙЛОМ, НЕ КОДОМ
-`drawing_audit\settings\settings.json`: `notes` (плашки через `;`),
-`folders`, `hatch_pages`, `vector_min`, `show_ok`, `preview`. Кнопка «Применить» в окне
-записывает файл; при ручном редактировании файл читается при следующем запуске.
+| Ключ | Тип | По умолчанию | В коде |
+|---|---|---|---|
+| `folders` | paths | tool.json:20 = `[]`; в файле 4 папки | :86-89 → `scan` :260 → `find_files` :235-254 |
+| `notes` | string | `ГОСТ;СТ;МАСС;ТВОР.;ПРОВЕР;ИЗМ.` (:75) | split :142, сверка :193 |
+| `hatch_pages` | int | 1 (:76) | порог `hatch` :219-226 |
+| `vector_min` | int | 50 (:77) | `vmin` :176 → `graphics` :206, `hatch` :216 |
+| `show_ok` | str | `нет` (:78) | только окно (gui.py:157, :160), в отчёте движка нет (:292) |
+| `preview` | str | `нет` (:79) | кодом не читается, мёртвый ключ; превью = кнопка (gui.py:47) |
+| `lib` | str | путь библиотеки (settings.json:13) | `LIB` :57 → `DEFAULT_DIRS` :58-59, `status` adapter:70 |
 
-## ЖИВАЯ ПРОВЕРКА 03.10.2026
-Боевых `.drw` в библиотеке нет (0 файлов, проба `dev\drw_probe.py`), чертежи лежат PDF-ами:
-`...\Библиотека_стандартных_изделий\<изделие>\pdf\<обозн>.pdf` — всего 12 666 файлов
-(проба `dev\drw_probe2.py`).
+`_cfg_val` (:45-54): дефолт только если ключа нет.
 
-Прогон на боевой папке `Заклепки\pdf` (6 файлов):
+## Команды API и CLI (группы A–E)
+Пишущие — только с `"apply": true` (api.py:169-171; мост registry.py:345-346).
+
+| Группа | Ручка | Регистрация | Write |
+|---|---|---|---|
+| A_жизнь | ping/schema/status | api.py:163 / :160 / adapter:171 | нет |
+| B_настройки | `settings_get` / `settings_set` | adapter:172 / adapter:173 | нет / **write** |
+| B_настройки | spec, view, reset, export | не зарегистрировано | — |
+| C_база_локальная | `db_info`…`db_doctor` | adapter:180-186 = честный отказ `_h_db_no` (:165-166) | export/backup/doctor — write |
+| D_логи | `log_list` / `log_tail` | adapter:177 / :178 | нет; `window_state` — нет ручки |
+| E_операции | `run` (аудит PDF; `report: true` — отчёт) | adapter:175 | read; отчёт adapter:122 |
+| E_операции | preview, apply, execute | ручек нет | — |
+
+CLI: `drawing_audit.bat [папка]`; tool.json:13-15 объявляет `--help`, `main()` (:320-321) читает аргументы как папки — `--help` нет.
+
+## Живые примеры вызова через ctl.py
+id = `drawing_audit`; подкоманды ctl: status/list/settings/db/logs/export/run (ctl.py:358-383); run/export требуют тело и `"apply": true`.
+
 ```
-АУДИТ ЧЕРТЕЖА: файлов 6, ошибок 0, предупреждений 8, 0.14 с
+python D:\AI\tools\agent\ctl.py sub settings drawing_audit
+python D:\AI\tools\agent\ctl.py sub db drawing_audit
+python D:\AI\tools\agent\ctl.py sub run drawing_audit "{\"apply\": true, \"command\": \"run\", \"folders\": [\"Z:\\PTC\\CREO-START\\Libraries\\Библиотека_стандартных_изделий\\Заклепки\\pdf\"], \"report\": true}"
+python D:\AI\tools\agent\ctl.py sub export drawing_audit "{\"mode\": \"settings\", \"by\": \"leg18\"}"
 ```
-Три грабли, найденные живой проверкой и исправленные в движке:
-1. **Титульный лист ГОСТ не пустой** — на стр.1 `10299-80.pdf` всего 1 векторный примитив
-   (рамка) и 167 символов текста. Критерий «вектор < 50 ⇒ пустой лист» давал 2 ложных FAIL.
-2. **Сканы не имеют векторной штриховки** — `10302/10303/10304.pdf` на каждой странице
-   `vec1/img7…img12`, это растр. Считать отсутствие штриховки дефектом — враньё.
-3. **Точка в марке ломала поиск** — в тексте `ТВОР`, в чек-листе `ТВОР.`. Сравнение идёт
-   по основе марки.
-
-## ЧЕГО НЕ ДЕЛАЕТ
-- не рисует штриховку/примечания и не правит чертёж (класс Р);
-- не судит о плашках, если текст PDF не извлекается — говорит `text_readable: warn`
-  (в `10299-80.pdf`/`10300-80.pdf` нет карты шрифта: читаемость 17 % и 14 %);
-- не читает параметры из `.drw` — живая проба дала там 0 параметров.
-
-## РЕГРЕСС
-`python -X utf8 dev\vol6_check.py` — приёмка волны 6; она же гоняет регресс волн 1–5
-и `win_check`.
-
----
-
-## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
-
-**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — drawing_audit исполняет её
-**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
-
-- **Каркас:** `drawing_audit_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
-- **Адаптер:** `drawing_audit_api_adapter.py` — **6 команд**: `status`, `settings_get`, `settings_set` (write),
-  `run` (аудит PDF-чертежей: плашки/штриховка/листы, read-only), `log_list`, `log_tail`.
-- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Р, оконная ручка одна).
-- **Безопасность:** все команды read-only (кроме `settings_set` — только с `apply:true`); Creo не требуется; `Z:` — только чтение.
-- **Требует `pymupdf`** (импорт ленивый — внутри движка).
-- **Пример:** `{"cmd": "run", "folders": "D:\\pdf"}` → аудит; `{"cmd": "run", "report": true}` → ещё и отчёт.
-- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_drw_live.py` → `PROBE_DRW_LIVE OK (11/11)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
+`sub run` пишет команду в `api\in` (registry.py:338-364), исполняет API-поток окна (gui.py:212-218); без окна ждёт в очереди. `sub db` → 404 «БД нет» (registry.py:306-317).

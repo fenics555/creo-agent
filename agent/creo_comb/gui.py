@@ -199,6 +199,8 @@ class App:
                                        % mode):
                 return
         args = [str(BAT), mode]
+        if self.st.get("limit"): args += ["--limit", str(int(self.st.get("limit")))]
+        if self.st.get("limit"): args += ["--limit", str(int(self.st.get("limit")))]
         if self.var_arg1.get().strip():
             args.append(self.var_arg1.get().strip())
         if self.var_arg2.get().strip():

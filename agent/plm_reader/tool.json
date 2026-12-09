@@ -16,7 +16,7 @@
     "report": "",
     "log": "D:\\AI\\log\\plm_reader"
   },
-  "settings": "",
+  "settings": "settings/settings.json",
   "deps": [
     "ui_common"
   ],

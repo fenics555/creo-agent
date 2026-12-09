@@ -1,3 +1,4 @@
 {
- "rules_file": "data/rules.json"
+ "rules_file": "data/rules.json",
+ "report_dir": "D:\\AI\\log\\reports"
 }

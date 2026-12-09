@@ -3,5 +3,8 @@
  "keep": 2,
  "creo_mode": false,
  "backup_dir": "",
- "history": []
+ "history": [],
+ "poll": 0.02,
+ "keep_out": 200,
+ "idle_max": 0.5
 }

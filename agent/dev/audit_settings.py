@@ -14,6 +14,8 @@ r"""audit_settings.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит наст
   - кто ПИШЕТ настройку (set_val / авто-регистрация из config.json).
 
 Запуск: cmd /c "python -X utf8 dev\audit_settings.py > out 2>&1"
+Проверяемый контур: settings-поток Агента v16 (ast по коду дома, tool_contract.read_settings).
+Изоляция: только чтение; ничего не писала.
 """
 import ast
 import io

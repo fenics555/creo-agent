@@ -23,7 +23,8 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _AGENT = _HERE.parent
-for _p in (_AGENT, _HERE):
+_PLM_READER = _AGENT / "plm_reader"
+for _p in (_AGENT, _HERE, _PLM_READER):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

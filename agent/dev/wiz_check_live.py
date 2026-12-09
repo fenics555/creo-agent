@@ -5,14 +5,21 @@ r"""Живая приёмка экрана проверок через чист�
 со свежим чтением (index.html: diag-selfdiag-btn, run-checks, src="/ui/app.js").
 Ничего не меняет: contract ручки только читают; отчёт пишет движок по флагу report.
 Проба бьёт по ОДНОЙ лёгкой проверке (only=rules), чтобы не жечь время ноги полным прогоном.
-Запуск: cmd /c "python -X utf8 dev\wiz_check_live.py > data\tmp\wiz_check_live.txt 2>&1"
+Команда запуска: cmd /c "python -X utf8 dev\wiz_check_live.py > data\tmp\wiz_check_live.txt 2>&1"
+Изоляция: только чтимые ручки живого Агента; боевые файлы не писались (отчёт пишет движок
+по флагу report); temp тестов dev\ — PROBA\agent8767\testtmp; порт из config.json (panel_port).
 """
 import json
+import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path as _P
 
-BASE = "http://127.0.0.1:8765"
+sys.path.insert(0, str(_P(__file__).resolve().parent.parent))  # корень агента — резолвер settings.py
+import settings  # noqa: E402
+
+BASE = "http://127.0.0.1:%d" % int(settings.get("panel_port", 8765))
 SEC = r"D:\AI\tools\agent\data\secrets.json"
 APPJS = r"D:\AI\tools\agent\ui\app.js"
 IDX = r"D:\AI\tools\agent\ui\index.html"

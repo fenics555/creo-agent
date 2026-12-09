@@ -1,5 +1,4 @@
 {
   "schema": 1,
-  "dbs": {"agent": "data/agent.sqlite", "harvest": "data/harvest.db"},
-  "note": "db_profile (Волна 1.1): именованные роли баз (UP-017.17), пути ОТНОСИТЕЛЬНО tools\\agent. Только чтение (mode=ro)."
+  "dbs": {"agent": "data/agent.sqlite", "harvest": "data/harvest.db"}
 }

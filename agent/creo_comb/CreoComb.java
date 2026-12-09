@@ -36,6 +36,8 @@ public class CreoComb {
   public static void main(String[] a) {
     try {
       for (int i = 0; i < a.length; i++) a[i] = a[i].replace("\"", "").trim();
+      for (int i = 0; i < a.length; i++) if (a[i].equals("--limit") && i + 1 < a.length) LIMIT = Integer.parseInt(a[i + 1]);
+      for (int i = 0; i < a.length; i++) if (a[i].equals("--limit") && i + 1 < a.length) LIMIT = Integer.parseInt(a[i + 1]);
       String mode = a.length > 0 ? a[0].toLowerCase() : "help";
       if (mode.equals("help")) { usage(); return; }
       if (mode.equals("tpl-plan")) { tplPlan(a.length > 1 ? a[1] : CFG_DEFAULT); return; }

@@ -3,5 +3,6 @@
  "format": "step",
  "model": "",
  "out": "D:\\AI\\tools\\agent\\creo_export\\out",
- "open_after": true
+ "open_after": true,
+ "backup_keep": 5
 }

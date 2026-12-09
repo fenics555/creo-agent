@@ -7,6 +7,7 @@ Public names and return contracts remain 1:1 for tests, http_handlers and blocks
 
 from engine import bus
 from engine.registry import KINDS, KIND_BY_BLOCK, GROUP_BY_BLOCK, CREO_BLOCKS, REGISTRY, ToolSpec
+import tool_contract
 
 TOOLS = REGISTRY.TOOLS
 BLOCKS = REGISTRY.BLOCKS
@@ -42,6 +43,20 @@ def card(kind=None, group=None):
 
 def get(name):
     return REGISTRY.get(name)
+
+
+def resolve(name):
+    """Единый accessor реестра: имя -> блок исполнения ИЛИ контракт программы.
+
+    Описания программ живут только в tool.json (tool_contract), исполняемые блоки —
+    в engine REGISTRY. Вызывающий код не должен искать дважды: здесь одна точка."""
+    t = REGISTRY.get(name)
+    if t:
+        return {"name": name, "source": "block", "tool": t}
+    c, err = tool_contract.contract(name)
+    if c:
+        return {"name": name, "source": "contract", "contract": c, "error": err}
+    return None
 
 
 def spec(name):

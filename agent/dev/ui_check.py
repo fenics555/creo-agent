@@ -1,3 +1,13 @@
+# -*- coding: utf-8 -*-
+r"""ui_check.py — регрессионный тест витрины Агента v16.
+
+Назначение: целостность JS и опорных элементов витрины после правок
+ui\app.js, ui\index.html, ui\subprograms.html.
+Проверяемый контур: баланс скобок/кавычек/шаблонов (js_balance, node --check когда есть),
+опорные id и функции витрины, подключение /ui/app.js, отсутствие устаревших маркеров (wiz_pdf).
+Команда запуска: python dev\ui_check.py (после правок витрины).
+Изоляция: боевые пути не писались; temp — PROBA\agent8767\testtmp (самочистимый).
+"""
 import sys
 
 PATHS = [
@@ -61,13 +71,8 @@ for _f in (UI / 'app.js', UI / 'index.html'):
     if _err:
         print('%s: JS не сбалансирован — %s' % (_f.name, _err))
         bad = True
-# Макеты трёх раскладок перенесены в _legacy\ui_variants (24.09.2026): вид переключается в боевом окне.
-for _f in (_P(r'D:\AI\tools\agent\_legacy\ui_variants') / 'live.js',):
-    if _f.exists():
-        _err = _balance(_js_parts(_f))
-        if _err:
-            print('_legacy/%s: JS не сбалансирован — %s' % (_f.name, _err))
-            bad = True
+# Нога 17 (08.12.2026): проверка _legacy\ui_variants снята — папки на диске нет (счётчик),
+# раскладка витрины v4, subprograms.html закрыта блоком UP-017.3 ниже.
 
 _idx = (UI / 'index.html').read_text(encoding='utf-8', errors='replace')
 _app = (UI / 'app.js').read_text(encoding='utf-8', errors='replace')
@@ -118,7 +123,7 @@ for _where, _txt, _what in (('index.html', _idx, 'wiz_pdf'), ('app.js', _app, 'w
 import shutil as _sh
 import subprocess as _sp2
 SUB = UI / 'subprograms.html'
-URN = _P(r'D:\AI\log\urn\cline')
+URN = _P(r'D:\AI\PROBA\agent8767\testtmp')  # штатный temp тестов dev\ (самочистимый)
 if not SUB.exists():
     print('НЕТ ФАЙЛА: %s' % SUB)
     bad = True
@@ -153,6 +158,15 @@ else:
         if _anchor not in _sub:
             print('subprograms.html: пропал якорь fetch: %s' % _anchor)
             bad = True
+
+try:
+    if URN.exists():
+        for _f in URN.iterdir():
+            if _f.is_file():
+                _f.unlink()
+        URN.rmdir()
+except OSError:
+    pass
 
 if not bad:
     print('ALL GREEN (экранирование, баланс JS, опорные элементы витрины)')

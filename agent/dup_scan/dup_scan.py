@@ -34,8 +34,17 @@ def _log_dir():
     import os as _o
     return d if _o.path.isabs(d) else str(_HERE / d)
 LOG_DIR = _log_dir()
-SKIP_DIRS = {"_trash", "_trash_dup", ".git", "__pycache__", "node_modules", "backup", "backups"}
-CREO_EXT = ("prt", "asm", "drw", "frm", "sec", "lay", "mfg", "xpr", "xas", "cgr", "neu", "stp")
+def _cfg():
+    try:
+        import json as _j
+        s = _HERE / "settings" / "settings.json"
+        if s.exists():
+            return _j.loads(s.read_text(encoding="utf-8"))
+    except Exception:
+        pass
+    return {}
+SKIP_DIRS = {str(x).lower() for x in (_cfg().get("skip_dirs") or SKIP_DIRS_DEF)}
+CREO_EXT = tuple(str(x).lower().lstrip(".") for x in (_cfg().get("creo_ext") or CREO_EXT_DEF))
 
 
 def logical_ext(fn):
@@ -150,7 +159,10 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__)
         return 0
-    roots, exts, min_mb, apply_ = [], set(), 0.0, False
+    st = _cfg()
+    roots = [str(x) for x in (st.get("roots") or [])]
+    exts = {x.strip().lower().lstrip(".") for x in str(st.get("ext") or "").split(",") if x.strip()}
+    min_mb, apply_ = float(st.get("min_mb") or 0), False
     i = 0
     while i < len(argv):
         a = argv[i]

@@ -30,7 +30,11 @@ exit /b 3
 :CREO_OK
 rem ==================================================================================
 set "ARCH=%CREO%\x86e_win64"
-set "JBIN=D:\AI\Java\bin"
+set "JAVA_BIN="
+for /f "delims=" %%i in ('where java') do if not defined JAVA_BIN set "JAVA_BIN=%%~dpI"
+if not defined JAVA_BIN set "JAVA_BIN=D:\AI\Java\bin"
+if "%JAVA_BIN:~-1%"=="\" set "JAVA_BIN=%JAVA_BIN:~0,-1%"
+set "JBIN=%JAVA_BIN%"
 set "PATH=%ARCH%\lib;%ARCH%\obj;%PATH%"
 set "PRO_COMM_MSG_EXE=%ARCH%\obj\pro_comm_msg.exe"
 cd /d "%~dp0"

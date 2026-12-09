@@ -16,6 +16,7 @@
 
 Запуск: cmd /c "python -X utf8 dev\\design_check.py > data\\tmp\\design.txt 2>&1"
 Отчёт: D:\\AI\\log\\win_check\\design_check_<дата>.txt. RC 0 — окна соответствуют, 1 — есть долги.
+Изоляция: код окон — только чтение; пишет один отчёт в штатный путь `log\\win_check\\`.
 """
 import io
 import re

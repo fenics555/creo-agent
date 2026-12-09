@@ -37,6 +37,77 @@
    "type": "enum",
    "default": "report",
    "desc": "report = только отчёт; apply = переносить лишнее в _trash_dup"
+  },
+  {
+   "name": "log_dir",
+   "type": "str",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "skip_dirs",
+   "type": "list",
+   "default": [
+    "_trash",
+    "_trash_dup",
+    ".git",
+    "__pycache__",
+    "node_modules",
+    "backup",
+    "backups"
+   ],
+   "desc": "ключ settings.json: пропускаемые папки"
+  },
+  {
+   "name": "creo_ext",
+   "type": "list",
+   "default": [
+    "prt",
+    "asm",
+    "drw",
+    "frm",
+    "sec",
+    "lay",
+    "mfg",
+    "xpr",
+    "xas",
+    "cgr",
+    "neu",
+    "stp"
+   ],
+   "desc": "ключ settings.json: CAD-расширения для сравнения"
+  },
+  {
+   "name": "skip_dirs",
+   "type": "list",
+   "default": [
+    "_trash",
+    "_trash_dup",
+    ".git",
+    "__pycache__",
+    "node_modules",
+    "backup",
+    "backups"
+   ],
+   "desc": "ключ settings.json: пропускаемые папки"
+  },
+  {
+   "name": "creo_ext",
+   "type": "list",
+   "default": [
+    "prt",
+    "asm",
+    "drw",
+    "frm",
+    "sec",
+    "lay",
+    "mfg",
+    "xpr",
+    "xas",
+    "cgr",
+    "neu",
+    "stp"
+   ],
+   "desc": "ключ settings.json: CAD-расширения для сравнения"
   }
  ],
  "outputs": {
@@ -52,8 +123,8 @@
  "log_dir": "log",
  "inherits": [],
  "commands": [
-  "settings:get",
-  "settings:set",
+  "settings_get",
+  "settings_set",
   "run",
   "status",
   "result"

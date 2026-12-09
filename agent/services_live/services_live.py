@@ -21,6 +21,7 @@ import subprocess
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -59,6 +60,8 @@ def http_ok(port, path="/health", timeout=2.0):
         with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path),
                                     timeout=timeout) as r:
             return r.status in (200, 401)   # 401 = слушает и проверяет вход, это тоже «жив»
+    except urllib.error.HTTPError as e:
+        return e.code == 401   # urlopen бросает HTTPError на 401 — приёмка «жив» тут же, без ложного провала
     except Exception:
         return False
 
@@ -74,6 +77,17 @@ def default_services():
     ]
 
 
+def _agent_port():
+    """Порт агента — из настроек (services, роль «агент»); число — только последний рубеж."""
+    for s in default_services():
+        if s.get("name") == "агент":
+            try:
+                return int(s.get("port"))
+            except (TypeError, ValueError):
+                break
+    return 8765
+
+
 def agent_pid_ok():
     """agent.pid = живому процессу (по образцу ctl.verify_agent: порт + pid)."""
     if not PID_FILE.exists():
@@ -84,13 +98,14 @@ def agent_pid_ok():
         return False, "agent.pid бит"
     if pid <= 0:
         return False, "agent.pid пуст"
-    # Живость процесса: порт 8765 слушает И этот PID есть. Проверяем через psutil-free способ.
-    owner = _port_owner(8765)
+    # Живость процесса: порт агента (из настроек) слушает И этот PID есть.
+    port = _agent_port()
+    owner = _port_owner(port)
     if owner is None:
-        return False, "порт 8765 не слушает (agent.pid=%d)" % pid
+        return False, "порт %d не слушает (agent.pid=%d)" % (port, pid)
     if owner and owner != pid:
         return False, "порт держит %s, в agent.pid %d — не совпадают" % (owner, pid)
-    return True, "порт 8765 держит PID %d (совпадает)" % pid
+    return True, "порт %d держит PID %d (совпадает)" % (port, pid)
 
 
 def _port_owner(port):

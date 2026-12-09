@@ -168,6 +168,38 @@ def h_execute(cmd, api):
     return {'ok': True, 'result': res, 'applied': True}
 
 
+def h_search(cmd, api):
+    """read: смысловой поиск по своей локальной БД."""
+    p = _db_path()
+    if not os.path.isfile(p):
+        raise CommandError('локальной БД нет: %s' % p, code='no_db')
+    m = _mod()
+    s = m.settings()
+    model = cmd.get('model') or s.get('model') or 'nomic-embed-text-v2-moe:latest'
+    q = str(cmd.get('q') or cmd.get('query') or '').strip()
+    if not q:
+        raise CommandError('пустой запрос', code='bad_request')
+    top = max(1, min(int(cmd.get('top') or s.get('top') or 5), 200))
+    try:
+        qv = m.embed(model, ['search_query: ' + q])[0]
+    except Exception as e:
+        raise CommandError('ошибка эмбеддинга запроса: %s' % e, code='engine_error')
+    conn = m.ro(p)
+    rows = conn.execute('SELECT path,head,vec FROM chunks').fetchall()
+    conn.close()
+    scored = sorted(((m.cos(qv, m.vunpack(v)), r[0], r[1]) for r in rows), reverse=True)
+    out = []
+    seen = set()
+    for sc_, path, head in scored:
+        if path in seen:
+            continue
+        seen.add(path)
+        out.append({'score': round(sc_, 3), 'path': path, 'head': head})
+        if len(out) >= top:
+            break
+    return {'ok': True, 'count': len(out), 'results': out}
+
+
 def build_api(base_dir=None, log=None):
     api = AgentApi(name='skills_index', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='статус: БД, настройки, лог')
@@ -191,6 +223,8 @@ def build_api(base_dir=None, log=None):
     api.add('run', h_run, doc='read: сводка БД/настроек')
     api.add('execute', h_execute, doc='build индекса (write, нужен apply)', read=False,
             meta={'model': 'модель|из настроек', 'keep': 'число', 'full': 'true|false', 'apply': 'true'})
+    api.add('search', h_search, doc='read: смысловой поиск по индексу',
+            meta={'q': 'запрос', 'top': 'число|5', 'model': 'модель|из настроек'})
     return api
 
 

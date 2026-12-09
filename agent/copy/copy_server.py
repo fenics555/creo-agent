@@ -31,6 +31,16 @@ def load_port(default=PORT):
         return v
     except Exception:
         return default
+
+
+def load_bind(default="127.0.0.1"):
+    """Адрес привязки — из настройки `bind` (его пишет окно), иначе только своя машина."""
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            v = str((json.load(f) or {}).get("bind") or default)
+        return v
+    except Exception:
+        return default
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "copy_web"
 LOG_DIR = r"D:\AI\log\copy"
@@ -236,7 +246,7 @@ if __name__ == "__main__":
     # Д1 (03.10.2026): дефолт порта — из settings\settings.json (его пишет окно), а не из
     # константы. Так значение, набранное в окне, действительно применяется к службе.
     ap.add_argument("--port", type=int, default=load_port(), help="порт (по умолчанию берётся из settings\\settings.json)")
-    ap.add_argument("--bind", default="127.0.0.1", help="адрес привязки (по умолчанию только своя машина)")
+    ap.add_argument("--bind", default=load_bind(), help="адрес привязки (по умолчанию — настройка `bind`, иначе только своя машина)")
     ap.add_argument("--quiet", action="store_true", help="не печатать строки в консоль (в журнал пишем всегда)")
     a = ap.parse_args()
     globals()["QUIET"] = a.quiet   # 03.10.2026: флаг был объявлен, но нигде не читался — молчаливый обман CLI

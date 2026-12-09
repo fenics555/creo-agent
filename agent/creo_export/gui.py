@@ -28,7 +28,13 @@ SETTINGS = CFG_DIR / "settings.json"
 BACKUP_DIR = CFG_DIR / "backup_settings"
 LEGACY = HERE / "gui_settings.json"
 SETTINGS_VERSION = 2
-BACKUP_KEEP = 5
+def _keep():
+    try:
+        import json as _j
+        return int(_j.loads(SETTINGS.read_text(encoding="utf-8")).get("backup_keep", 5))
+    except Exception:
+        return 5
+BACKUP_KEEP = _keep()
 
 FORMATS = ["step", "iges", "vrml", "pdf", "neutral", "dxf3d", "stl"]
 CREO_EXT = ".prt .asm .drw .frm .sec .lay"

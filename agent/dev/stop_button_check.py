@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""ПРОВЕРКА КНОПКИ «■ СТОП» (живая просьба хозяина 24.09.2026: «задал вопрос — передумал, а он всё пишет»).
+r"""ПРОВЕРКА КНОПКИ «■ СТОП» (живая просьба хозяина 24.09.2026: «задал вопрос — передумал, а он всё пишет»).
 
 Что проверяем на самом деле, а не «на глаз»:
   1) флаг отмены живёт ПО КЛИЕНТУ (чужой вопрос не глушится);
@@ -8,6 +8,10 @@
   4) СТОП до начала хода = модель вообще не вызывается;
   5) обычный (не отменённый) путь не изменился: dict модели отдаётся как есть;
   6) провод в окно и в HTTP на месте (data-act="stop", /ask_cancel, AbortController).
+
+Команда запуска: python dev\stop_button_check.py
+Изоляция: модель фейковая (FakeResp); сервер — свой, in-process, порт 0; журнал цепочек теста —
+песочница PROBA\agent8767\testtmp, боевой data\chains.jsonl не писали.
 """
 import json, os, sys, threading, time
 
@@ -16,6 +20,14 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 
 import loop  # noqa: E402
+import core  # noqa: E402
+from engine import chat_loop as CL  # noqa: E402  (transport v16: стрим в engine/chat_loop)
+
+# Нога 17: изоляция журнала — chains.jsonl теста пишется в песочницу, не в боевой data\.
+TMP = r"D:\AI\PROBA\agent8767\testtmp"
+os.makedirs(TMP, exist_ok=True)
+from pathlib import Path as _P
+core.DATA_DIR = _P(TMP)
 
 try:      # консоль Windows (cp1251/cp866) калечит эмодзи и роняет вывод (крах 24.09.2026)
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -79,8 +91,8 @@ def _fake_urlopen(req, timeout=None):
     return FakeResp()
 
 
-_real_urlopen = loop._ur.urlopen
-loop._ur.urlopen = _fake_urlopen
+_real_urlopen = CL._ur.urlopen
+CL._ur.urlopen = _fake_urlopen
 
 out = []
 
@@ -99,7 +111,7 @@ timer = threading.Timer(0.12, lambda: loop.cancel("t1"))   # «палец на �
 timer.start()
 r, dt = _ask_like()
 timer.cancel()
-loop._ur.urlopen = _real_urlopen
+CL._ur.urlopen = _real_urlopen
 loop.settings.get = _real_get
 
 chk("ответ помечен как отменённый", r.get("_cancelled") is True, r.get("_cancelled"))
@@ -121,24 +133,32 @@ chk("пометка отмены в результате", rr.get("cancelled") i
 
 # --- 5. обычный путь не изменился ----------------------------------------------------------
 loop.settings.get = lambda k, *a, **kw: 0 if k == "stream_tokens" else _real_get(k, *a, **kw)
-loop._orig_core_post = lambda *a, **kw: {"message": {"content": "[ANSWER]живой ответ"}, "eval_count": 7}
+# Нога 17: транспорт v16 — _ORIG_POST байндится в engine.chat_loop при импорте (chat_loop.py:18),
+# потому пачим CL._ORIG_POST, а не снятый loop._orig_core_post.
+_real_orig = CL._ORIG_POST
+CL._ORIG_POST = lambda *a, **kw: {"message": {"content": "[ANSWER]живой ответ"}, "eval_count": 7}
 threading.current_thread()._tokclient = "t9"
 loop.CANCEL.clear()
 r2 = loop._stream_post("/api/chat", {"model": "fake", "messages": []})
+CL._ORIG_POST = _real_orig
 loop.settings.get = _real_get
 chk("без стрима ответ проходит как раньше", r2.get("message", {}).get("content") == "[ANSWER]живой ответ", r2.get("message"))
 chk("без стрима пометки отмены нет", "_cancelled" not in r2)
 
 # --- 6. провод в окно и в HTTP -------------------------------------------------------------
+# Нога 17: витрина v16 — кнопка `id="btn-stop"` (index.html:151), обработчик `chatStop()` (app.js:454,
+# привязка app.js:1274), Esc зовёт chatStop по STREAM_CTRL (app.js:1316-1318); маршрут /ask_cancel —
+# в web/routes_chat.py (реестр), отмена — lp.cancel(cl) (routes_chat.py:238).
 app = open(os.path.join(ROOT, "ui", "app.js"), encoding="utf-8", errors="ignore").read()
-hh = open(os.path.join(ROOT, "http_handlers.py"), encoding="utf-8", errors="ignore").read()
-chk("в окне есть кнопка ■ СТОП", 'data-act="stop"' in app)
-chk("в окне есть обработчик кнопки", "a=='stop'" in app)
-chk("в окне есть обрыв запроса (AbortController)", "AbortController" in app and "signal:" in app)
-chk("в окне есть Esc", "Escape" in app and "stopAsk()" in app)
-chk("в окне зовётся /ask_cancel", "/ask_cancel" in app)
-chk("в HTTP есть маршрут /ask_cancel", '"/ask_cancel"' in hh or "'/ask_cancel'" in hh)
-chk("в HTTP импортирован отменяльщик", "cancel as ask_cancel" in hh)
+idx = open(os.path.join(ROOT, "ui", "index.html"), encoding="utf-8", errors="ignore").read()
+rc = open(os.path.join(ROOT, "web", "routes_chat.py"), encoding="utf-8", errors="ignore").read()
+chk("в витрине есть кнопка ■ СТОП", 'id="btn-stop"' in idx and "■ СТОП" in idx)
+chk("в витрине есть обработчик кнопки", "function chatStop()" in app and "addEventListener('click', chatStop)" in app)
+chk("в витрине есть обрыв запроса (AbortController)", "AbortController" in app and "signal:" in app)
+chk("в витрине есть Esc", "Escape" in app and "chatStop()" in app)
+chk("в витрине зовётся /ask_cancel", "/ask_cancel" in app)
+chk("в HTTP есть маршрут /ask_cancel", '"/ask_cancel"' in rc)
+chk("в HTTP вызывается отмена по клиенту", "lp.cancel(cl)" in rc)
 
 # --- 7. полный путь ask(): отмена не портит историю -----------------------------------------
 def _hist_n(cl):
@@ -197,17 +217,14 @@ srv.shutdown()
 users.TOKENS.pop("__stop_test__", None)
 loop.CANCEL.clear()
 
-# --- уборка: проверка не должна оставлять следов в журнале дома -----------------------------
+# --- уборка: следы теста остаются только в песочнице, боевой журнал не трогали ---------------
 try:
-    _p = os.path.join(ROOT, "data", "chains.jsonl")
+    _p = os.path.join(TMP, "chains.jsonl")
     if os.path.exists(_p):
-        _ls = open(_p, encoding="utf-8").read().splitlines()
-        _k = [l for l in _ls if "тест остановки генерации" not in l]
-        if len(_k) != len(_ls):
-            open(_p, "w", encoding="utf-8").write("\n".join(_k) + ("\n" if _k else ""))
-            print("🧹 журнал цепочек очищен от строк теста: %d" % (len(_ls) - len(_k)))
+        os.remove(_p)
+        print("🧹 песочный журнал цепочек удалён")
 except Exception as _e:
-    print("⚠ журнал цепочек не очищен: %s" % _e)
+    print("⚠ песочный журнал не удалён: %s" % _e)
 
 print("")
 print("ИТОГ: " + ("ВСЁ ЗЕЛЁНОЕ — кнопка СТОП работает" if OK[0] else "ЕСТЬ ОШИБКИ — см. ❌ выше"))

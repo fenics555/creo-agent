@@ -35,9 +35,9 @@ def _cfg():
     except Exception:
         return {}
 # Боевой путь по умолчанию (если в настройках пусто) — прежний, переопределяется --target:
-TARGET = _cfg().get("target") or r"Z:\PTC\CREO-START\НАСТРОЙКИ\ФАЙЛЫ_ОГРАНИЧЕНИЙ_ПАРАМЕТРОВ\list.lst"
+TARGET = _cfg().get("target") or ""
 LOG_DIR = _cfg().get("log_dir") or str(_HERE / "log")
-BACKUP_KEEP = 20        # сколько бэкапов храним в `_pre` рядом с файлом (живая правка 03.10.2026)
+BACKUP_KEEP = int(_cfg().get("backup_keep", 20))  # был константой 20; теперь из settings.json
 
 
 def rotate_backups(target, keep=BACKUP_KEEP, log=print):

@@ -115,15 +115,37 @@ def h_log_tail(cmd, api):
 
 
 
-def _db_set():
+def _contract():
+    """Свой контракт программы — единственный источник схемы и пути настроек."""
     try:
-        with open(os.path.join(HERE, 'settings', 'settings.json'), encoding='utf-8-sig') as f:
-            return json.load(f)
+        with open(os.path.join(HERE, 'tool.json'), encoding='utf-8-sig') as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _settings_path():
+    decl = str(_contract().get('settings') or '')
+    if not decl:
+        return ''
+    return decl if os.path.isabs(decl) else os.path.join(HERE, decl.replace('/', os.sep))
+
+
+def _db_set():
+    p = _settings_path()
+    if not p:
+        return {}
+    try:
+        with open(p, encoding='utf-8-sig') as f:
+            return json.load(f) or {}
     except Exception:
         return {}
 
 
 def _db_path(cmd):
+    if not _settings_path():
+        raise CommandError('у checks настроек нет (settings="") — dbs взять неоткуда (инвариант п.4)',
+                           code='no_settings')
     dbs = _db_set().get('dbs') or {}
     role = cmd.get('role') or 'agent'
     v = str(dbs.get(role) or '')
