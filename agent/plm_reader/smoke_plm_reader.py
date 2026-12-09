@@ -196,15 +196,60 @@ def check_contract():
                errs, cli_ok, code_ok, tj.get("version"), appv))
 
 
+def check_migrate():
+    import plm_database
+
+    mig_blob = b"\xff\xd8\xff" + b"SMOKE-MIGRATE-UNIQUE-JPEG" + b"\xff\xd9"
+    mdir = os.path.join(BASE, "media")
+    os.makedirs(mdir, exist_ok=True)
+    fake_cad = os.path.join(BASE, "smoke_migrate_part.prt.1")
+    with open(fake_cad, "wb") as f:
+        f.write(mig_blob)
+    old_img = os.path.join(mdir, "oldlegacy.jpg")
+    with open(old_img, "wb") as f:
+        f.write(mig_blob)
+    cache_p = os.path.join(BASE, "media_cache.json")
+    with open(cache_p, "w", encoding="utf-8") as f:
+        json.dump({fake_cad: ["oldlegacy.jpg"]}, f)
+
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("INSERT INTO snapshots(path, model, file_ext) VALUES (?,?,?)",
+                (fake_cad, "SMOKE_MIG", "prt"))
+    con.commit()
+    con.close()
+
+    r1 = plm_database.migrate_previews(DB, media_dir=mdir, dry_run=True, quiet=True)
+    con = sqlite3.connect(DB)
+    before = con.execute("SELECT COUNT(*) FROM media WHERE path=?", (fake_cad,)).fetchone()[0]
+    con.close()
+    dry_ok = before == 0 and r1["phase_a"]["would_write"] >= 1
+
+    r2 = plm_database.migrate_previews(DB, media_dir=mdir, dry_run=False, quiet=True)
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA busy_timeout=5000")
+    row = con.execute("SELECT preview_fmt, LENGTH(preview_blob) FROM media WHERE path=?",
+                      (fake_cad,)).fetchone()
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    con.close()
+    db_ok = bool(row) and row[0] in ("jpg", "png") and row[1] > 0
+    moved_ok = not os.path.isfile(old_img) and r2["phase_b"]["moved"] >= 1
+
+    ok = dry_ok and db_ok and moved_ok
+    report(check_migrate.label, ok, "dry_write=%s before=%d db=%s moved=%s" % (
+        r1["phase_a"]["would_write"], before, row, moved_ok))
+
+
 check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)"
 check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · snapshots не тронута · идемпотентность"
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
 check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
 check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
+check_migrate.label = "6. migrate_previews: dry-run без записи · apply пишет media · старый файл в урне"
 
 
 def main():
-    for fn in (check_db, check_backfill, check_http, check_page, check_contract):
+    for fn in (check_db, check_backfill, check_http, check_page, check_contract, check_migrate):
         try:
             fn()
         except Exception as exc:

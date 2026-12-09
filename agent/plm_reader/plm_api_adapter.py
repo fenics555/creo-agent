@@ -456,6 +456,16 @@ def h_backfill_media(cmd, api):
     return {'ok': True, 'counters': d.backfill_media(db_path=_db_path(api))}
 
 
+def h_migrate_previews(cmd, api):
+    d = _mod(api, 'plm_database')
+    dry = not bool(cmd.get('apply'))
+    res = d.migrate_previews(db_path=_db_path(api),
+                             media_dir=cmd.get('media_dir') or None,
+                             dry_run=dry, quiet=True,
+                             cache_only=bool(cmd.get('cache_only')))
+    return {'ok': True, 'dry_run': dry, 'result': res}
+
+
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""
     api = AgentApi(name='plm_reader', version=_version(), base_dir=base_dir, log=log)
@@ -500,6 +510,9 @@ def build_api(base_dir=None, log=None):
     api.add('scan_status', h_scan_status, doc='идёт ли скан')
     api.add('backfill_media', h_backfill_media, doc='добор превью в таблицу media (write)',
             read=False, meta={'apply': 'true'})
+    api.add('migrate_previews', h_migrate_previews,
+            doc='перенос старых превью в media + уборка диска в урну (dry-run по умолчанию)',
+            read=False, meta={'apply': 'true', 'media_dir': 'путь|пусто', 'cache_only': 'bool'})
     return api
 
 
