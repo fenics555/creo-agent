@@ -170,6 +170,18 @@ def problems(prog_dir, deps_root=None):
         for m in re.findall(r"[rRuU]?[\"']([A-Za-z]:[\\/][^\"']*)[\"']", txt):
             hard.add(m[:2].upper())
     warns = ["жёсткие пути в коде: %s" % ", ".join(sorted(hard))] if hard else []
+    # ── Закон №7 (Четыре Моста): мягкая подсветка забытого моста (warn, без поломки) ──
+    cmds = c.get("commands") or []
+    if cmds:
+        rd = resolve(c.get("readme") or "README.md", d)
+        try:
+            rtxt = rd.read_text(encoding="utf-8", errors="replace") if rd.exists() else ""
+        except Exception:                        # noqa: BLE001
+            rtxt = ""
+        if rtxt and ("API" not in rtxt):
+            warns.append("4 моста: tool.json объявляет commands, но README не описывает API")
+        if not (list(d.glob("*api_adapter.py")) or list(d.glob("api_adapter.py"))):
+            warns.append("4 моста: tool.json объявляет commands, но нет *_api_adapter.py")
     return errs, warns
 
 
