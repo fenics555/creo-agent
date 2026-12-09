@@ -21,6 +21,16 @@ DEFAULT_DB = AGENT_DIR / "data" / "exchange.db"
 NS_3DXML = "http://www.3ds.com/xsd/3DXML"
 
 
+def _home(level, event, msg="", **fields):
+    try:
+        import home_log as h
+        h.emit("PLM", level, "plm_exchange_import", event, msg, **fields)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+
 def _db_path():
     p = os.environ.get("PLM_EXCHANGE_DB") or str(DEFAULT_DB)
     if re.match(r"^[Zz]:", p) or p.startswith("\\\\"):
@@ -208,6 +218,7 @@ def import_file(path, fmt="auto", apply=False):
     if not apply:
         report["ok"] = True
         report["dry_run"] = True
+        _home("INFO", "import_dry", "%s %s matched=%s/%s" % (d["format"], d["file"], report["matched"], report["items"]))
         return report
     con = _con()
     try:
@@ -236,6 +247,7 @@ def import_file(path, fmt="auto", apply=False):
         report["ok"] = True
         report["dry_run"] = False
         report["package_id"] = pid
+        _home("ACTION", "import_apply", "%s %s pid=%s matched=%s" % (d["format"], d["file"], pid, report["matched"]))
         return report
     finally:
         con.close()

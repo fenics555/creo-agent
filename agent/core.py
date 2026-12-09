@@ -54,8 +54,23 @@ def llm_base():
   except Exception:
     return OLL
 
+def _home_level(msg):
+  s = str(msg or "").lower()
+  if any(x in s for x in ("error", "err:", "fail", "failed", "упал", "ошиб", "отказ")):
+    return "ERROR"
+  if any(x in s for x in ("warn", "предупр", "вниман", "не удалось")):
+    return "WARN"
+  return "INFO"
+
 def log(msg):
   line = "%s %s" % (datetime.datetime.now().strftime("%m-%d %H:%M:%S"), msg)
+  try:
+    import home_log as _hl
+    _hl.emit("SYS", _home_level(msg), "agent", "core.log", msg)
+  except ImportError:
+    pass
+  except Exception:
+    pass
   try:
     with open(LOGF, "a", encoding="utf-8") as f:
       f.write(line + "\n")
@@ -169,7 +184,16 @@ def post(u, p, t=600):
   last = None
   for base in (llm_base(), OLL_FALLBACK):
     try:
-      r = urllib.request.Request(base + u, json.dumps(p).encode(), {"Content-Type": "application/json"})
+      hdr = {"Content-Type": "application/json"}
+      try:
+        import home_log as _hl
+        rid = _hl.get_run_id() or _hl.new_run_id()
+        hdr["X-Run-Id"] = rid
+      except ImportError:
+        pass
+      except Exception:
+        pass
+      r = urllib.request.Request(base + u, json.dumps(p).encode(), hdr)
       j = json.load(urllib.request.urlopen(r, timeout=t))
       trace("OLLAMA %s" % u, "OK", int((datetime.datetime.now().timestamp() - t0) * 1000))
       return j

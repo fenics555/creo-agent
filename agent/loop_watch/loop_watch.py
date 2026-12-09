@@ -37,6 +37,16 @@ PCT_STOP = 80
 # 23.11.2026: АВТОУДАЛЕНИЕ ПО ВРЕМЕНИ (не кнопкой). Срок — из дома: D:\AI\log\retention.json,
 #   ключ "urn" (сигналы лежат в urn-папке: log\urn\cline\). По умолчанию 14 дней.
 RETENTION_FILE = r"D:\AI\log\retention.json"
+
+# Мягкий необязательный мост в home_log; нет модуля — сторож работает как раньше.
+try:
+    if r"D:\AI\tools\agent" not in sys.path:
+        sys.path.insert(0, r"D:\AI\tools\agent")
+    import home_log as _HL  # noqa: E402
+except ImportError:
+    _HL = None
+except Exception:  # noqa: BLE001
+    _HL = None
 KEEP_DAYS_DEFAULT = 14
 MAX_ALERT_BYTES = 1000000        # страховка: даже внутри срока файл не растёт больше 1 МБ
 
@@ -524,6 +534,11 @@ def launch_handover(key, prompt, pfile):
 def inbox_write(line):
     # PLAN_LOOP_WATCH_UPGRADE Этап 3 (08.12.2026): общий append+retention INBOX для emit
     # и Kilo-контура (тот же путь, что был в emit — без дублирования).
+    try:
+        if _HL is not None:
+            _HL.emit("SYS", "WARN", "loop_watch", "inbox", line)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         if os.path.exists(INBOX) and os.path.getsize(INBOX) > 2048:
             open(INBOX, "w", encoding="utf-8").write("")

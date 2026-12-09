@@ -23,6 +23,16 @@ SCHEMA_ID = "plm.canonical.v1"
 FORMATS = ("canonical_json", "canonical_xml", "canonical_csv", "3dxml")
 
 
+def _home(level, event, msg="", **fields):
+    try:
+        import home_log as h
+        h.emit("PLM", level, "plm_exchange_export", event, msg, **fields)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+
 def _nav():
     sys.path.insert(0, str(AGENT_DIR))
     import plm_nav_api as nav
@@ -199,6 +209,7 @@ def build_package(model, fmt):
     b, sha = BUILDERS[fmt](model)
     ext = {"canonical_json": "json", "canonical_xml": "xml", "canonical_csv": "csv", "3dxml": "3dxml"}[fmt]
     safe = "".join(c for c in model if c.isalnum() or c in "-_") or "model"
+    _home("INFO", "export", "%s %s bytes=%d sha=%s" % (model, fmt, len(b), sha[:12]))
     return b, "PLM_%s_%s.%s" % (safe, fmt, ext), sha
 
 

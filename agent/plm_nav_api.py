@@ -37,6 +37,16 @@ _VIEWS_LOCK = threading.Lock()
 VIEWS_FILE = AGENT_DIR / "data" / "plm_views.json"
 
 
+def _home(layer, level, event, msg="", **fields):
+    try:
+        import home_log as h
+        h.emit(layer, level, "plm_nav", event, msg, **fields)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+
 def _db():
     return str(LOCAL_DB)
 
@@ -876,6 +886,7 @@ def scan_start(roots=None, full=False, max_mb=8):
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-scan")
     _RUN["scan"] = t
     t.start()
+    _home("PLM", "ACTION", "scan", "roots=%s" % ",".join(good))
     return {"ok": True, "msg": "скан запущен (локальная база)", "roots": good}
 
 
@@ -895,6 +906,7 @@ def worker_run(apply=False, phases=None, batch=200):
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-worker")
     _RUN["worker"] = t
     t.start()
+    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases))
     return {"ok": True, "msg": "db_worker запущен", "apply": bool(apply)}
 
 
@@ -973,6 +985,7 @@ def _bom_html(model, items):
 
 
 def handle_get(handler, p, qs):
+    _home("BRIDGE", "INFO", "api", p, path=p)
     try:
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
@@ -1058,6 +1071,7 @@ def handle_get(handler, p, qs):
 
 
 def handle_post(handler, p, body):
+    _home("BRIDGE", "INFO", "api", p, path=p)
     try:
         if isinstance(body, dict):
             data = body
@@ -1083,7 +1097,10 @@ def handle_post(handler, p, body):
             r = XI.import_file(data.get("file") or "", data.get("format") or "auto",
                                bool(data.get("apply")))
         except Exception as e:
+            _home("PLM", "ERROR", "exchange_import", str(e))
             return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
+        _home("PLM", "ACTION", "exchange_import",
+              "package=%s apply=%s matched=%s" % (r.get("package_id"), r.get("apply"), r.get("matched")))
         return auth.json_response(handler, r)
     if p == "/api/plm/worker/run":
         if not data.get("apply"):

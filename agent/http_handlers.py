@@ -74,7 +74,21 @@ class Hd(BaseHTTPRequestHandler):
         except Exception:
           return {}
 
+  def _home_begin(self):
+    try:
+      import home_log as h
+      rid = self.headers.get("X-Run-Id") or h.new_run_id()
+      h.set_run_id(rid)
+      self._run_id = rid
+      h.emit("SYS", "INFO", "agent", "http", "%s %s" % (self.command, self.path),
+             run_id=rid, method=self.command, path=self.path)
+    except ImportError:
+      pass
+    except Exception:
+      pass
+
   def do_GET(self):
+    self._home_begin()
     p = urlparse(self.path).path
     if p == "/router" or p.startswith("/router/"):
       from web import router_proxy
@@ -83,6 +97,7 @@ class Hd(BaseHTTPRequestHandler):
     registry.dispatch_get(self, p, qs)
 
   def do_POST(self):
+    self._home_begin()
     p = urlparse(self.path).path
     if p.startswith("/router/"):
       n = int(self.headers.get("Content-Length") or 0)
@@ -93,6 +108,7 @@ class Hd(BaseHTTPRequestHandler):
     registry.dispatch_post(self, p, b)
 
   def do_DELETE(self):
+    self._home_begin()
     p = urlparse(self.path).path
     b = self._body()
     registry.dispatch_delete(self, p, b)

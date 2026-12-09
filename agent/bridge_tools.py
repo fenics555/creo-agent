@@ -21,6 +21,16 @@ LOG_DIR = AI / "log" / "bridge"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
+def _home(level, event, msg="", **fields):
+    try:
+        import home_log as h
+        h.emit("BRIDGE", level, "bridge_tools", event, msg, **fields)
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+
 def _pid_alive(pid):
     try:
         pid = int(pid)
@@ -114,6 +124,7 @@ def prog_api_start(program="", **kw):
         time.sleep(0.1)
         st = _read_state(pid)
         if st:
+            _home("ACTION", "api_start", "%s pid=%s" % (pid, st.get("pid")))
             return "API-мост %s запущен (PID %s, %s, лог %s)" % (pid, st.get("pid"), st.get("adapter"), logp)
         if proc.poll() is not None:
             break
@@ -142,6 +153,7 @@ def prog_api_stop(program="", **kw):
         _state_file(pid).unlink()
     except OSError:
         pass
+    _home("ACTION", "api_stop", "%s pid=%s" % (pid, p))
     return "API-мост %s остановлен (PID %s)" % (pid, p)
 
 
@@ -228,6 +240,7 @@ def prog_bridge_call(program="", cmd="", params=None, timeout=120, start=1, **kw
     if not isinstance(params, dict):
         return "params должен быть словарём"
     import api_tools
+    _home("ACTION", "bridge_call", "%s %s" % (pid, cmd))
     return api_tools.api_call(program=pid, cmd=cmd, params=params,
                               timeout=int(timeout or 120))
 

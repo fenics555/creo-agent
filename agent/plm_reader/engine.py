@@ -36,6 +36,17 @@ DB = os.environ.get("PLM_DB") or os.path.join(BASE_DIR, "plm_reader.db")   # д�
 # Логи: дома — в общий D:\AI\log, на чужой машине — рядом с инструментом (переносимость)
 LOG = os.environ.get("PLM_LOG") or (
     r"D:\AI\log\plm_reader\engine.log" if os.path.isdir(r"D:\AI\log") else os.path.join(HERE, "log", "engine.log"))
+
+# Мягкий необязательный мост в home_log: на чужой машине модуля нет — работаем локально.
+try:
+    _HL_PATH = os.path.dirname(HERE)
+    if _HL_PATH not in sys.path:
+        sys.path.insert(0, _HL_PATH)
+    import home_log as _HLOG  # noqa: E402
+except ImportError:
+    _HLOG = None
+except Exception:  # noqa: BLE001
+    _HLOG = None
 DEFAULT_ROOTS = []      # единый корень склада берётся из settings.json; безопасный fallback пуст
 
 SETTINGS_FILE = os.environ.get("PLM_SETTINGS") or os.path.join(HERE, "settings", "settings.json")
@@ -716,6 +727,14 @@ KEEP_MIRROR = int(os.environ.get("PLM_KEEP_MIRROR") or _setting("mirror_keep", 3
 
 
 def log(msg):
+    try:
+        if _HLOG is not None:
+            s = str(msg or "").lower()
+            lvl = "ERROR" if any(x in s for x in ("error", "fail", "отказ", "ошиб", "упал")) else (
+                "WARN" if any(x in s for x in ("warn", "предупр", "не удалось", "timeout")) else "INFO")
+            _HLOG.emit("PLM", lvl, "plm_reader", "engine.log", msg)
+    except Exception:  # noqa: BLE001
+        pass
     try:
         os.makedirs(os.path.dirname(LOG), exist_ok=True)
         with open(LOG, "a", encoding="utf-8") as f:
