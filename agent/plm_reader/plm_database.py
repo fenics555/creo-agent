@@ -30,6 +30,7 @@ plm_database.py — DATABASE: обслуживание базы ПЛМ (влад
     python plm_database.py repair [--apply] [--db ПУТЬ] — ОЧИСТКА связей (dry-run по умолчанию)
     python plm_database.py compact [--apply] [--db ПУТЬ] — ОБРЕЗКА длинных дампов unknown_fields
     python plm_database.py normalize [--apply] [--db ПУТЬ] — ВЫРАВНИВАНИЕ регистра имён моделей
+    python plm_database.py backfill-media [--db ПУТЬ] — ДОБОР ПРЕВЬЮ В media (только media)
 
 КОДЫ ВОЗВРАТА `check`: 0 — чисто, 1 — предупреждения, 2 — ошибки.
 Флаг `--json` — структурированный вывод с кодами проблем (ORPHAN / DUPLICATE /
@@ -2520,6 +2521,79 @@ def export_schema_docs(db_path=None, out_dir=None):
     return True
 
 
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🔴 V225 E3: ЦЕЛЕВОЙ ДОБОР ПРЕВЬЮ В `media` — ПиШЕМ ТОЛЬКО media, другие таблицы
+# НЕ трогаем. Читалка — plm_scanner.read_file, извлечение — plm_scanner.extract_media
+# (логика НЕ дублируется). Фактический `file_ext` (plm_scanner.path_parts:1469):
+# БЕЗ точки — 'prt'/'asm'/'drw' ⇒ запрос по фактическим значениям.
+# ═══════════════════════════════════════════════════════════════════════════════
+def backfill_media(db_path=None, batch=200):
+    """Добрать отсутствующие превью в таблицу `media` (snapshots .prt/.asm/.drw).
+    Возвращает счётчики: found/extracted/written/no_file/errors (+ error_list)."""
+    import hashlib
+    import plm_scanner
+
+    p = _arg_db(db_path)
+    counters = {"found": 0, "extracted": 0, "written": 0, "no_file": 0, "errors": 0}
+    error_list = []
+    if not p or not os.path.isfile(p):
+        counters["errors"] = 1
+        error_list.append("боевая база не найдена")
+        counters["error_list"] = error_list
+        return counters
+    con = connect_safe(p)
+    sql = ("INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,size,sha,ts) "
+           "VALUES (?,?,?,?,?,?,?)")
+    try:
+        rows = con.execute(
+            "SELECT path, model FROM snapshots "
+            "WHERE file_ext IN ('prt', 'asm', 'drw') "
+            "AND path NOT IN (SELECT path FROM media)"
+        ).fetchall()
+        counters["found"] = len(rows)
+        pend = []
+        for path, model in rows:
+            if not path or not os.path.isfile(path):
+                counters["no_file"] += 1
+                continue
+            try:
+                raw = plm_scanner.read_file(path)
+                if raw is None:
+                    counters["errors"] += 1
+                    error_list.append("read_file: %s" % path)
+                    continue
+                for rec in plm_scanner.extract_media(raw, None):
+                    bts = rec.get("bytes") or b""
+                    if not bts:
+                        continue
+                    counters["extracted"] += 1
+                    pend.append((path, model, rec.get("fmt"), bts, len(bts),
+                                 hashlib.sha256(bts).hexdigest(),
+                                 time.strftime("%Y-%m-%dT%H:%M:%S")))
+            except Exception as exc:                      # noqa: BLE001 — НЕ молча
+                counters["errors"] += 1
+                error_list.append("%s: %s" % (path, exc))
+            if len(pend) >= batch:
+                try:
+                    counters["written"] += con.executemany(sql, pend).rowcount
+                    con.commit()
+                except sqlite3.Error as exc:              # noqa: BLE001 — НЕ молча
+                    counters["errors"] += 1
+                    error_list.append("sqlite flush: %s" % exc)
+                pend = []
+        if pend:
+            try:
+                counters["written"] += con.executemany(sql, pend).rowcount
+                con.commit()
+            except sqlite3.Error as exc:              # noqa: BLE001 — НЕ молча
+                counters["errors"] += 1
+                error_list.append("sqlite flush: %s" % exc)
+    finally:
+        con.close()
+    counters["error_list"] = error_list
+    return counters
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "stats"
     arg = sys.argv[2] if len(sys.argv) > 2 else None
@@ -2575,5 +2649,11 @@ if __name__ == "__main__":
         compact_unknown_fields(dry_run=("--apply" not in sys.argv))
     elif cmd == "normalize":
         normalize_case(dry_run=("--apply" not in sys.argv))
+    elif cmd == "backfill-media":
+        r = backfill_media(arg if (arg and not arg.startswith("--")) else None)
+        print("найдено: %d · извлечено: %d · записано: %d · файлов нет: %d · ошибки: %d"
+              % (r["found"], r["extracted"], r["written"], r["no_file"], r["errors"]))
+        for e in r["error_list"][:20]:
+            print("  ОШИБКА:", e)
     else:
         print(__doc__)

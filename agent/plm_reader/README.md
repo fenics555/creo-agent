@@ -1,80 +1,108 @@
-# plm_reader - PLM Reader - данные изделий ИЗ ФАЙЛОВ (без Creo)
+# plm_reader — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
 
-## Назначение и принцип работы движка
-Читает Creo-файлы по `#UGC_TOC` (plm_scanner.py), пишет в базу db\plm_reader.db; связи/граф достраивает plm_build_links.py/plm_graph_build.py; показывает plm_toolwin.py/plm_reader.py/plm_graph.py. Без CREOSON (:7). API в окне (:5762-5763): api\in->api\out.
+Факты — свежие цитаты из кода (09.12.2026). Исправлено: «57 ключей» (в реестре 44), ссылки на несуществующие
+`fix_plm.py`/`fix_scanner.py`, строка `settings_version` (это `CURRENT_SETTINGS_VERSION = 3`, plm_settings.py:27).
+Бэкап: `data\backup\pre_plm_e3_README.md`.
 
-## Состав файлов
-- plm_scanner.py читатель Creo; plm_scan.py скан; creo_read.py CREO; plm_parse.py парсер; plm_asm_parse.py .asm.
-- plm_database.py DATABASE; engine.py ядро; plm_queries.py чтение; plm_links.py связи; plm_build_links.py дострой; plm_graph_build.py граф-стр.
-- plm_toolwin.py окно; plm_history.py история; plm_paths_window.py пути; plm_db_admin_win.py аудит; plm_dbview.py снимки; plm_graph.py+plm_graph_page.html HTML.
-- plm_settings.py настройки; plm_api.py каркас; plm_api_adapter.py ручки A-E; plm_reader.py вход.
-- make_version_json.py манифест; fix_plm.py/fix_scanner.py патч.; plm_reader.bat CLI; plm_reader_gui.bat GUI; SHARE_copy.bat копир; sync_check.ps1/sync_to_share.ps1 (§2); tool.json паспорт; version.json манифест; папки settings\ db\ api\ tests\ debug\ log\ _diag\.
-- docs(.md): AGENTS.md правила, STATE.md сост., PLM_OPERATIONS.md опер., CONCEPT_PLM.md концепция, STRATEGY_PLM.md стр., README_API_SECTION.md API.
+## 1. Назначение
+- `plm_scanner.py` — «ЕДИНСТВЕННЫЙ, кто читает файлы Creo» (стр. 2), по КАРТЕ `#UGC_TOC`,
+  «ОДИН раз в RAM (дисковый кеш ЗАПРЕЩЁН)» (стр. 4–5); Creo не запускается, CREOSON не нужен.
+- Данные — SQLite-база `db\plm_reader.db`; показ — HTML-витрина `plm_graph.py` + `plm_graph_page.html`
+  и Tk-окно. `engine.py` читает базу, публикует черновик скана, файлы Creo НЕ читает (стр. 7–8).
 
-## Ключи settings\settings.json (57)
-inputs tool.json пуст (:14); типы из SETTINGS_SPEC (:140-234).
+## 2. Архитектура
+Сканер пишет только свои таблицы (стр. 6–10); связи — `plm_build_links.py`; показ — `plm_graph.py`.
+Закон скана:
+- «ПИШЕМ ВСЁ, что вернул сканер (закон: ничего не отбрасывать)» (стр. 1514);
+- «НЕ изменился (размер+время[+хэш]) — НЕ читаем и не трогаем» (engine.py:2402), `_skip = (not full) and
+  _scan_unchanged(...)` (engine.py:2391); при `scan_verify_hash` — SHA-256 против `meta` (`sha:<путь>`);
+- перед записью файл чистится по `path` во всех своих таблицах — перескан ЗАМЕНЯЕТ, не накапливает (стр. 1532–1546);
+- V225: буфер строк на таблицу, затем `executemany` (стр. 1523, 1736–1739); `except: pass` на DELETE
+  заменён счётчиком `_del_err` (стр. 1529).
 
-|ключ|тип|дефолт|file:line|
-|---|---|---|---|
-|max_size_mb|int|24|plm_scanner.py:73|
-|recurse|bool|true|engine.py:1869|
-|latest_only|bool|true|engine.py:1871|
-|depth|int|0|plm_toolwin.py:657|
-|purge_keep|int|5|plm_toolwin.py:668|
-|purge_backup_dir|text|-|plm_toolwin.py:2069|
-|auto_refresh|bool|true|plm_toolwin.py:685|
-|full|bool|false|plm_toolwin.py:5365|
-|scan_verify_hash|bool|false|engine.py:2216|
-|columns|list|15|plm_toolwin.py:523|
-|history_columns|list|9|plm_history.py:542|
-|param_designation/name/material|list|5/6/3|plm_scan.py:86|
-|param_layout|choice|col|plm_toolwin.py:2653|
-|param_glue|text|·|plm_toolwin.py:2660|
-|param_max|param_pick|int|0/[]|plm_toolwin.py:2649,2646|
-|folders|list|2|engine.py:58|
-|exclude|list|4|plm_toolwin.py:607|
-|db_dir|special|-|engine.py:1157|
-|db_mirror|list|[]|engine.py:92|
-|template_folders|list|[]|engine.py:3646|
-|config_pro|special|-|engine.py:3558|
-|service_models|list|[]|engine.py:3655|
-|mirror_keep/full_only|int/bool|3/true|engine.py:103,110|
-|show_limit|int|50000|plm_toolwin.py:627|
-|backup_keep|int|3|engine.py:687|
-|graph_depth|int|5|plm_toolwin.py:2465|
-|graph_nodes_max|int|1000|plm_toolwin.py:3904|
-|graph_children_max|int|200|plm_toolwin.py:3908|
-|graph_list_max/links_max|int|800/120|plm_graph.py:775,776|
-|graph_card_h/thumb|int|230/40|plm_toolwin.py:4080,4084|
-|graph_media|bool|true|plm_graph.py:1119|
-|graph_image_mode|choice|auto|plm_graph.py:1108|
-|graph_page_nodes|int|120000|plm_graph.py:576|
-|graph_media_limit|graph_scan_budget|int|0/600|plm_graph.py:1109,1110|
-|post_scan_build_links/graph|bool|true/true|engine.py:1994,2003|
-|write_mentions|bool|true|engine.py:2548|
-|graph_open_browser|bool|true|plm_graph.py:1153|
-|lazy_first_chunk|int|1500|plm_toolwin.py:4910|
-|graph_chunk_nodes|int|1200|plm_graph.py:818|
-|graph_card_layout|choice|row|plm_graph_page.html:181|
-|graph_graph_layout|choice|row|plm_toolwin.py:4075|
-|graph_show_loose|bool|true|plm_graph.py:602|
-|river_step/periods/top/new|choice/int/bool|неделя/0/10/false|plm_toolwin.py:1376,1385,1401,1392|
-|settings_version|int|3|plm_settings.py:520|
-|dump_raw_dir/limit|text/int|-/10|plm_scanner.py:178,180|
+БД: `plm_schema.py` — единый источник схемы, 32 таблицы (счётчик `CREATE TABLE`), `media` (BLOB превью,
+`sha UNIQUE`) — стр. 172; тест `tests/test_schema_parity.py` (32/32). Журнал — `journal_mode=WAL` +
+`busy_timeout=5000` (plm_database.py:206–207, «Единый журнал — WAL», владелец 09.12.2026).
 
-## Команды API и CLI (группы A-E)
-build_api plm_api_adapter.py:454-496 - 23 ручки; write: `"apply": true` (:172-174).
-- A: ping (:166), schema (:163); status (:459).
-- B: settings_get :461, settings_spec :462, settings_set [W] :463, settings_reset [W] :465; settings_view/export - нет.
-- C: db_info :468, db_stats :469, db_tables :470, db_query :471, db_view :473, db_export [W] :475, db_doctor [W] :477, db_backup [W] :479, db_repair [W] :481.
-- D: log_list :484, log_tail :485, window_state :487; логи: adapter:329-331.
-- E: op_where :489, op_tree :490, op_changes :491, op_check :492, scan_start [W] :493, scan_status :495; run/preview/execute нет.
-CLI: plm_reader.py --folder/--csv/--history (:5-8); tool.json cli: [] (:13).
+HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767 на 127.0.0.1, аргумент или
+`PLM_PREVIEW_PORT` (стр. 5, 92–97); fallback без BLOB — `media_cache.json` + папка `media`; порт 8765 и
+витрину `ui\*`, `web\*` не трогает (стр. 4).
 
-## Живые примеры через ctl.py
-```
-python D:\AI\tools\agent\ctl.py sub settings plm_reader
-python D:\AI\tools\agent\ctl.py sub db plm_reader
-python D:\AI\tools\agent\ctl.py sub logs plm_reader
-```
-Честно: гейт apply (:345-346); `sub run` пишет cmd "run" (:350), ручки нет -> "нет команды" (:170-171); write-E: api\in `{"cmd":"scan_start","apply":true}`.
+Витрина: карточки узлов; фильтры `fm` (материал), `fd` (обозначение), `fr` (ревизия), `fdate` (дата)
+(plm_graph_page.html:479–484); «показано N из M» при обрезке (стр. 579, 782–784); каналы `db`, `inherit`,
+`dwg`, `mfg` (plm_graph.py:288–303; plm_build_links.py:86–94).
+
+## 3. Настройки — 44 записи `SETTINGS_SPEC` (plm_settings.py:140–234)
+Дефолты — из `DEFAULT_SETTINGS` (стр. 28–132).
+
+| гр | ключ | тип | дефолт | что меняет |
+|---|---|---|---|---|
+| СКАН | max_size_mb | int | 24 | порог размера файла |
+| СКАН | recurse | bool | true | подпапки |
+| СКАН | latest_only | bool | true | фильтр показа (скан берёт все итерации) |
+| СКАН | depth | int | 0 | глубина (0 = все) |
+| СКАН | full | bool | false | полный скан |
+| СКАН | scan_verify_hash | bool | false | сверка SHA-256 |
+| СКАН | auto_refresh | bool | true | автообновление при новой базе |
+| СКАН | show_limit | int | 50000 | строк за раз |
+| СКАН | purge_keep | int | 2 | версий оставлять (Purge) |
+| СКАН | write_mentions | bool | true | mentions (39% базы) |
+| ПОКАЗ | graph_graph_layout | choice | row | строй графа |
+| ПОКАЗ | graph_card_layout | choice | row | строй связей |
+| ПОКАЗ | graph_depth | int | 3 | уровней |
+| ПОКАЗ | graph_nodes_max | int | 120 | узлов на экране |
+| ПОКАЗ | graph_children_max | int | 25 | связей у узла |
+| ПОКАЗ | graph_list_max | int | 800 | строк списка |
+| ПОКАЗ | graph_links_max | int | 120 | связей в карточке |
+| ПОКАЗ | graph_card_h | int | 230 | высота карточки, px |
+| ПОКАЗ | graph_thumb | int | 40 | миниатюра, px |
+| ПОКАЗ | graph_page_nodes | int | 60000 | узлов на странице |
+| ПОКАЗ | graph_chunk_nodes | int | 1200 | узлов в порции |
+| ПОКАЗ | lazy_first_chunk | int | 1500 | строк сразу |
+| ПОКАЗ | graph_open_browser | bool | true | открывать браузер |
+| ПОКАЗ | graph_show_loose | bool | true | одиночки библиотеки |
+| ПОКАЗ | river_step | choice | неделя | шаг бинов |
+| ПОКАЗ | river_periods | int | 0 | периодов (0 = вся) |
+| ПОКАЗ | river_top | int | 10 | потоков сверху |
+| ПОКАЗ | river_new | bool | false | учитывать новые |
+| СБОРКА | post_scan_build_links | bool | true | links после скана |
+| СБОРКА | post_scan_build_graph | bool | true | граф-связи после скана |
+| ПРЕВЬЮ | graph_media | bool | true | собирать превью |
+| ПРЕВЬЮ | graph_image_mode | choice | auto | auto/pict/draw/none |
+| ПРЕВЬЮ | graph_media_limit | int | 0 | предел превью за прогон |
+| ПРЕВЬЮ | graph_scan_budget | int | 120 | бюджет чтения, сек |
+| ПАРАМ | param_layout | choice | col | в строку / под столб |
+| ПАРАМ | param_glue | text | ` · ` | разделитель |
+| ПАРАМ | param_max | int | 0 | не больше (0 = все) |
+| ПАРАМ | param_pick | list | [] | только эти имена |
+
+СPECIAL (тип `special` не рисуется общим циклом, plm_settings.py:239–242): `db_dir` `""` — папка базы,
+пусто = автопоиск «склад → папка инструмента» (стр. 220–222); `purge_backup_dir` `""` — бэкап Purge
+(пусто = `<папка>\_purge_backup\ГГГГММДД`); `config_pro` `""` — источник папок Creo; `mirror_keep` 3;
+`mirror_full_only` true; `backup_keep` 3 (engine.py:714).
+
+## 4. CLI
+- `python plm_reader.py --folder --csv --max-mb --no-recurse --history ФАЙЛ[ы] --history-csv --backfill`
+  (plm_reader.py:523–530); `--backfill` — добор превью в `media` без окна (стр. 532–541).
+- `python plm_database.py backfill-media [--db ПУТЬ]` (стр. 33, 2652); без команды — `stats`.
+- `python plm_http.py [порт]` (аргумент или `PLM_PREVIEW_PORT`).
+- `python engine.py <cmd> [model] [new]` + `--roots --limit --max-mb --n --depth --max-depth --full`
+  (engine.py:4169–4182): scan · check · count · where · changes · tree · rename-plan.
+
+## 5. API
+`plm_api.py` — файловый транспорт `api\in\<имя>.json` → `api\out\<имя>.json` (стр. 4–5), пути относительно
+файла (стр. 10), реестр `add(cmd, fn, doc, read=True, meta)` (стр. 81); 24 ручки (`build_api`,
+plm_api_adapter.py:459); handler `backfill_media` (:454) — write (:501).
+
+## 6. Обновление / релиз
+- `APP_VERSION` на диске — `V224` (plm_reader.py:37), `version.json` — V224/01.12.2026; V225 — работа
+  в коде (executemany, `media`, фильтры, `plm_http.py`), релиз ещё не выкатан.
+- `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
+  `schema_version`, `files`; хеш `sha256` нормализованного содержимого (CRLF→LF, стр. 73–77);
+  `--verify` сверяет манифест с диском, выход 1 при расхождениях (стр. 133–162).
+- Релизный репозиторий — `fenics555/creo-agent` (engine.py:3808 raw-URL, :3810 API).
+- Правило шары: `Z:\PTC\CREO-START\plm_reader` агент не трогает, `sync_to_share.ps1` не запускать
+  (AGENTS.md §1–2) — только владелец руками.
+- Гейт перед push (AGENTS.md §7): py_compile → selftest → `--verify` → тесты (`tests\` 27 файлов,
+  напр. `test_schema_parity.py`). `smoke_plm_reader.py` на диске нет; самопроверка —
+  `debug\_smoke_v87.py` → `SMOKE OK` (AGENTS.md §4, Tk).

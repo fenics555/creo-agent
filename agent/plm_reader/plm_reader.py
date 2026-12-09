@@ -526,7 +526,19 @@ def main():
     ap.add_argument("--no-recurse", action="store_true")
     ap.add_argument("--history", nargs="+", help="файл(ы) или папка: показать историю изменений (без окна)")
     ap.add_argument("--history-csv", help="CSV для истории изменений")
+    ap.add_argument("--backfill", action="store_true",
+                    help="добор превью в таблицу media (без окна)")
     a = ap.parse_args()
+    if a.backfill:
+        import plm_database
+        r = plm_database.backfill_media()
+        print("найдено: %d · извлечено: %d · записано: %d · файлов нет: %d · ошибки: %d"
+              % (r["found"], r["extracted"], r["written"], r["no_file"], r["errors"]))
+        for e in r["error_list"][:20]:
+            print("  ОШИБКА:", e)
+        log_line("backfill-media: %s" % {k: r[k] for k in
+                                         ("found", "extracted", "written", "no_file", "errors")})
+        return
     if a.history:
         _t0 = time.time()
         rows = []

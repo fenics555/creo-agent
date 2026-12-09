@@ -451,6 +451,11 @@ def h_scan_status(cmd, api):
             'tail': (state.get('log') or '')[-2000:]}
 
 
+def h_backfill_media(cmd, api):
+    d = _mod(api, 'plm_database')
+    return {'ok': True, 'counters': d.backfill_media(db_path=_db_path(api))}
+
+
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""
     api = AgentApi(name='plm_reader', version=_version(), base_dir=base_dir, log=log)
@@ -493,6 +498,8 @@ def build_api(base_dir=None, log=None):
     api.add('scan_start', h_scan_start, doc='запустить скан (apply; фоном)', read=False,
             meta={'roots': 'список|из настроек', 'full': 'bool', 'apply': 'true'})
     api.add('scan_status', h_scan_status, doc='идёт ли скан')
+    api.add('backfill_media', h_backfill_media, doc='добор превью в таблицу media (write)',
+            read=False, meta={'apply': 'true'})
     return api
 
 
