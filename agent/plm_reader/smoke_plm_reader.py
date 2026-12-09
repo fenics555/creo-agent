@@ -1,0 +1,220 @@
+# -*- coding: utf-8 -*-
+r"""smoke_plm_reader.py — Э3 (V225): дымовая проверка plm_reader, точка входа для агента-ноги.
+
+Headless: БЕЗ Tk-окон, БЕЗ Z:, БЕЗ боевой базы — всё пишется только в %TEMP%\kilo\smoke_e3.
+Продукт не правится: проверяется фактический код V225. Выход 0 — только если всё зелёное,
+последняя строка `SMOKE OK`; по каждому пункту — `OK <проверка>` / `FAIL <проверка>`.
+"""
+import json
+import os
+import re
+import sqlite3
+import sys
+import tempfile
+import threading
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AGENT = os.path.dirname(HERE)
+sys.path.insert(0, AGENT)
+sys.path.insert(0, HERE)
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+BASE = os.path.join(os.environ.get("TEMP") or tempfile.gettempdir(), "kilo", "smoke_e3")
+os.makedirs(BASE, exist_ok=True)
+DB = os.path.join(BASE, "plm_reader.db")
+
+FAILED = []
+MEDIA_ID = None
+FAKE_BLOB = b"\xff\xd8\xff" + b"SMOKE-E3-FAKE-JPEG" + b"\xff\xd9"
+
+
+def report(name, ok, detail=""):
+    if not ok:
+        FAILED.append(name)
+    print(("OK " if ok else "FAIL ") + name + (" | " + detail if detail else ""))
+
+
+def check_db():
+    import engine
+    for junk in (DB, DB + "-wal", DB + "-shm"):
+        if os.path.isfile(junk):
+            os.remove(junk)
+    con = engine.connect(db=DB)
+    try:
+        jm = con.execute("PRAGMA journal_mode").fetchone()[0]
+        bt = con.execute("PRAGMA busy_timeout").fetchone()[0]
+        tables = sorted(r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
+        idx = [r[0] for r in con.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'ix_%'")]
+        ok = (jm == "wal" and bt == 5000 and len(tables) == 32
+              and "media" in tables and len(idx) > 20)
+        report("1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)", ok,
+               "journal=%s busy=%d tables=%d ix=%d" % (jm, bt, len(tables), len(idx)))
+    finally:
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:
+            pass
+        con.close()
+
+
+def check_backfill():
+    global MEDIA_ID
+    import plm_database
+
+    fake_path = os.path.join(BASE, "smoke_fake_part.prt.1")
+    with open(fake_path, "wb") as f:
+        f.write(FAKE_BLOB)
+
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("INSERT INTO snapshots(path, model, file_ext) VALUES (?,?,?)",
+                (fake_path, "SMOKE_FAKE", "prt"))
+    con.commit()
+    cols = "path, model, file_ext, size, designation, rev"
+    before = con.execute("SELECT %s FROM snapshots WHERE path=?" % cols, (fake_path,)).fetchone()
+    con.close()
+
+    c1 = plm_database.backfill_media(DB)
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA busy_timeout=5000")
+    rows = con.execute("SELECT id, path, model, preview_fmt, preview_blob FROM media").fetchall()
+    after = con.execute("SELECT %s FROM snapshots WHERE path=?" % cols, (fake_path,)).fetchone()
+
+    one = len(rows) == 1 and rows[0][3] == "jpg" and bytes(rows[0][4]) == FAKE_BLOB
+    if one:
+        MEDIA_ID = rows[0][0]
+    snap_ok = after == before
+    c2 = plm_database.backfill_media(DB)
+    idem = c2["written"] == 0 and len(con.execute("SELECT id FROM media").fetchall()) == 1
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    con.close()
+
+    ok = one and snap_ok and idem
+    report(check_backfill.label, ok, "written1=%d fmt=%s blob=%dбайт snap=%s written2=%d" % (
+               c1["written"], rows[0][3] if rows else "-", len(FAKE_BLOB),
+               "same" if snap_ok else "changed", c2["written"]))
+
+
+def check_http():
+    from http.server import ThreadingHTTPServer
+    import plm_http
+
+    plm_http._db_dir = lambda: BASE
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), plm_http.Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        try:
+            r = urllib.request.urlopen("http://127.0.0.1:%d/preview/%s" % (port, MEDIA_ID), timeout=10)
+            code, ctype, body = r.status, r.headers.get("Content-Type", ""), r.read()
+        except urllib.error.HTTPError as e:
+            code, ctype, body = e.code, e.headers.get("Content-Type", ""), e.read()
+        ok200 = code == 200 and ctype == "image/jpeg" and body == FAKE_BLOB
+        try:
+            r2 = urllib.request.urlopen("http://127.0.0.1:%d/bad" % port, timeout=10)
+            code2 = r2.status
+        except urllib.error.HTTPError as e:
+            code2 = e.code
+        ok404 = code2 == 404
+        note = "port=%d code=%d ctype=%s len=%d bad=%d" % (port, code, ctype, len(body), code2)
+        if not ok200:
+            try:
+                row = plm_http._blob_row(MEDIA_ID)
+                note += " | _blob_row: %s" % ("строка есть" if row else "строки нет")
+            except Exception as exc:
+                note += " | _blob_row: %s: %s" % (type(exc).__name__, exc)
+                if "open database file" in str(exc):
+                    note += " (uri=True не передан)"
+        report(check_http.label, ok200 and ok404, note)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def check_page():
+    import engine
+    import plm_settings
+    import plm_graph
+
+    engine.active_db = lambda: DB
+    plm_graph._out_dir = lambda: BASE
+    plm_settings.load_settings_file = lambda path=None: {}
+
+    con = sqlite3.connect(DB)
+    con.execute("PRAGMA busy_timeout=5000")
+    con.execute("INSERT INTO snapshots(path, model, file_ext, designation) VALUES (?,?,?,?)",
+                (os.path.join(BASE, "smoke_fake_esc.prt.1"), "SMOKE_ESC", "prt", "A</script>B"))
+    con.execute("INSERT INTO links(parent, child, qty, source) VALUES (?,?,?,?)",
+                ("SMOKE_ESC", "SMOKE_FAKE", 1, "smoke"))
+    con.commit()
+    con.close()
+
+    nodes, edges = plm_graph.collect_from_db(media_dir=None)
+    if not nodes:
+        report("4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script",
+               False, "узлов нет")
+        return
+    page = plm_graph.build_html(nodes, edges, None)
+    template = plm_graph.load_page_template()
+
+    filters = all(('id="%s"' % f) in page for f in ("fm", "fd", "fr", "fdate"))
+    shown = "показано " in page and " из " in page
+    escaped = "A<\\/script>B" in page
+    no_raw = page.count("</script") == template.count("</script")
+
+    ok = filters and shown and escaped and no_raw
+    report("4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script",
+           ok, "фильтры=%s показано=%s escaped=%s raw_in_data=%d" % (
+               filters, shown, escaped, page.count("</script") - template.count("</script")))
+
+
+def check_contract():
+    import tool_contract
+
+    res = tool_contract.problems(HERE)
+    errs = res[0] if isinstance(res, tuple) else res
+    ok_contract = (errs == [])
+
+    tj = json.loads(open(os.path.join(HERE, "tool.json"), encoding="utf-8").read())
+    code = open(os.path.join(HERE, "plm_reader.py"), encoding="utf-8").read()
+    app = re.search(r'^APP_VERSION\s*=\s*"([^"]+)"', code, re.M)
+    appv = app.group(1) if app else "?"
+    cli_ok = "--backfill" in (tj.get("cli") or [])
+    code_ok = "--backfill" in code
+    ver_ok = tj.get("version") == appv
+
+    ok = ok_contract and cli_ok and code_ok and ver_ok
+    report("5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION",
+           ok, "errors=%s cli=%s code=%s tool.json=%s APP_VERSION=%s" % (
+               errs, cli_ok, code_ok, tj.get("version"), appv))
+
+
+check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)"
+check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · snapshots не тронута · идемпотентность"
+check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
+check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
+check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
+
+
+def main():
+    for fn in (check_db, check_backfill, check_http, check_page, check_contract):
+        try:
+            fn()
+        except Exception as exc:
+            report(getattr(fn, "label", fn.__name__), False, "исключение: %s" % exc)
+    if FAILED:
+        print("SMOKE FAIL (%d): %s" % (len(FAILED), "; ".join(FAILED)))
+        return 1
+    print("SMOKE OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

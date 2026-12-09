@@ -31,7 +31,7 @@ def _db_dir():
 
 
 def _blob_row(db_id):
-    con = sqlite3.connect("file:%s?mode=ro" % os.path.join(_db_dir(), "plm_reader.db"), timeout=10)
+    con = sqlite3.connect("file:%s?mode=ro" % os.path.join(_db_dir(), "plm_reader.db"), uri=True, timeout=10)
     try:
         return con.execute(
             "SELECT preview_blob, preview_fmt, path FROM media WHERE id=?", (db_id,)).fetchone()
