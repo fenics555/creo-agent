@@ -118,6 +118,8 @@ SCHEMA = {
     # `arch_dim_ch`: РЕАЛЬНО 6 колонок (замер + читатели plm_graph/plm_history). DDL в `engine.py`
     # был устаревшим (3 колонки с `ch`) — исправлен синхронно в V192.
     "arch_dim_ch":    ["arch_date", "model", "dim", "old_val", "new_val", "kind"],
+    # 🔴 V225: `media` — превью CAD в БД; ключ `path` общий с `snapshots`, каскад при удалении.
+    "media":          ["id", "path", "model", "preview_blob", "preview_fmt", "size", "sha", "ts"],
 }
 
 # Колонки, по которым должны быть индексы (связующие ключи между таблицами)
@@ -192,15 +194,16 @@ TBL_CONFIG_PATH = os.path.abspath(TBL_CONFIG_PATH)
 def connect_safe(p, timeout=30, retries=5):
     """Подключение к SQLite с таймаутом и повторами при 'database is locked'.
 
-    Для совместимости с сетевой шарой SMB используем journal_mode=DELETE (без WAL).
+    Единый журнал — WAL (решение владельца 09.12.2026), плюс busy_timeout для сетевой шары.
     """
     last_err = None
     for i in range(retries):
         try:
             con = sqlite3.connect(p, timeout=timeout)
-            # journal_mode=DELETE — безопаснее на SMB, чем WAL
+            # Единый источник истины по журналу — WAL (владелец, 09.12.2026)
             try:
-                con.execute("PRAGMA journal_mode=DELETE").fetchone()
+                con.execute("PRAGMA journal_mode=WAL").fetchone()
+                con.execute("PRAGMA busy_timeout=5000")
             except sqlite3.Error:
                 pass
             return con

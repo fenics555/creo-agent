@@ -31,8 +31,8 @@ print("нет в DDL :", missing)
 print("лишние    :", extra)
 if missing or extra:
     fails.append("паритет таблиц: missing=%s extra=%s" % (missing, extra))
-if len(ddl_tables) != 31:
-    fails.append("в DDL %d таблиц, ждали 31" % len(ddl_tables))
+if len(ddl_tables) != 32:                     # V225: +media (превью в БД)
+    fails.append("в DDL %d таблиц, ждали 32" % len(ddl_tables))
 
 # ── свежая база ТОЛЬКО через connect() ──────────────────────────────────────────
 tmp = tempfile.mkdtemp(prefix="v209_schema_")

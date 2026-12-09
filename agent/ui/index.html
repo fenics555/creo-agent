@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
-<meta name="ui-ver" content="26">
+<meta name="ui-ver" content="27">
 <title>АГЕНТ v16 — витрина дома (порт 8765)</title>
-<link rel="stylesheet" href="/ui/style.css?v=4">
+<link rel="stylesheet" href="/ui/style.css?v=5">
 </head>
 <body>
 <!-- ЭКРАН ВХОДА -->
@@ -25,6 +25,7 @@
       <button class="btn ghost" id="btn-do-reg">Регистрация</button>
     </div>
     <div class="login-err" id="login-err">Неверный логин или пароль</div>
+    <div class="login-note" id="login-note"></div>
   </form>
 </div>
 
@@ -45,10 +46,10 @@
     <span class="ind" id="ind-agent"><span class="lamp"></span>Агент</span>
     <span class="ind" id="ind-router"><span class="lamp"></span>Роутер</span>
     <span class="user-chip" id="user-block" style="display:none">
-      <span class="user-name" id="user-name">—</span>
-      <span class="avatar" id="user-avatar">?</span>
+      <span class="user-name" id="user-name"></span>
+      <span class="avatar" id="user-avatar"></span>
     </span>
-    <button class="btn sm" id="btn-logout">Выйти</button>
+    <button class="btn sm" id="btn-logout">Войти</button>
   </header>
 
   <div id="main">
@@ -270,6 +271,7 @@
                 <div class="row"><select id="prog-cmd" style="flex:1;min-width:200px"><option value="">— команда —</option></select>
                   <input type="number" id="prog-timeout" value="120" style="width:76px">
                   <button class="btn sm primary" id="prog-cmd-run">Выполнить</button></div>
+                <div id="prog-quick" class="row" style="margin-top:6px"></div>
                 <div id="prog-cmd-args"></div>
                 <pre class="out" id="prog-out" style="max-height:20vh;margin-top:8px">—</pre>
               </div>
@@ -501,6 +503,6 @@ setTimeout(function () {
 <script>
 /* Плейсхолдер # заполняет app.js из настройки llm_url (единый источник) — литерала порта здесь нет. */
 </script>
-<script src="/ui/app.js?v=7"></script>
+<script src="/ui/app.js?v=8"></script>
 </body>
 </html>

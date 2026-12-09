@@ -165,4 +165,16 @@ CREATE INDEX IF NOT EXISTS ix_links_parent_child ON links(parent, child);
 CREATE INDEX IF NOT EXISTS ix_family_instance ON family(instance);
 CREATE INDEX IF NOT EXISTS ix_graph_edges_from_to ON graph_edges("from", "to");
 
+-- 🔴 V225 (владелец, 09.12.2026): ПРЕВЬЮ CAD — В БАЗЕ. `media` живёт рядом с параметрами изделия
+-- (ключ `path` — тот же, что у `snapshots`); при удалении детали превью удаляется каскадом
+-- (`DELETE FROM media WHERE path=?`). Диск (media_cache.json + папка media) остаётся мягким
+-- fallback для старых записей.
+CREATE TABLE IF NOT EXISTS media (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT, model TEXT,
+  preview_blob BLOB, preview_fmt TEXT, size INTEGER, sha TEXT UNIQUE, ts TEXT);
+CREATE INDEX IF NOT EXISTS ix_media_path ON media(path);
+-- V141 (обещание без исполнения — закрыто в V225): индексы на changes и history.
+CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(item);
+CREATE INDEX IF NOT EXISTS ix_history_path ON history(path, model);
+
 """

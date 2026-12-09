@@ -866,17 +866,30 @@ def extract_drawing(raw, anchors):
 
 
 def extract_media(raw, anchors):
-    """Позиции картинок (PNG/JPEG) — для сохранения превью."""
+    """🔴 V225: ФАКТИЧЕСКИЕ БАЙТЫ превью (PNG/JPEG) — для таблицы `media`.
+    ONLY байты, уже прочитанные сканером (`raw`) — файл НЕ перечитывается (ГРАБЛЯ §96.1).
+    Лимит на файл — `graph_media_limit` из настроек (0 = без лимита).
+    Возвращает [{fmt, bytes}]; fmt — 'png'/'jpg'."""
+    limit = int(cfg("graph_media_limit", 0) or 0)
     out = []
-    for sig in (b"\x89PNG", b"\xff\xd8\xff"):
+    total = 0
+    for sig, fmt, end_sig in ((b"\x89PNG", "png", b"IEND"),
+                              (b"\xff\xd8\xff", "jpg", b"\xff\xd9")):
         pos = 0
         while True:
             i = raw.find(sig, pos)
             if i < 0:
                 break
-            out.append(i)
+            j = raw.find(end_sig, i + 4)
+            chunk = raw[i:j + 4] if j >= 0 else raw[i:]
+            if limit and total >= limit:
+                break
+            if limit and len(chunk) > limit - total:
+                chunk = chunk[:limit - total]
+            out.append({"fmt": fmt, "bytes": chunk})
+            total += len(chunk)
             pos = i + 4
-            if len(out) > 5:
+            if len(out) > 5 or (limit and total >= limit):
                 break
     return out
 
@@ -1411,84 +1424,10 @@ import os
 import sqlite3
 import tempfile
 import time
+import hashlib                       # 🔴 V225: sha256 для `media` (был только внутри read_file)
 
-SCHEMA_V141 = """
--- ПАСПОРТ (главная таблица сканера). Колонки — как в `engine.SCHEMA` (одна схема!)
-CREATE TABLE IF NOT EXISTS snapshots (
-  path TEXT PRIMARY KEY, model TEXT, folder TEXT, size INTEGER, mtime REAL, volume REAL,
-  material TEXT, name TEXT, designation TEXT, rev TEXT, author TEXT, revdate TEXT,
-  role TEXT, seen TEXT, hist INTEGER, creo TEXT, created REAL,
-  file_name TEXT, file_ext TEXT, file_version INTEGER);
-CREATE INDEX IF NOT EXISTS ix_snap_model ON snapshots(model);
-CREATE INDEX IF NOT EXISTS ix_snap_folder ON snapshots(folder);
-CREATE INDEX IF NOT EXISTS ix_snap_des ON snapshots(designation);
-CREATE INDEX IF NOT EXISTS ix_snap_fname ON snapshots(file_name);
-CREATE INDEX IF NOT EXISTS ix_snap_fext ON snapshots(file_ext);
-
-CREATE TABLE IF NOT EXISTS bodies (
-  path TEXT, model TEXT, folder TEXT, version INTEGER, body_id INTEGER, seq INTEGER,
-  volume REAL, density REAL, surfarea REAL, mass REAL);
-CREATE INDEX IF NOT EXISTS ix_bodies_model ON bodies(model);
-CREATE INDEX IF NOT EXISTS ix_bodies_path  ON bodies(path);
-
-CREATE TABLE IF NOT EXISTS materials (
-  path TEXT, model TEXT, name TEXT, description TEXT, n_props INTEGER, system INTEGER);
-CREATE INDEX IF NOT EXISTS ix_mat_model ON materials(model);
-CREATE INDEX IF NOT EXISTS ix_mat_name  ON materials(name);
-
-CREATE TABLE IF NOT EXISTS master_mat (
-  path TEXT PRIMARY KEY, model TEXT, current_material TEXT,
-  master_name TEXT, reported_name TEXT, has_master INTEGER);
-
-CREATE TABLE IF NOT EXISTS tools (
-  path TEXT, model TEXT, tool_id TEXT, n_params INTEGER, assem TEXT);
-CREATE INDEX IF NOT EXISTS ix_tools_path ON tools(path);
-
--- ЗАКОН «в файлах мусора НЕТ»: всё непонятное — сюда, НЕ отбрасывать!
-CREATE TABLE IF NOT EXISTS unknown_fields (path TEXT, model TEXT, name TEXT, count INTEGER);
-CREATE INDEX IF NOT EXISTS ix_uf_path ON unknown_fields(path);
-CREATE INDEX IF NOT EXISTS ix_uf_name ON unknown_fields(name);
-
--- ВСЕ номиналы размера (не только «основной»)
-CREATE TABLE IF NOT EXISTS dim_all (
-  path TEXT, model TEXT, feat_id INTEGER, nominal REAL, idx INTEGER);
-CREATE INDEX IF NOT EXISTS ix_dima_path ON dim_all(path);
-
--- МАТРИЦЫ И ГАБАРИТЫ (§181): field · dims · values (JSON)
-CREATE TABLE IF NOT EXISTS matrices (
-  path TEXT, model TEXT, field TEXT, dims TEXT, vals TEXT);
-CREATE INDEX IF NOT EXISTS ix_mx_path ON matrices(path);
-CREATE INDEX IF NOT EXISTS ix_mx_field ON matrices(field);
-
--- ЧЕРТЁЖ (.drw): связь с моделью + состояния
-CREATE TABLE IF NOT EXISTS drawing (
-  path TEXT PRIMARY KEY, model TEXT, source_models TEXT, states TEXT,
-  uniq_name TEXT, sheet_size TEXT);
-CREATE INDEX IF NOT EXISTS ix_drw_model ON drawing(model);
-
--- СОСТАВ СБОРКИ (компоненты) — дополняет links
-CREATE TABLE IF NOT EXISTS components (
-  path TEXT, model TEXT, comp TEXT, count INTEGER, kind TEXT);
-CREATE INDEX IF NOT EXISTS ix_cmp_path ON components(path);
-CREATE INDEX IF NOT EXISTS ix_cmp_comp ON components(comp);
-
--- ЗДОРОВЬЕ (заполняем!)
-CREATE TABLE IF NOT EXISTS health (
-  path TEXT PRIMARY KEY, model TEXT, regen TEXT, reg_status TEXT, inactive INTEGER);
-
--- 🔴 ИЗДЕЛИЕ (уникальность!): «модель в конкретной папке» — РАЗНЫЕ ПАПКИ = РАЗНЫЕ ИЗДЕЛИЯ
--- Замер: 47 389 файлов → 24 267 имён (23 122 «лишних» = версии + одноимённые в др. папках)
-CREATE TABLE IF NOT EXISTS items (
-  item_key TEXT PRIMARY KEY,     -- folder + '\\' + model (УНИКАЛЬНЫЙ ключ изделия)
-  model TEXT, folder TEXT,
-  n_files INTEGER, n_versions INTEGER, exts TEXT, last_mtime REAL);
-CREATE INDEX IF NOT EXISTS ix_items_model ON items(model);
-CREATE INDEX IF NOT EXISTS ix_items_folder ON items(folder);
-
--- ВЕРСИИ ИЗДЕЛИЯ (для подсчёта n_versions)
-CREATE TABLE IF NOT EXISTS item_ver (
-  item_key TEXT, version INTEGER, ext TEXT, PRIMARY KEY(item_key, version, ext));
-"""
+import plm_schema                      # 🔴 V225: ЕДИНЫЙ ИСТОЧНИК СХЕМЫ (паритет-тест 32/32)
+SCHEMA_V141 = plm_schema.SCHEMA        # алиас: таблицы (в т.ч. `media`) создаёт plm_schema;
 
 
 def model_of(path):
@@ -1581,6 +1520,14 @@ def write_item(con, path, boxes):
     # с `params.model`/`links.child` (прописные) и связи/спецификация «висят».
     m = _CR.canon_model(pp["model"]) or str(pp["model"] or "").strip()
     n = 0
+    # 🔴 V225: ПАКЕТНАЯ ВСТАВКА — буфер строк на таблицу, затем executemany (P1)
+    buf = {}
+    def put(table, sql, row):
+        nonlocal n
+        buf.setdefault(table, [sql, []])[1].append(row)
+        n += 1
+    _del_err = 0                              # V225: молчаливый `except: pass` — больше нет
+    _failed = []
 
     # 🔴🔴 V160.4 (ВЛАДЕЛЕЦ: «база раздулась до 48 ГБ, жесткий умрёт»): ОЧИСТКА ПЕРЕД ЗАПИСЬЮ.
     # ЗАМЕР: в раздутой базе `unknown_fields` = 21.5 млн строк (норма 2 419 — ×8917),
@@ -1593,11 +1540,16 @@ def write_item(con, path, boxes):
     for _tb in ("bodies", "materials", "master_mat", "tools", "dim_all",
                 "matrices", "unknown_fields",
                 "drawing", "equations", "mass_props", "dimensions", "features",
-                "props", "components", "derived"):
+                "components",                          # V225: `props`/`derived` — БЕЗ колонки path
+                "media"):                    # 🔴 V225 КАСКАД: превью живёт по тому же `path`
         try:
             con.execute("DELETE FROM [%s] WHERE path=?" % _tb, (path,))
         except Exception:
-            pass                            # таблицы может не быть в старой схеме — не беда
+            _del_err += 1                   # таблицы может не быть в старой схеме — считаем
+            _failed.append(_tb)
+    if _del_err:
+        print("  ОШИБКА DELETE (%d): %s | %s" % (_del_err, ",".join(_failed),
+                                                  os.path.basename(path)))
 
     # --- ИЗДЕЛИЕ (уникальность: «модель в папке») ---
     con.execute("INSERT OR IGNORE INTO items(item_key,model,folder,n_files,n_versions,exts,last_mtime) "
@@ -1632,7 +1584,7 @@ def write_item(con, path, boxes):
             _st = os.stat(path)
         except OSError:
             pass
-        con.execute(
+        put("snapshots",
             "INSERT OR REPLACE INTO snapshots "
             "(path,model,folder,size,mtime,volume,material,name,designation,rev,"
             "author,revdate,role,seen,hist,creo,created,file_name,file_ext,file_version) "
@@ -1646,7 +1598,6 @@ def write_item(con, path, boxes):
              snap.get("hist") or 0, snap.get("creo") or "",
              snap.get("created") or (_st.st_ctime if _st else 0),
              pp["file_name"], pp["ext"], pp["version"]))
-        n += 1
 
     # --- ТЕЛА (у каждого свои volume/density/mass) ---
     # ⚠️ ЗАМЕР: `gen_mass_prop_data` бывает и БЕЗ данных (vol=None) — это СХЕМА, не тело.
@@ -1654,26 +1605,23 @@ def write_item(con, path, boxes):
     for t in boxes.get("bodies") or []:
         if t.get("volume") is None and t.get("mass") is None:
             continue                       # данных нет — писать нечего
-        con.execute("INSERT INTO bodies(path,model,folder,version,body_id,seq,volume,density,"
-                    "surfarea,mass) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                    (path, m, pp["folder"], pp["version"], t.get("body_id"), t.get("seq"),
-                     t.get("volume"), t.get("density"), t.get("surfarea"), t.get("mass")))
-        n += 1
+        put("bodies", "INSERT INTO bodies(path,model,folder,version,body_id,seq,volume,density,"
+                      "surfarea,mass) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (path, m, pp["folder"], pp["version"], t.get("body_id"), t.get("seq"),
+                       t.get("volume"), t.get("density"), t.get("surfarea"), t.get("mass")))
 
     # --- МАТЕРИАЛЫ: карточки (из master_mat.materials) ---
     mm = boxes.get("master_mat") or {}
     for mat in mm.get("materials") or []:
-        con.execute("INSERT INTO materials(path,model,name,description,n_props,system) "
-                    "VALUES (?,?,?,?,?,?)",
-                    (path, m, mat.get("name"), mat.get("description"), mat.get("n_props"), 0))
-        n += 1
+        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
+                         "VALUES (?,?,?,?,?,?)",
+                         (path, m, mat.get("name"), mat.get("description"), mat.get("n_props"), 0))
     # МАТЕРИАЛЫ из extract_materials (системный — ПОМЕЧАЕМ, не отбрасываем!)
     for mat in boxes.get("materials") or []:
-        con.execute("INSERT INTO materials(path,model,name,description,n_props,system) "
-                    "VALUES (?,?,?,?,?,?)",
-                    (path, m, mat.get("name"), mat.get("description"),
-                     mat.get("n_props"), 1 if mat.get("system") else 0))
-        n += 1
+        put("materials", "INSERT INTO materials(path,model,name,description,n_props,system) "
+                         "VALUES (?,?,?,?,?,?)",
+                         (path, m, mat.get("name"), mat.get("description"),
+                          mat.get("n_props"), 1 if mat.get("system") else 0))
 
     # --- МАСТЕР-МАТЕРИАЛ (один на деталь) ---
     con.execute("INSERT OR REPLACE INTO master_mat"
@@ -1685,16 +1633,14 @@ def write_item(con, path, boxes):
 
     # --- ИНСТРУМЕНТЫ (.mfg) ---
     for t in boxes.get("tools") or []:
-        con.execute("INSERT INTO tools(path,model,tool_id,n_params,assem) VALUES (?,?,?,?,?)",
-                    (path, m, t.get("tool_id"), t.get("n_params"), t.get("assem")))
-        n += 1
+        put("tools", "INSERT INTO tools(path,model,tool_id,n_params,assem) VALUES (?,?,?,?,?)",
+            (path, m, t.get("tool_id"), t.get("n_params"), t.get("assem")))
 
     # --- ВСЕ номиналы размеров ---
     for d in boxes.get("dimensions") or []:
         for i, nom in enumerate(d.get("nominals_all") or []):
-            con.execute("INSERT INTO dim_all(path,model,feat_id,nominal,idx) VALUES (?,?,?,?,?)",
-                        (path, m, d.get("feat_id"), nom, i))
-            n += 1
+            put("dim_all", "INSERT INTO dim_all(path,model,feat_id,nominal,idx) VALUES (?,?,?,?,?)",
+                (path, m, d.get("feat_id"), nom, i))
 
     # --- «НЕ ИЗУЧЕНО» (закон: «в файлах мусора НЕТ» — собираем ВСЁ) ---
     # 🔴🔴 V160 (ПРОИЗВОДИТЕЛЬНОСТЬ): РАНЬШЕ — СТРОКА НА КАЖДОЕ ИМЯ ПОЛЯ.
@@ -1723,9 +1669,8 @@ def write_item(con, path, boxes):
     con.execute("DELETE FROM params WHERE path=?", (path,))
     for _pn, _pv in boxes.get("params") or []:
         if _pv and _pv != "~пусто" and not any(ord(ch) < 32 for ch in str(_pv)):
-            con.execute("INSERT INTO params(path,model,name,type,value) VALUES (?,?,?,?,?)",
-                        (path, m, _pn, "str", str(_pv)))
-            n += 1
+            put("params", "INSERT INTO params(path,model,name,type,value) VALUES (?,?,?,?,?)",
+                (path, m, _pn, "str", str(_pv)))
 
     # --- СВЯЗИ ДЛЯ ГРАФА (links: asm_comp + dwg со снятием расширения через _CR.stem) ---
     _lk = boxes.get("links") or {}
@@ -1735,25 +1680,22 @@ def write_item(con, path, boxes):
             _cn = _CR.canon_model(_c.get("name") or "")   # V193: канон (UPPER) + отсев обрывков
             # 🔴 V188: ЖЁСТКИЙ ЗАПРЕТ САМО-СВЯЗИ (без регистра): модель не ссылается сама на себя.
             if _cn and _stem_low(_cn) != _stem_low(m):
-                con.execute("INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                            (m, _cn, int(_c.get("count") or 1), "asm_comp", "состав"))
-                n += 1
+                put("links", "INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
+                    (m, _cn, int(_c.get("count") or 1), "asm_comp", "состав"))
     if pp["ext"] == "drw" and (_lk.get("model_names") or []):
         con.execute("DELETE FROM links WHERE parent=? AND source='dwg'", (m,))
         for _dn in _lk.get("model_names") or []:
             _dc = _CR.canon_model(_dn or "")              # V193: канон (UPPER) + отсев обрывков
             # 🔴 V188: ЖЁСТКИЙ ЗАПРЕТ САМО-СВЯЗИ (без регистра).
             if _dc and _stem_low(_dc) != _stem_low(m):
-                con.execute("INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
-                            (m, _dc, 1, "dwg", "чертёж"))
-                n += 1
+                put("links", "INSERT INTO links(parent,child,qty,source,kind) VALUES (?,?,?,?,?)",
+                    (m, _dc, 1, "dwg", "чертёж"))
 
     import json as _json
     for mx in boxes.get("matrices") or []:
-        con.execute("INSERT INTO matrices(path,model,field,dims,vals) VALUES (?,?,?,?,?)",
-                    (path, m, mx.get("field"), _json.dumps(mx.get("dims")),
-                     _json.dumps(mx.get("values"))))
-        n += 1
+        put("matrices", "INSERT INTO matrices(path,model,field,dims,vals) VALUES (?,?,?,?,?)",
+            (path, m, mx.get("field"), _json.dumps(mx.get("dims")),
+             _json.dumps(mx.get("values"))))
 
     # --- ЧЕРТЁЖ (.drw) ---
     dr = boxes.get("drawing") or {}
@@ -1768,9 +1710,8 @@ def write_item(con, path, boxes):
 
     # --- СОСТАВ СБОРКИ (компоненты) ---
     for c in (boxes.get("links") or {}).get("components") or []:
-        con.execute("INSERT INTO components(path,model,comp,count,kind) VALUES (?,?,?,?,?)",
-                    (path, m, c.get("name"), c.get("count"), "model_ref"))
-        n += 1
+        put("components", "INSERT INTO components(path,model,comp,count,kind) VALUES (?,?,?,?,?)",
+            (path, m, c.get("name"), c.get("count"), "model_ref"))
 
     # --- ЗДОРОВЬЕ ---
     h = boxes.get("health") or {}
@@ -1780,6 +1721,22 @@ def write_item(con, path, boxes):
                     (path, m, h.get("regen"), h.get("reg_status"),
                      int(h.get("inactive") or 0)))
         n += 1
+
+    # 🔴 V225: ПРЕВЬЮ В БАЗЕ (таблица `media`) — только байты, уже прочитанные сканером (§96.1)
+    for rec in boxes.get("media") or []:
+        bts = rec.get("bytes") or b""
+        if not bts:
+            continue
+        put("media", "INSERT OR IGNORE INTO media(path,model,preview_fmt,preview_blob,size,sha,ts) "
+                     "VALUES (?,?,?,?,?,?,?)",
+            (path, m, rec.get("fmt"), bts, len(bts),
+             hashlib.sha256(bts).hexdigest(),
+             time.strftime("%Y-%m-%dT%H:%M:%S")))
+
+    # 🔴 V225: пакетная запись — одна executemany на таблицу (commit не чаще, чем был)
+    for _tb, (_sql, _rows) in buf.items():
+        if _rows:
+            con.executemany(_sql, _rows)
 
     return n
 

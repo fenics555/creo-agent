@@ -21,6 +21,7 @@ import web.auth as auth
 from web import health
 
 AGENT_DIR = Path(__file__).resolve().parent.parent
+AI_ROOT = AGENT_DIR.parent.parent
 
 _OMNI_GET = {
     "/api/programs", "/api/health",
@@ -208,7 +209,18 @@ def handle_get(handler, p, qs):
             auth.json_response(handler, {"error": "укажите id программы"}, 400)
             return True
         base = AGENT_DIR / pid
-        cand = [base / "README.md"]
+        entry = {}
+        try:
+            reg = json.loads((AGENT_DIR / "data" / "programs.json").read_text(encoding="utf-8"))
+            entry = next((x for x in (reg.get("programs") or []) if x.get("id") == pid), {})
+        except Exception as e:
+            core.log("program_readme registry failed: %s" % e)
+        cand = []
+        rp = str(entry.get("readme") or "").strip()
+        cwd = str(entry.get("cwd") or ".").strip() or "."
+        if rp:
+            cand.append((AGENT_DIR / cwd / rp))
+            cand.append((base / rp))
         try:
             import tool_contract as _tc
             c, _e = _tc.load_dir(base)
@@ -216,15 +228,33 @@ def handle_get(handler, p, qs):
                 cand.insert(0, base / str(c["readme"]))
         except Exception as e:
             core.log("program_readme contract failed: %s" % e)
-        path = next((str(x) for x in cand if os.path.isfile(x)), "")
+        cand.append(base / "README.md")
+
+        def _inside(p):
+            try:
+                rp2 = Path(p).resolve()
+                return str(rp2).lower().startswith(str(AI_ROOT.resolve()).lower())
+            except Exception:
+                return False
+        path = next((str(x) for x in cand if _inside(x) and os.path.isfile(x)), "")
         if not path:
-            auth.json_response(handler, {"id": pid, "found": False,
-                                "text": "README не найден: %s\\README.md" % pid})
+            lines = ["# %s" % (entry.get("title") or pid),
+                     "", "**README не найден** в реестре/контракте.",
+                     "", "- id: `%s`" % pid,
+                     "- группа: `%s`" % (entry.get("group") or "—"),
+                     "- движок: `%s`" % (entry.get("engine") or "—")]
+            if entry.get("status"):
+                lines += ["- состояние: %s" % entry.get("status")]
+            if rp:
+                lines += ["- ожидался файл: `%s`" % rp]
+            auth.json_response(handler, {"id": pid, "found": False, "path": "",
+                                "text": "\n".join(lines), "lines": len(lines)})
             return True
         try:
             txt = open(path, encoding="utf-8-sig", errors="replace").read()
         except Exception as e:
-            auth.json_response(handler, {"id": pid, "found": False, "text": "README не читается: %s" % e})
+            auth.json_response(handler, {"id": pid, "found": False,
+                                "text": "README не читается: %s" % e})
             return True
         auth.json_response(handler, {"id": pid, "found": True, "path": path,
                             "text": txt[:20000], "lines": len(txt.splitlines())})

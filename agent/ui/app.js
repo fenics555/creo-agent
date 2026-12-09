@@ -19,6 +19,7 @@ window.__AGENT_UI = 1;
 })();
 var TK = localStorage.getItem('agent_token') || '';
 var ME = null;
+var AUTH_DEAD = false;
 var BASE = '';
 var TOOLS = [];
 var CUR_TOOL = null;
@@ -52,7 +53,14 @@ function api(path, body, cb, errCb) {
     return r.text().then(function (t) {
       var d;
       try { d = JSON.parse(t); } catch (e) { d = { raw: t, status: r.status }; }
-      if (!r.ok) { d.error = d.error || ('HTTP ' + r.status); fin(); if (errCb) errCb(d); return null; }
+      if (!r.ok) {
+        d.error = d.error || ('HTTP ' + r.status); fin();
+        if (r.status === 401 && path.indexOf('/login') !== 0) {
+          authExpired('Токен недействителен или истёк. Войдите снова.');
+          return null;
+        }
+        if (errCb) errCb(d); return null;
+      }
       return d;
     });
   }).then(function (d) { fin(); if (d && cb) cb(d); })
@@ -411,6 +419,8 @@ function updateStatus(d) {
     if (selR && !selR.options.length && d.user.role) {
       var o = document.createElement('option'); o.value = d.user.role; o.textContent = d.user.role; selR.appendChild(o);
     }
+  } else if (hasToken()) {
+    authExpired('Сессия истекла: сервер не узнал токен. Войдите снова.');
   }
   var ov = $('ov-updated'); if (ov) ov.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
 }
@@ -537,6 +547,7 @@ function loadTools() {
     if (cnt) cnt.textContent = 'всего ' + TOOLS.length;
     renderTools();
     renderDonut(d.groups || []);
+    if (CUR_PROG && PANEL) renderQuickCommands(CUR_PROG.id);
     if (!CUR_TOOL && TOOLS.length && $('screen-tools') && $('screen-tools').classList.contains('active')) {
       selectTool(TOOLS[0].name);
     }
@@ -770,6 +781,8 @@ function selectProgram(id) {
   if (!p) return;
   CUR_PROG = p;
   PROG_CONTRACT = null;
+  PROG_SETTINGS = {};
+  PROG_SETTINGS_ORIG = {};
   renderPrograms();
   var empty = $('prog-empty'), detail = $('prog-detail');
   if (empty) empty.style.display = 'none';
@@ -785,9 +798,19 @@ function selectProgram(id) {
   if (gbtn) { gbtn.disabled = !canWin; gbtn.title = canWin ? '' : 'у программы нет GUI-окна'; }
   PANEL = { cmd: $('prog-cmd'), argsBox: $('prog-cmd-args'), out: $('prog-out'),
     settings: $('prog-settings'), form: $('prog-settings-form'), msg: $('prog-settings-msg'),
-    log: $('prog-log'), reports: $('prog-reports'), timeout: $('prog-timeout'), cmds: [] };
+    quick: $('prog-quick'), log: $('prog-log'), reports: $('prog-reports'),
+    timeout: $('prog-timeout'), cmds: [] };
   $('prog-desc').textContent = 'Читаю README…';
   $('prog-settings-msg').textContent = '';
+  var raw = $('prog-settings-raw'); if (raw) { raw.checked = false; }
+  var sform = $('prog-settings-form'); if (sform) { sform.innerHTML = ''; sform.style.display = 'none'; }
+  var sta = $('prog-settings'); if (sta) { sta.value = ''; sta.style.display = 'none'; }
+  var qk = $('prog-quick'); if (qk) qk.innerHTML = '';
+  var pcmd = $('prog-cmd'); if (pcmd) pcmd.innerHTML = '<option value="">— команда —</option>';
+  var pargs = $('prog-cmd-args'); if (pargs) pargs.innerHTML = '';
+  var pout = $('prog-out'); if (pout) pout.textContent = '—';
+  var plog = $('prog-log'); if (plog) plog.textContent = '—';
+  var prep = $('prog-reports'); if (prep) prep.innerHTML = '<div class="empty">Загрузка отчётов…</div>';
   loadProgramReadme(id);
   loadProgramContract(id);
   loadProgramCommands(id);
@@ -810,6 +833,7 @@ function loadProgramContract(id) {
     PROG_CONTRACT = d.contract || null;
     renderSettingsForm();
     fillCommandsFromContract(id);
+    renderQuickCommands(id);
   }, function () {
     if (CUR_PROG && CUR_PROG.id === id) { PROG_CONTRACT = null; renderSettingsForm(); }
   });
@@ -825,6 +849,73 @@ function fillCommandsFromContract(id) {
   PANEL.cmd.innerHTML = '<option value="">— команда —</option>' + PANEL.cmds.map(function (c) {
     return '<option value="' + esc(c.cmd) + '">' + esc(c.cmd) + '</option>';
   }).join('');
+  renderQuickCommands(id);
+}
+function renderQuickCommands(id) {
+  if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+  var box = $('prog-quick'); if (!box) return;
+  var items = [], seen = {};
+  ((PROG_CONTRACT && PROG_CONTRACT.commands) || []).forEach(function (c) {
+    c = String(c || '').trim();
+    if (!c || seen['c:' + c]) return;
+    seen['c:' + c] = 1;
+    items.push({ type: 'cmd', name: c });
+  });
+  (TOOLS || []).forEach(function (t) {
+    if (!t || !t.name) return;
+    var related = (t.name === id || t.name.indexOf(id + '_') === 0);
+    if (!related || seen['t:' + t.name]) return;
+    if (t.kind === 'act' || t.approval ||
+        (t.params && Object.keys(t.params).indexOf('apply') >= 0)) return;
+    seen['t:' + t.name] = 1;
+    items.push({ type: 'tool', name: t.name });
+  });
+  if (!items.length) {
+    box.innerHTML = '<span class="sub" style="color:var(--muted);font-size:11.5px">' +
+      'Быстрых команд нет: tool.json без commands, связанных read-инструментов Агента не найдено.</span>';
+    return;
+  }
+  box.innerHTML = '<span class="sub" style="color:var(--muted);font-size:11.5px">Быстрый запуск:</span>' +
+    items.slice(0, 14).map(function (it, i) {
+      return '<button class="btn sm ghost" data-qtype="' + it.type + '" data-qidx="' + i +
+        '" data-qname="' + esc(it.name) + '" title="' + esc(it.type === 'cmd' ? 'API-команда из tool.json' : 'инструмент Агента') +
+        '">' + (it.type === 'cmd' ? '▶ ' : '⚙ ') + esc(it.name) + '</button>';
+    }).join('');
+  box.querySelectorAll('[data-qtype]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!CUR_PROG || CUR_PROG.id !== id) return;
+      var nm = b.getAttribute('data-qname');
+      if (b.getAttribute('data-qtype') === 'cmd') quickProgramCommand(id, nm, b);
+      else quickProgramTool(id, nm, b);
+    });
+  });
+}
+function quickProgramCommand(id, cmd, btn) {
+  if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+  if (/(set|run|apply|write|delete|rename|create|start|stop|purge)/i.test(cmd) &&
+      !confirm('Команда «' + cmd + '» может менять дом. Запустить?')) return;
+  if (btn) btn.disabled = true;
+  PANEL.out.textContent = 'выполняю ' + cmd + '…';
+  api('/tool', { name: 'api_call', args: { program: id, cmd: cmd, params: {},
+    timeout: parseInt((PANEL.timeout && PANEL.timeout.value) || '120', 10) } }, function (d) {
+    if (btn) btn.disabled = false;
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, d.result);
+  }, function (e) {
+    if (btn) btn.disabled = false;
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, 'отказ: ' + (e.error || ''));
+  });
+}
+function quickProgramTool(id, name, btn) {
+  if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+  if (btn) btn.disabled = true;
+  PANEL.out.textContent = 'запускаю инструмент ' + name + '…';
+  api('/tool', { name: name, args: {} }, function (d) {
+    if (btn) btn.disabled = false;
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, d.result);
+  }, function (e) {
+    if (btn) btn.disabled = false;
+    if (PANEL && CUR_PROG && CUR_PROG.id === id) renderResult(PANEL.out, 'отказ: ' + (e.error || ''));
+  });
 }
 function openProgramWindow(id) {
   api('/wiz_run_gui', { program: id }, function (d) { alert(d.msg || ('окно ' + id + ' запущено')); },
@@ -924,6 +1015,7 @@ function loadProgramCommands(id) {
       return '<option value="' + esc(c.cmd) + '">' + esc(c.cmd) + (c.write ? ' [WRITE]' : '') + '</option>';
     }).join('');
     renderCommandFields();
+    renderQuickCommands(id);
     renderResult(PANEL.out, d.result);
   }, function (e) {
     if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
@@ -1486,11 +1578,45 @@ function runChecksContract() {
 }
 
 /* ---------- вход ---------- */
+function loginNote(text) {
+  var n = $('login-note');
+  if (n) { n.textContent = text || ''; n.style.display = text ? 'block' : 'none'; }
+}
+function authExpired(note) {
+  TK = ''; ME = null; AUTH_DEAD = true;
+  localStorage.removeItem('agent_token');
+  var app = $('app'); if (app) app.style.display = 'none';
+  updateAuthUI();
+  loginNote(note || 'Требуется вход: токен недействителен или истёк.');
+  var ls = $('login-screen'); if (ls) ls.style.display = 'flex';
+  var lg = $('login-login'); if (lg) setTimeout(function () { try { lg.focus(); } catch (e) {} }, 60);
+}
+function showLoginOnly(note) {
+  var app = $('app'); if (app) app.style.display = 'none';
+  loginNote(note || 'Требуется вход.');
+  var ls = $('login-screen'); if (ls) ls.style.display = 'flex';
+}
+function initSession() {
+  if (!hasToken()) { authExpired('Требуется вход: введите логин и пароль.'); return; }
+  api('/status', null, function (d) {
+    if (!d || !d.user) { authExpired('Сессия не подтверждена сервером. Войдите снова.'); return; }
+    ME = { login: d.user.login, display_name: d.user.display_name || d.user.login, role: d.user.role };
+    AUTH_DEAD = false;
+    loginNote('');
+    showApp();
+  }, function (e) {
+    showLoginOnly('Сервер не ответил: ' + ((e && e.error) || 'нет связи') + '. Проверьте, что Агент запущен, и войдите.');
+  });
+}
 function showApp() {
   var ls = $('login-screen'); if (ls) ls.style.display = 'none';
   var app = $('app'); if (app) app.style.display = 'flex';
+  AUTH_DEAD = false;
+  loginNote('');
+  $('login-err').style.display = 'none';
   loadStatus();
   loadPrograms(true);
+  loadTools();
   loadModels();
   refreshSpark();
   setTab('chat');
@@ -1504,7 +1630,9 @@ function login() {
   $('login-err').style.display = 'none';
   api('/login', { login: lg, pw: pw }, function (d) {
     if (!d.ok) { $('login-err').style.display = 'block'; return; }
-    TK = d.token; localStorage.setItem('agent_token', TK); ME = d; updateAuthUI(); showApp();
+    TK = d.token; localStorage.setItem('agent_token', TK); ME = d; AUTH_DEAD = false;
+    loginNote('');
+    updateAuthUI(); showApp();
   }, function () { $('login-err').style.display = 'block'; });
 }
 function register() {
@@ -1514,29 +1642,34 @@ function register() {
     function (e) { alert('регистрация: ' + (e.error || 'только админ')); });
 }
 function logout() {
-  TK = ''; ME = null; localStorage.removeItem('agent_token');
+  TK = ''; ME = null; AUTH_DEAD = false; localStorage.removeItem('agent_token');
   var app = $('app'); if (app) app.style.display = 'none';
   var ls = $('login-screen'); if (ls) ls.style.display = 'flex';
   var box = $('chat-msgs'); if (box) box.innerHTML = '';
   updateAuthUI();
+  loginNote('Вы вышли. Войдите снова.');
 }
 function updateAuthUI() {
   var ub = $('user-block'), btn = $('btn-logout');
   if (hasToken() && ME) {
     if (ub) ub.style.display = 'flex';
-    var nm = $('user-name'); if (nm) nm.textContent = ME.display_name || ME.login || '—';
+    var nm = $('user-name'); if (nm) nm.textContent = ME.display_name || ME.login || '';
     var av = $('user-avatar');
-    if (av) av.textContent = String(ME.display_name || ME.login || '?').slice(0, 1).toUpperCase();
+    if (av) av.textContent = String(ME.display_name || ME.login || '').slice(0, 1).toUpperCase();
     if (btn) { btn.textContent = 'Выйти'; btn.onclick = logout; }
   } else {
     if (ub) ub.style.display = 'none';
+    var nm2 = $('user-name'); if (nm2) nm2.textContent = '';
+    var av2 = $('user-avatar'); if (av2) av2.textContent = '';
+    var su = $('st-user'); if (su) su.textContent = '';
+    var sr = $('st-role'); if (sr) sr.textContent = '';
     if (btn) { btn.textContent = 'Войти'; btn.onclick = openLogin; }
   }
 }
 function openLogin() { var ls = $('login-screen'); if (ls) ls.style.display = 'flex'; }
 function closeLogin() {
+  if (!hasToken() || !ME) { loginNote('Сначала войдите в пульт.'); return; }
   var ls = $('login-screen'); if (ls) ls.style.display = 'none';
-  if (!hasToken()) { var app = $('app'); if (app) app.style.display = 'flex'; updateAuthUI(); }
 }
 
 /* ---------- инициализация ---------- */
@@ -1636,7 +1769,7 @@ window.addEventListener('DOMContentLoaded', function () {
       if (STREAM_CTRL) chatStop();
     }
   });
-  if (hasToken()) showApp(); else { var ls = $('login-screen'); if (ls) ls.style.display = 'flex'; }
+  if (hasToken()) initSession(); else { updateAuthUI(); authExpired('Требуется вход: введите логин и пароль.'); }
   setInterval(pollSteps, 2000);
   setInterval(function () { var scr = $('screen-router'); if (hasToken() && scr && scr.classList.contains('active')) loadRouter(); }, 6000);
 });

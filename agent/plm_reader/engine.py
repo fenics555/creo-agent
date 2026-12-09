@@ -1232,6 +1232,7 @@ def connect(ro=False, db=None):
         con.execute("PRAGMA synchronous=NORMAL")
         con.execute("PRAGMA cache_size=-65536")     # 64 МБ
         con.execute("PRAGMA temp_store=MEMORY")
+        con.execute("PRAGMA busy_timeout=5000")     # V225: единый источник (вместо ручных пауз)
     except Exception:
         pass                                     # не критично: PRAGMA — только ускорение
     # миграция 25.09.2026: старый ключ (model) → ключ по ПУТИ; старые snapshots/links пересоздаём
@@ -1252,7 +1253,14 @@ def connect(ro=False, db=None):
         pass
     con.executescript(SCHEMA)
     con.commit()
-    _DBm.ensure_indexes(path)
+    # 🔴 V225: ensure_indexes — при инициализации схемы, не на каждом горячем connect()
+    ens = getattr(connect, "_ensured", None)
+    if ens is None:
+        ens = set()
+        connect._ensured = ens
+    if path not in ens:
+        _DBm.ensure_indexes(path)
+        ens.add(path)
 
     # 🔴 V140: ПРИЗНАК ПРОИСХОЖДЕНИЯ СВЯЗИ — 'real' (прочитана из файла) / 'built' (достроена по базе).
     # Владелец: «ГЛАВНОЕ: либо одно править, либо другое!» — если связь неверна, по `origin` видно,
