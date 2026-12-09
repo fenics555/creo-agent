@@ -67,6 +67,11 @@ if __name__ == "__main__":
     threading.Thread(target=agent_sched._scheduler, daemon=True).start()
     threading.Thread(target=agent_sched._watchdog, daemon=True).start()
     try:
+        import diag_report as _dr
+        _dr.start_scheduler()
+    except Exception as _e:
+        log("ДИАГНОСТИКА: автозапуск отчёта не стартовал: %s" % _e)
+    try:
         from http.server import ThreadingHTTPServer
         ThreadingHTTPServer((HOST, PORT), Hd).serve_forever()
     except BaseException as e:

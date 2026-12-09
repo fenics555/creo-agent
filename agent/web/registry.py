@@ -19,6 +19,7 @@ from web import serve_static
 from web import health
 from web import routes_checks
 from web import routes_chat
+from web import routes_diag
 from web import routes_omni
 from web import routes_plm
 
@@ -31,7 +32,7 @@ ALIASES_GET = {"/api/health": "/health"}
 # К-3 снят на Этапе 4: каскад роутеров и catch-all больше не работают. Каждый путь
 # записан в таблице один раз: (уровень, владелец). Владелец — native-обработчик реестра
 # (static/health/contract/checks) или модуль-роутер из MODS, вызываемый ЯВНО по таблице.
-MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm}
+MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": routes_diag}
 
 # UP-017.2 (leg11, шаг 2): native-владелец "subprograms" — 5 ручек реестра по эталону
 # frame_reference.json (html_page.proposed_registry_routes), в фактическом формате записи
@@ -75,6 +76,7 @@ ROUTES_GET = {
     "/plm": ("public", "plm"),
     "/plm/*": ("public", "plm"),
     "/api/plm/*": ("token", "plm"),
+    "/api/diag/*": ("token", "diag"),
     "/graph": ("public", "plm"),
     "/map": ("public", "plm"),
     "/map/data": ("public", "plm"),
@@ -99,6 +101,7 @@ ROUTES_GET = {
 ROUTES_POST = {
     "/login": ("public", "chat"),
     "/api/plm/*": ("token", "plm"),
+    "/api/diag/*": ("token", "diag"),
     "/api/checks/run": ("admin", "checks"),
     # role — проверку делает сам роутер
     "/setcfg": ("role", "chat"),
@@ -198,6 +201,8 @@ def resolve_get(p):
         return ROUTES_GET.get("/ui/*")
     if p.startswith("/api/plm/"):
         return ROUTES_GET.get("/api/plm/*")
+    if p.startswith("/api/diag/"):
+        return ROUTES_GET.get("/api/diag/*")
     if p.startswith("/plm/"):
         return ROUTES_GET.get("/plm/*")
     parts = p.split("/")
@@ -248,6 +253,8 @@ def dispatch_post(handler, p, b):
     rec = ROUTES_POST.get(p)
     if rec is None and p.startswith("/api/plm/"):
         rec = ROUTES_POST.get("/api/plm/*")
+    if rec is None and p.startswith("/api/diag/"):
+        rec = ROUTES_POST.get("/api/diag/*")
     if rec is None and p.startswith("/api/subprograms/"):
         rec = resolve_post(p)
     if rec is None:

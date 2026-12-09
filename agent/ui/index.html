@@ -354,6 +354,30 @@
           <span class="spacer"></span>
           <select id="diag-prog"><option value="">все / хвост агента</option></select>
           <button class="btn sm" id="diag-refresh">Обновить</button></div>
+        <div class="card" style="margin-bottom:10px">
+          <div class="row" style="margin-bottom:6px">
+            <h3 style="margin:0">Единый журнал SYS / BRIDGE / PLM / LLM</h3>
+            <span class="spacer"></span>
+            <label class="sub" style="display:flex;align-items:center;gap:6px">Хранить логи, дней
+              <input id="diag-keep" type="number" min="1" max="365" value="5" style="width:66px">
+              <button class="btn sm" id="diag-keep-apply">Применить</button></label>
+            <button class="btn sm primary" id="diag-report-btn">Сводный отчёт диагностики</button>
+          </div>
+          <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:6px">
+            <select id="diag-layer"><option value="">слой: все</option><option>SYS</option><option>BRIDGE</option><option>PLM</option><option>LLM</option></select>
+            <select id="diag-level"><option value="">уровень: все</option><option>ERROR</option><option>WARN</option><option>ACTION</option><option>INFO</option></select>
+            <select id="diag-errkind"><option value="">err_kind: все</option><option>NET_TIMEOUT</option><option>DB_SQL</option><option>AUTH_PERM</option><option>CONTRACT</option><option>PARSE_IO</option><option>RUNTIME</option><option>OK</option></select>
+            <input id="diag-hprogram" placeholder="программа" style="width:140px">
+            <input id="diag-run" placeholder="run_id" style="width:150px">
+            <input id="diag-hsearch" placeholder="поиск" style="flex:1;min-width:140px">
+            <button class="btn sm" id="diag-home-refresh">Показать журнал</button>
+          </div>
+          <div id="diag-home-summary" class="sub">—</div>
+          <div class="tablewrap" style="max-height:34vh;margin-top:6px"><table id="diag-home-table">
+            <thead><tr><th>Время</th><th>Слой</th><th>Уровень</th><th>err_kind</th><th>Программа</th><th>run_id</th><th>Событие / сообщение</th></tr></thead>
+            <tbody><tr><td colspan="7" class="empty">нажмите «Показать журнал»</td></tr></tbody></table></div>
+          <pre class="out" id="diag-report-out" style="max-height:20vh;margin-top:8px">Сводный отчёт ещё не запускался.</pre>
+        </div>
         <div class="grid" style="grid-template-columns:minmax(320px,50%) 1fr;align-items:start">
           <div class="card">
             <h3>Живые логи подпрограмм</h3>

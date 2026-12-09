@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """home_log.py — единый многослойный журнал дома (SYS/BRIDGE/PLM/LLM).
 
 JSONL: D:/AI/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,
@@ -23,9 +23,30 @@ HOME = ROOT / "home"
 RETENTION_FILE = ROOT / "retention.json"
 CAP_MB = 500
 DAY_MAX_MB = 50
-HOME_DAYS = 30
+HOME_DAYS = 5
 LAYERS = {"SYS", "BRIDGE", "PLM", "LLM"}
 LEVELS = {"ERROR", "WARN", "ACTION", "INFO"}
+ERR_KINDS = {"NET_TIMEOUT", "DB_SQL", "AUTH_PERM", "CONTRACT", "PARSE_IO", "RUNTIME", "OK"}
+
+
+def _err_kind(level, msg, event="", explicit=""):
+    e = str(explicit or "").upper()
+    if e in ERR_KINDS:
+        return e
+    s = ("%s %s %s" % (msg, event, level)).lower()
+    if level in ("INFO", "ACTION"):
+        return "OK"
+    if any(x in s for x in ("timeout", "timed out", "таймаут", "timedout", "connection", "socket", "urllib", "network", "dns")):
+        return "NET_TIMEOUT"
+    if any(x in s for x in ("sqlite", "sql", "database", "db_", "no such table", "locked", "integrity")):
+        return "DB_SQL"
+    if any(x in s for x in ("401", "403", "auth", "token", "permission", "нужен вход", "доступ", "прав")):
+        return "AUTH_PERM"
+    if any(x in s for x in ("contract", "контракт", "schema", "схема", "tool.json", "format", "формат")):
+        return "CONTRACT"
+    if any(x in s for x in ("parse", "json", "xml", "read", "open(", "file", "io", "не читается", "битый")):
+        return "PARSE_IO"
+    return "RUNTIME"
 
 _RUN = contextvars.ContextVar("home_log_run_id", default="")
 _Q = queue.Queue(maxsize=5000)
@@ -80,7 +101,7 @@ def _safe(key, val):
 
 def _retention():
     try:
-        d = json.loads(RETENTION_FILE.read_text(encoding="utf-8"))
+        d = json.loads(RETENTION_FILE.read_text(encoding="utf-8-sig"))
         return int(d.get("home", HOME_DAYS)), int(d.get("home_cap_mb", CAP_MB))
     except Exception:
         return HOME_DAYS, CAP_MB
@@ -164,10 +185,12 @@ def emit(layer, level, program, event, msg="", run_id=None, **fields):
     if level not in LEVELS:
         level = "INFO"
     rid = run_id or get_run_id()
+    explicit_kind = fields.pop("err_kind", "")
     obj = {
         "ts": datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
         "layer": layer, "level": level, "program": _clip(program, 80),
         "event": _clip(event, 120), "msg": _clip(msg, 2000),
+        "err_kind": _err_kind(level, msg, event, explicit_kind),
         "run_id": rid, "pid": os.getpid(), "host": os.environ.get("COMPUTERNAME") or "",
     }
     for k, v in fields.items():
@@ -180,13 +203,14 @@ def emit(layer, level, program, event, msg="", run_id=None, **fields):
     return rid
 
 
-def tail(n=80, layer=None, level=None, program=None, since=None, q=None):
+def tail(n=80, layer=None, level=None, program=None, since=None, q=None,
+         err_kind=None, run_id=None):
     """Хвост журнала для CLI/API; читает только последние строки."""
     files = sorted(_base().glob("*.jsonl"), key=lambda p: p.stat().st_mtime)
     rows = []
     for p in files[-7:]:
         try:
-            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, int(n)):]
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()[-max(2000, int(n)):]
         except OSError:
             continue
         for ln in lines:
@@ -199,6 +223,10 @@ def tail(n=80, layer=None, level=None, program=None, since=None, q=None):
             if level and o.get("level") != level:
                 continue
             if program and program.lower() not in str(o.get("program", "")).lower():
+                continue
+            if err_kind and o.get("err_kind") != err_kind:
+                continue
+            if run_id and str(o.get("run_id", "")) != str(run_id):
                 continue
             if since and str(o.get("ts", "")) < str(since):
                 continue
@@ -219,11 +247,30 @@ def _flush():
         pass
 
 
+def set_keep_days(days):
+    """Синхронизировать retention.json home и сразу применить очистку."""
+    try:
+        days = max(1, min(int(days), 365))
+        d = json.loads(RETENTION_FILE.read_text(encoding="utf-8-sig")) if RETENTION_FILE.is_file() else {}
+        d["home"] = days
+        tmp = RETENTION_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        os.replace(str(tmp), str(RETENTION_FILE))
+        _cleanup()
+        return {"ok": True, "home": days}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 def stats():
     files = sorted(_base().glob("*.jsonl"))
     size = sum(p.stat().st_size for p in files if p.exists())
+    rows = tail(1000)
     return {"dir": str(_base()), "files": len(files), "bytes": size,
-            "cap_mb": _retention()[1], "days": _retention()[0]}
+            "cap_mb": _retention()[1], "days": _retention()[0],
+            "last_1000": {"ERROR": sum(1 for r in rows if r.get("level") == "ERROR"),
+                          "WARN": sum(1 for r in rows if r.get("level") == "WARN"),
+                          "ACTION": sum(1 for r in rows if r.get("level") == "ACTION")}}
 
 
 def main():
@@ -236,8 +283,14 @@ def main():
     ap.add_argument("--program")
     ap.add_argument("--since")
     ap.add_argument("--q")
+    ap.add_argument("--err-kind")
+    ap.add_argument("--run-id")
     ap.add_argument("--stats", action="store_true")
+    ap.add_argument("--set-keep-days", type=int)
     a = ap.parse_args()
+    if a.set_keep_days is not None:
+        print(json.dumps(set_keep_days(a.set_keep_days), ensure_ascii=False, indent=2))
+        return 0
     if a.emit:
         rid = emit(*a.emit, msg=a.msg, run_id=new_run_id())
         _flush()
@@ -247,10 +300,11 @@ def main():
         print(json.dumps(stats(), ensure_ascii=False, indent=2))
         return 0
     if a.tail:
-        print(json.dumps(tail(a.tail, a.layer, a.level, a.program, a.since, a.q),
+        print(json.dumps(tail(a.tail, a.layer, a.level, a.program, a.since, a.q,
+                              err_kind=a.err_kind, run_id=a.run_id),
                          ensure_ascii=False, indent=2))
         return 0
-    print("укажите --emit/--tail/--stats")
+    print("укажите --emit/--tail/--stats/--set-keep-days")
     return 2
 
 

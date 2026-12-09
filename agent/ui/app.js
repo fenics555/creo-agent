@@ -1497,7 +1497,66 @@ function renderChart() {
 
 /* ---------- диагностика ---------- */
 var DIAG_PROG = '';
+function _diagQ(o) {
+  return Object.keys(o).filter(function (k) { return o[k] !== '' && o[k] != null; })
+    .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(o[k]); }).join('&');
+}
+function loadHomeLogs() {
+  var o = {
+    layer: ($('diag-layer') || {}).value || '',
+    level: ($('diag-level') || {}).value || '',
+    err_kind: ($('diag-errkind') || {}).value || '',
+    program: ($('diag-hprogram') || {}).value || '',
+    run_id: ($('diag-run') || {}).value || '',
+    q: ($('diag-hsearch') || {}).value || '',
+    limit: 300
+  };
+  api('/api/diag/logs?' + _diagQ(o), null, function (d) {
+    var tb = $('diag-home-table').querySelector('tbody');
+    var sum = $('diag-home-summary');
+    var rows = d.items || [];
+    var stats = d.stats || {};
+    if (sum) sum.textContent = 'записей ' + rows.length + ' · home ' + (stats.bytes || 0) + ' Б · дней ' + (stats.days || 5) +
+      ' · cap ' + (stats.cap_mb || 500) + ' МБ';
+    tb.innerHTML = rows.length ? rows.map(function (r, i) {
+      var cls = r.level === 'ERROR' ? 'err' : r.level === 'WARN' ? 'warn' : r.level === 'ACTION' ? 'action' : '';
+      var detail = JSON.stringify(r, null, 2);
+      return '<tr class="home-row" data-h="' + i + '"><td class="mono">' + esc((r.ts || '').slice(11)) + '</td>' +
+        '<td>' + esc(r.layer) + '</td><td><span class="badge ' + cls + '">' + esc(r.level) + '</span></td>' +
+        '<td>' + esc(r.err_kind || '') + '</td><td>' + esc(r.program) + '</td><td class="mono">' + esc((r.run_id || '').slice(0, 18)) + '</td>' +
+        '<td>' + esc((r.event || '') + ' · ' + (r.msg || '')).slice(0, 180) + '</td></tr>' +
+        '<tr class="home-detail" style="display:none"><td colspan="7"><pre class="out" style="max-height:18vh">' + esc(detail) + '</pre></td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty">записей нет</td></tr>';
+    tb.querySelectorAll('.home-row').forEach(function (tr) {
+      tr.onclick = function () { var n = tr.nextElementSibling; if (n) n.style.display = n.style.display === 'none' ? 'table-row' : 'none'; };
+    });
+  }, function (e) { if ($('diag-home-summary')) $('diag-home-summary').textContent = 'журнал: ' + (e.error || ''); });
+}
+function loadLogKeep() {
+  api('/settings', null, function (d) {
+    var it = (d.items || []).filter(function (x) { return x.key === 'log_keep_days'; })[0];
+    if (it && $('diag-keep')) $('diag-keep').value = it.value != null ? it.value : 5;
+  });
+}
+function applyLogKeep() {
+  var v = parseInt(($('diag-keep') || {}).value || '5', 10);
+  if (!(v >= 1 && v <= 365)) { alert('1..365'); return; }
+  api('/setcfg', { key: 'log_keep_days', value: v }, function () {
+    $('diag-home-summary').textContent = 'Хранить логи: ' + v + ' дней; очистка применена';
+  }, function (e) { alert('настройка: ' + (e.error || 'отказ')); });
+}
+function runDiagReport() {
+  var out = $('diag-report-out'); if (out) out.textContent = 'сводный отчёт выполняется…';
+  api('/api/diag/report', {}, function (d) {
+    if (!d.ok) { if (out) out.textContent = 'ошибка: ' + (d.error || ''); return; }
+    var lines = ['Итог: ' + d.overall, 'Время: ' + d.ts, 'Отчёт: ' + (d.report_md || '—'), ''];
+    (d.checks || []).forEach(function (c) { lines.push(c.status + ' · ' + c.name + ' · ' + c.detail); });
+    if (out) out.textContent = lines.join('\n');
+  }, function (e) { if (out) out.textContent = 'ошибка: ' + (e.error || ''); });
+}
+
 function loadDiag() {
+  loadHomeLogs(); loadLogKeep();
   api('/api/health', null, function (d) {
     var w = d.watchdog || {};
     var st = $('watch-state'); if (st) st.textContent = w.alive ? 'жив' : 'не найден';
@@ -1786,6 +1845,12 @@ window.addEventListener('DOMContentLoaded', function () {
   $('chart-kind').addEventListener('change', renderChart);
   $('chart-col').addEventListener('change', renderChart);
   $('diag-refresh').addEventListener('click', loadDiag);
+  var dh = $('diag-home-refresh'); if (dh) dh.addEventListener('click', loadHomeLogs);
+  var dk = $('diag-keep-apply'); if (dk) dk.addEventListener('click', applyLogKeep);
+  var drp = $('diag-report-btn'); if (drp) drp.addEventListener('click', runDiagReport);
+  ['diag-layer', 'diag-level', 'diag-errkind'].forEach(function (id) {
+    var el = $(id); if (el) el.addEventListener('change', loadHomeLogs);
+  });
   var ds = $('diag-selfdiag-btn'); if (ds) ds.addEventListener('click', loadSelfDiag);
   $('diag-log-run').addEventListener('click', loadDiagLog);
   $('db-select').addEventListener('change', loadDb);

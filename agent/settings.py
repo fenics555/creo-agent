@@ -47,6 +47,7 @@ REGISTRY = [
     # Значит правка здесь общую не меняет, а меняет вид окна у конкретного человека. Помечено честно.
     ("Главное", "ui_layout", "Вид окна агента", "str", "v2", "Личный вид окна (по логину!): v1 вкладки сверху / v2 боковое меню / v3 пульт.", True),
     ("Разум", "log_days", "Дней хранить лог", "int", 14, "Автоочистка логов. Ведёт уборщик: log_clean\\settings\\settings.json (ключ days) — здесь для справки.", True),
+    ("Разум", "log_keep_days", "Хранить логи, дней", "int", 5, "Единый журнал D:\\AI\\log\\home: срок хранения (5 по умолчанию), синхронизирует retention.json и сразу чистит просроченные.", True),
     ("Разум", "verbose_trace", "Подробный trace", "bool", False, "Сырые JSON в trace-файл.", False),
     ("Разум", "think_mode", "Глубина рассуждений 0-2", "int", 2, "0=выкл, 1=кратко, 2=полно (блок [THINK] по-русски).", True),
     ("Разум", "llm_timeout", "Таймаут ответа модели, сек", "int", 240, "Предел времени на один ответ. Защита от зацикливания (GPU не жжём впустую).", True),
@@ -167,6 +168,14 @@ def _set_val_inner(key, value):
             # Авторежим лишь ВЫБИРАЕТ, какое значение применить — ничего не сбрасываем.
             break
     _atomic_write(CONFIG_FILE, d)
+    if key == "log_keep_days":
+        try:
+            import home_log as _hl
+            _hl.set_keep_days(value)
+        except ImportError:
+            pass
+        except Exception:
+            pass
     return True
 
 def show_all():
