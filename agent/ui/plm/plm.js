@@ -1,4 +1,4 @@
-/* PLM Navigator P0 — vanilla JS, no external libraries. */
+﻿/* PLM Navigator P0 — vanilla JS, no external libraries. */
 (function () {
   'use strict';
   var TK = localStorage.getItem('agent_token') || '';
@@ -513,6 +513,52 @@
     }).catch(function (e) { toast('пакет: ' + e.message); });
   }
 
+  function loadSchedule() {
+    crumb('Планировщик PLM · суточное расписание');
+    api('/api/plm/schedule').then(function (d) {
+      var tasks = d.tasks || [];
+      var checks = tasks.map(function (t) {
+        return '<label style="display:inline-flex;gap:4px;margin-right:10px;font-size:12px"><input type="checkbox" class="sch-task" value="' + esc(t) + '">' + esc(t) + '</label>';
+      }).join('');
+      var rows = (d.items || []).map(function (it) {
+        return '<tr><td>' + esc(it.id) + '</td><td>' + esc(it.time) + '</td><td>' + esc((it.tasks || []).join(', ')) + '</td>' +
+          '<td>' + esc(it.last_run || '—') + '</td><td>' + esc(it.last_status || '—') + '</td>' +
+          '<td><button class="btn sm" data-sch-run="' + esc(it.id) + '">Запустить</button> ' +
+          '<button class="btn sm ghost" data-sch-del="' + esc(it.id) + '">Удалить</button></td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel" style="margin-bottom:12px"><h3>Добавить действие</h3>' +
+        '<div class="cmp-controls"><input id="sch-time" type="time" value="03:00">' + checks +
+        '<button class="btn primary" id="sch-save">Сохранить</button></div>' +
+        '<div class="sub">Только локальная БД; Z:/UNC не адресуется. Задания выполняются один раз в сутки.</div></div>' +
+        '<h3>Расписание на сутки (' + (d.items || []).length + ')</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>ID</th><th>Время</th><th>Задачи</th><th>Последний запуск</th><th>Статус</th><th></th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="6" class="empty">расписание пусто</td></tr>') + '</tbody></table></div>';
+      $('sch-save').onclick = function () {
+        var ts = Array.prototype.slice.call(document.querySelectorAll('.sch-task:checked')).map(function (x) { return x.value; });
+        if (!ts.length) { toast('выберите задачи'); return; }
+        api('/api/plm/schedule', { method: 'POST', body: { time: $('sch-time').value, tasks: ts } })
+          .then(function () { loadSchedule(); toast('действие добавлено'); })
+          .catch(function (e) { toast('расписание: ' + e.message); });
+      };
+      document.querySelectorAll('[data-sch-run]').forEach(function (b) {
+        b.onclick = function () {
+          if (!confirm('Запустить задание ' + b.dataset.schRun + ' сейчас?')) return;
+          api('/api/plm/schedule/' + encodeURIComponent(b.dataset.schRun) + '/run',
+            { method: 'POST', body: { apply: true } })
+            .then(function (x) { toast('запущено: ' + (x.status || '')); loadSchedule(); })
+            .catch(function (e) { toast('запуск: ' + e.message); });
+        };
+      });
+      document.querySelectorAll('[data-sch-del]').forEach(function (b) {
+        b.onclick = function () {
+          api('/api/plm/schedule/' + encodeURIComponent(b.dataset.schDel), { method: 'DELETE' })
+            .then(function () { loadSchedule(); toast('удалено'); })
+            .catch(function (e) { toast('удаление: ' + e.message); });
+        };
+      });
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -525,6 +571,7 @@
     else if (m === 'where') loadWhere();
     else if (m === 'admin') loadAdmin();
     else if (m === 'packages') loadPackages();
+    else if (m === 'schedule') loadSchedule();
   }
 
   function preset(name) {

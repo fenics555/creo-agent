@@ -203,7 +203,7 @@ def list_ui():
         v = d.get(k, defl)
         if "password" in str(k):
             v = "••••••"
-        e = {"space": space, "key": k, "name": name, "type": typ, "value": v, "desc": desc}
+        e = {"space": space, "key": k, "name": name, "type": typ, "value": v, "default": defl, "desc": desc}
         try:
             e["used"] = (k in used_keys())
         except Exception:

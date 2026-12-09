@@ -72,6 +72,11 @@ if __name__ == "__main__":
     except Exception as _e:
         log("ДИАГНОСТИКА: автозапуск отчёта не стартовал: %s" % _e)
     try:
+        import plm_scheduler as _ps
+        _ps.start_ticker()
+    except Exception as _e:
+        log("PLM: тикер расписания не стартовал: %s" % _e)
+    try:
         from http.server import ThreadingHTTPServer
         ThreadingHTTPServer((HOST, PORT), Hd).serve_forever()
     except BaseException as e:

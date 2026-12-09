@@ -483,6 +483,27 @@ def h_db_worker_run(cmd, api):
             'batch': batch, 'result': res}
 
 
+def _scheduler():
+    parent = os.path.dirname(HERE)
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    import plm_scheduler
+    return plm_scheduler
+
+
+def h_schedule_list(cmd, api):
+    return _scheduler().list_schedule()
+
+
+def h_schedule_run(cmd, api):
+    sid = str(cmd.get('id') or '')
+    if not sid:
+        return {'ok': False, 'error': 'нужен id задания'}
+    if not cmd.get('apply'):
+        return {'ok': False, 'error': 'schedule_run: нужен apply=true'}
+    return _scheduler().run_now(sid)
+
+
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""
     api = AgentApi(name='plm_reader', version=_version(), base_dir=base_dir, log=log)
@@ -534,6 +555,9 @@ def build_api(base_dir=None, log=None):
             doc='превью-работник: A1/A2/B (apply=true для записи)', read=False,
             meta={'apply': 'true', 'phases': 'A1,A2,B|all', 'batch': 'число|300',
                   'urn': 'путь|пусто'})
+    api.add('schedule_list', h_schedule_list, doc='суточное расписание PLM (read)')
+    api.add('schedule_run', h_schedule_run, doc='запустить задание расписания (apply)',
+            read=False, meta={'id': 'sched-...', 'apply': 'true'})
     return api
 
 

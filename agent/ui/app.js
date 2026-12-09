@@ -1213,7 +1213,10 @@ function loadSettings() {
             input = '<input id="set-' + idx + '" value="' + esc(it.value == null ? '' : it.value) + '">';
           }
           return '<div class="item"><div class="grow"><div class="t">' + esc(it.name || it.key) + '</div>' +
-            '<div class="d">' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' + input +
+            '<div class="d">' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' +
+            '<span class="dirty-dot" id="dot-' + idx + '" title="изменено от исходного">○</span>' + input +
+            '<button class="btn sm ghost" data-def="' + idx + '" title="вернуть значение по умолчанию">По умолчанию</button>' +
+            '<button class="btn sm ghost" data-und="' + idx + '" title="отменить правку">Отменить</button>' +
             '<button class="btn sm" data-set="' + idx + '">Применить</button></div>';
         }).join('');
         return '<details class="gbox" data-gkey="' + esc(g) + '"' + (gi === 0 ? ' open' : '') + '>' +
@@ -1230,6 +1233,35 @@ function loadSettings() {
           api('/setcfg', { key: it.key, value: $('set-' + idx).value }, function () {
             b.textContent = '✓';
           }, function (e) { b.textContent = 'Отказ'; b.title = e.error || ''; });
+        });
+      });
+      function syncDirty(idx) {
+        var it = items[idx], el = $('set-' + idx), dot = $('dot-' + idx);
+        if (!el || !dot) return;
+        var cur = String(el.value), orig = String(it.value == null ? '' : it.value);
+        var changed = cur !== orig;
+        dot.textContent = changed ? '●' : '○';
+        dot.className = 'dirty-dot' + (changed ? ' on' : '');
+      }
+      items.forEach(function (it, idx) {
+        var el = $('set-' + idx);
+        if (el) { el.addEventListener('change', function () { syncDirty(idx); }); el.addEventListener('input', function () { syncDirty(idx); }); }
+      });
+      box.querySelectorAll('[data-def]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var idx = parseInt(b.getAttribute('data-def'), 10), it = items[idx], el = $('set-' + idx);
+          if (el && it.default !== undefined && it.default !== null) {
+            var dv = it.default;
+            if (it.type === 'bool') dv = dv ? 'true' : 'false';
+            el.value = String(dv);
+            syncDirty(idx);
+          }
+        });
+      });
+      box.querySelectorAll('[data-und]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var idx = parseInt(b.getAttribute('data-und'), 10), it = items[idx], el = $('set-' + idx);
+          if (el) { el.value = it.type === 'bool' ? (it.value ? 'true' : 'false') : String(it.value == null ? '' : it.value); syncDirty(idx); }
         });
       });
     }, function () { var st = $('settings-list'); if (st) st.innerHTML = '<div class="empty">не удалось</div>'; });
@@ -1640,11 +1672,46 @@ function loadSelfDiag() {
     noteSelf('health жив' + (ports.length ? ' · ' + ports.join(' ') : ''));
   }, function (e) { noteSelf('health: ' + (e.error || 'отказ')); });
 }
+function renderChecksRun(d) {
+  var el = $('diag-selfchecks'); if (!el) return;
+  var rows = d.rows || [];
+  var groups = {};
+  rows.forEach(function (r) { (groups[r.scope || 'все'] = groups[r.scope || 'все'] || []).push(r); });
+  var html = '<div class="row" style="margin-bottom:6px"><span class="badge ' +
+    (d.failed_checks ? 'err' : 'ok') + '">соответствие ' + (d.percent == null ? '—' : Math.round(d.percent)) +
+    '%</span><span class="badge">' + d.passed + '/' + d.checks + '</span>' +
+    '<span class="badge">провалов ' + d.failed_checks + '</span></div>';
+  Object.keys(groups).forEach(function (g, gi) {
+    html += '<details class="gbox" ' + (gi === 0 ? 'open' : '') + '><summary>Область: ' + esc(g) +
+      ' <span class="badge">' + groups[g].length + '</span></summary><div class="gbody">';
+    groups[g].forEach(function (r) {
+      var st = !r.ok ? 'ERROR' : (r.warned ? 'WARN' : 'OK');
+      var cls = st === 'ERROR' ? 'err' : st === 'WARN' ? 'warn' : 'ok';
+      html += '<div class="item"><div class="grow"><div class="name">' + esc(r.title) + '</div>' +
+        '<div class="d">' + esc(r.id) + ' · ' + esc(r.detail || '') + '</div></div>' +
+        '<span class="badge ' + cls + '">' + st + '</span>' +
+        (r.fixable ? '<button class="btn sm" data-check-fix="' + esc(r.id) + '">Исправить (Apply)</button>' : '') +
+        '</div>';
+    });
+    html += '</div></details>';
+  });
+  el.innerHTML = html || '<div class="empty">проверок нет</div>';
+  el.querySelectorAll('[data-check-fix]').forEach(function (b) {
+    b.onclick = function () {
+      if (!confirm('Применить автоисправление проверки ' + b.dataset.checkFix + '?')) return;
+      api('/api/checks/apply', { id: b.dataset.checkFix }, function (r) {
+        noteSelf(r.ok ? 'исправлено: ' + r.id : ('отказ: ' + (r.error || '')));
+        runChecksContract();
+      }, function (e) { noteSelf('Apply: ' + (e.error || 'отказ')); });
+    };
+  });
+}
 function runChecksContract() {
   if (!hasToken()) { noteSelf('нужен токен'); return; }
   noteSelf('прогон: POST /api/checks/run …');
   api('/api/checks/run', { report: true }, function (d) {
     if (d.error) { noteSelf('ОТКАЗ: ' + d.error); return; }
+    renderChecksRun(d);
     var bad = (d.rows || []).filter(function (r) { return !r.ok; }).map(function (r) { return r.id; });
     noteSelf('прогон ' + d.passed + '/' + d.checks + ' (' + (d.percent == null ? '—' : d.percent.toFixed(0) + ' %') +
       ')' + (bad.length ? ' · провалы: ' + bad.join(', ') : '') + ' · отчёт: ' + (d.report || 'не писан'));

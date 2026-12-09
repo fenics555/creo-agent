@@ -31,4 +31,18 @@ def handle_post(handler, p, b):
         if b.get("report"):
             d["report"] = _engine().write_report(d)
         return auth.json_response(handler, d)
+    if p == "/api/checks/apply":
+        e = _engine()
+        spec = e.get(str(b.get("id") or ""))
+        if not spec:
+            return auth.json_response(handler, {"ok": False, "error": "проверка не найдена"}, 404)
+        fn = spec.get("fix")
+        if not fn:
+            return auth.json_response(handler, {"ok": False, "error": "у проверки нет автоисправления"}, 400)
+        try:
+            r = fn()
+            return auth.json_response(handler, {"ok": True, "id": spec["id"], "result": r,
+                                                "report": e.write_report(e.checks_run(as_json=True))})
+        except Exception as ex:
+            return auth.json_response(handler, {"ok": False, "error": str(ex)}, 500)
     return False

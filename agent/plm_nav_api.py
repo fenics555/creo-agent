@@ -1079,6 +1079,9 @@ def handle_get(handler, p, qs):
         if p.startswith("/api/plm/exchange/package/"):
             import plm_exchange_import as XI
             return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
+        if p == "/api/plm/schedule":
+            import plm_scheduler as PS
+            return auth.json_response(handler, PS.list_schedule())
         if p == "/api/plm/scan/status":
             return auth.json_response(handler, scan_status())
         if p == "/api/plm/worker/diagnose":
@@ -1122,6 +1125,20 @@ def handle_post(handler, p, body):
         _home("PLM", "ACTION", "exchange_import",
               "package=%s apply=%s matched=%s" % (r.get("package_id"), r.get("apply"), r.get("matched")))
         return auth.json_response(handler, r)
+    if p == "/api/plm/schedule":
+        import plm_scheduler as PS
+        return auth.json_response(handler, PS.add_schedule(data.get("time") or "",
+                                                           data.get("tasks") or []))
+    if p.startswith("/api/plm/schedule/") and p.endswith("/run"):
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                "error": "запись/запуск без apply=true"}, 403)
+        sid = p.split("/")[-2]
+        try:
+            import plm_scheduler as PS
+            return auth.json_response(handler, PS.run_now(sid))
+        except Exception as e:
+            return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
     if p == "/api/plm/worker/run":
         if not data.get("apply"):
             return auth.json_response(handler, {"ok": False,
@@ -1137,6 +1154,9 @@ def handle_delete(handler, p, body):
         data = {}
     if p == "/api/plm/views":
         return auth.json_response(handler, views("delete", data.get("name")))
+    if p.startswith("/api/plm/schedule/"):
+        import plm_scheduler as PS
+        return auth.json_response(handler, PS.remove_schedule(p.rsplit("/", 1)[-1]))
     return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
 
 

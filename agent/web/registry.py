@@ -103,6 +103,7 @@ ROUTES_POST = {
     "/api/plm/*": ("token", "plm"),
     "/api/diag/*": ("token", "diag"),
     "/api/checks/run": ("admin", "checks"),
+    "/api/checks/apply": ("admin", "checks"),
     # role — проверку делает сам роутер
     "/setcfg": ("role", "chat"),
     "/tool": ("role", "omni"),

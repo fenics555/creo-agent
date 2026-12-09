@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 r"""checks.py — КАРКАС ПРОВЕРОК И ЕДИНЫЙ ПРОГОН (волна 5, этап 3 плана).
 
 ЗАЧЕМ: проверки дома разбросаны по программам (`hol_check`, `config_audit`, `cmnm_scan`,
@@ -38,12 +38,12 @@ REPORT_DIR = Path(r"D:\AI\log\reports")
 CHECKS = []          # паспорта проверок; наполняется функциями-обёртками
 
 
-def check(cid, title, kind, scope, severity, app=None, needs_creo=False):
+def check(cid, title, kind, scope, severity, app=None, needs_creo=False, fix=None):
     """Регистратор проверки — обёртка для чистого описания паспорта."""
     def deco(fn):
         CHECKS.append({"id": cid, "title": title, "kind": kind, "scope": scope,
                        "severity": severity, "app": app, "needs_creo": needs_creo,
-                       "run": fn})
+                       "fix": fix, "run": fn})
         return fn
     return deco
 
@@ -73,6 +73,7 @@ def run_one(spec):
     r.setdefault("detail", "")
     r.setdefault("items", [])
     r["secs"] = time.time() - t0
+    r["fixable"] = bool(spec.get("fix"))
     return r
 # --- ОБЁРТКИ СУЩЕСТВУЮЩИХ ПРОВЕРОК --------------------------------------------
 @check("services_live", "Живой стек дома слушает (порт/health/pid)", "check", "house",
@@ -731,7 +732,7 @@ def _run_encoding():
 def registry(as_text=True):
     """Список всех зарегистрированных проверок."""
     if not as_text:
-        return [{k: v for k, v in c.items() if k != "run"} for c in CHECKS]
+        return [{**{k: v for k, v in c.items() if k not in ("run", "fix")}, "fixable": bool(c.get("fix"))} for c in CHECKS]
     lines = ["ПРОВЕРКИ ДОМА (%d):" % len(CHECKS)]
     for c in CHECKS:
         lines.append("  %-16s %-11s важность=%-5s %s"
@@ -812,6 +813,18 @@ def write_report(res):
             out.append("| %s | %s %s |" % (cid, it["icon"], it["what"].replace("|", "/")))
     rp.write_text("\n".join(out), encoding="utf-8")
     return str(rp)
+
+
+@check("log_keep_days", "Срок хранения журнала home (1..365 дней)", "check", "house", "warn",
+       fix=lambda: __import__("home_log").set_keep_days(5))
+def _run_log_keep():
+    try:
+        from home_log import _retention
+        days, _cap = _retention()
+        ok = 1 <= int(days) <= 365
+        return _res(ok, 1, 0 if ok else 1, 0, "days=%s (норма 5, границы 1..365)" % days)
+    except Exception as e:
+        return _res(False, 1, 1, 0, "retention: %s" % e)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ os.environ.setdefault("PLM_DB", str(HERE / "plm_reader" / "db" / "plm_reader.db"
 import plm_nav_api as A  # noqa: E402
 import plm_exchange_export as X  # noqa: E402
 import plm_exchange_import as I  # noqa: E402
+import plm_scheduler as PS  # noqa: E402
 
 problems = []
 
@@ -116,8 +117,20 @@ if tops.get("items"):
         print("%-22s FAIL %s" % ("docx", e))
         problems.append(("docx", str(e)))
     right = (tops["items"][1]["model"] if len(tops.get("items")) > 1 else m)
-    check("compare", lambda: A.compare({"left": m, "right": right, "basis": "designation",
-                                        "format": "structured"}))
+check("compare", lambda: A.compare({"left": m, "right": right, "basis": "designation",
+                                    "format": "structured"}))
+sch = PS.add_schedule("23:59", ["doctor"])
+sid = (sch.get("item") or {}).get("id")
+print("%-22s %s" % ("schedule_add", "OK" if sid else "FAIL"))
+if not sid:
+    problems.append(("schedule_add", sch.get("error")))
+else:
+    ok_ls = any(x.get("id") == sid for x in PS.list_schedule().get("items", []))
+    print("%-22s %s" % ("schedule_list", "OK" if ok_ls else "FAIL"))
+    rm = PS.remove_schedule(sid)
+    print("%-22s %s" % ("schedule_remove", "OK" if rm.get("ok") else "FAIL"))
+    if not rm.get("ok"):
+        problems.append(("schedule_remove", "не удалён"))
 print("schema_expected=7 db=%s" % st.get("db"))
 if problems:
     print("SMOKE FAIL", problems)

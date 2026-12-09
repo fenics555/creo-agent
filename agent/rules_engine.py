@@ -91,6 +91,9 @@ def validate(doc):
         if not isinstance(cr, list) or not cr:
             errs.append("правило %s: criteria должен быть непустым списком" % (rid or i))
         else:
+            logic = str(r.get("logic") or "and").lower()
+            if logic not in ("and", "or"):
+                errs.append("правило %s: logic должен быть and|or, а не %r" % (rid or i, r.get("logic")))
             for j, c in enumerate(cr):
                 if not isinstance(c, dict):
                     errs.append("правило %s: критерий #%d не объект" % (rid or i, j))
@@ -184,7 +187,11 @@ def get_field(obj, ctype):
 
 
 def check_rule(rule, obj):
-    """Проверяет правило против объекта. Возвращает (совпало, подробности[list])."""
+    """Проверяет правило против объекта. Возвращает (совпало, подробности[list]).
+
+    logic=and — все критерии должны совпасть (поведение по умолчанию, как у вендора).
+    logic=or  — достаточно одного совпадения; подробности содержат все критерии.
+    """
     target = rule.get("target") or {}
     detail = []
     if target:
@@ -193,17 +200,28 @@ def check_rule(rule, obj):
         real = str(get_field(obj, tk) or "")
         if tk and tv and tv.lower() != real.lower():
             return False, ["цель не та: %s=%s (ищем %s)" % (tk, real or "—", tv)]
+    logic = str(rule.get("logic") or "and").lower()
+    if logic not in ("and", "or"):
+        logic = "and"
+    results = []
     for c in rule.get("criteria") or []:
         got = get_field(obj, c.get("type"))
         try:
             good = _cmp(c.get("op"), got, c.get("value"))
         except RuleError as e:
-            return False, [str(e)]
+            detail.append(str(e))
+            results.append(False)
+            continue
         detail.append("%s %s %r → %s (получено %r)"
                       % (c.get("type"), c.get("op"), c.get("value"),
                          "ДА" if good else "нет", got))
-        if not good:              # критерии соединяются конъюнкцией (как у вендора)
+        results.append(bool(good))
+        if logic == "and" and not good:
             return False, detail
+    if not results:
+        return False, detail
+    if logic == "or":
+        return any(results), detail
     return True, detail
 
 

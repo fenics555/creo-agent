@@ -11,7 +11,7 @@
   "gui_bat": "plm_reader_gui.bat",
   "readme": "README.md",
   "cli": ["--folder", "--csv", "--max-mb", "--no-recurse", "--history", "--history-csv", "--backfill"],
-  "commands": ["db_worker_diagnose", "db_worker_run"],
+  "commands": ["db_worker_diagnose", "db_worker_run", "schedule_list", "schedule_run"],
   "inputs": [
     {"name": "max_size_mb", "type": "int"},
     {"name": "recurse", "type": "bool"},
