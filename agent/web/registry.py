@@ -72,6 +72,9 @@ ROUTES_GET = {
     "/api/jobs": ("public", "omni"),
     "/api/program_readme": ("public", "omni"),
 "/api/program_contract": ("token", "omni"),
+    "/plm": ("public", "plm"),
+    "/plm/*": ("public", "plm"),
+    "/api/plm/*": ("token", "plm"),
     "/graph": ("public", "plm"),
     "/map": ("public", "plm"),
     "/map/data": ("public", "plm"),
@@ -95,6 +98,7 @@ ROUTES_GET = {
 
 ROUTES_POST = {
     "/login": ("public", "chat"),
+    "/api/plm/*": ("token", "plm"),
     "/api/checks/run": ("admin", "checks"),
     # role — проверку делает сам роутер
     "/setcfg": ("role", "chat"),
@@ -188,6 +192,10 @@ def resolve_get(p):
     # UP-017.2: динамический сегмент <id> — запись таблицы хранится с литеральным "<id>".
     if p.startswith("/ui/"):
         return ROUTES_GET.get("/ui/*")
+    if p.startswith("/api/plm/"):
+        return ROUTES_GET.get("/api/plm/*")
+    if p.startswith("/plm/"):
+        return ROUTES_GET.get("/plm/*")
     parts = p.split("/")
     if len(parts) >= 5 and parts[1:3] == ["api", "subprograms"]:
         return ROUTES_GET.get("/api/subprograms/<id>/" + "/".join(parts[4:]))
@@ -234,6 +242,8 @@ def dispatch_get(handler, p, qs):
 
 def dispatch_post(handler, p, b):
     rec = ROUTES_POST.get(p)
+    if rec is None and p.startswith("/api/plm/"):
+        rec = ROUTES_POST.get("/api/plm/*")
     if rec is None and p.startswith("/api/subprograms/"):
         rec = resolve_post(p)
     if rec is None:

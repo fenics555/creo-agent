@@ -27,6 +27,10 @@ _PLM_GET = {
 
 _PLM_POST = {"/wiz_plmtree", "/snap"}
 
+_PLM_STATIC_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+                   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml",
+                   ".png": "image/png", ".ico": "image/x-icon"}
+
 STATIC_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
               ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
               ".json": "application/json; charset=utf-8", ".md": "text/plain; charset=utf-8"}
@@ -44,7 +48,32 @@ def _page(handler, name):
     return True
 
 
+def _plm_file(handler, rel):
+    rel = (rel or "").replace("\\", "/").lstrip("/")
+    ext = os.path.splitext(rel)[1].lower()
+    if ".." in rel or ext not in _PLM_STATIC_EXT:
+        return auth.json_response(handler, {"error": "плохой путь: %s" % rel}, 400)
+    p = _UI_DIR / "plm" / rel.replace("/", os.sep)
+    if not p.is_file():
+        return auth.json_response(handler, {"error": "нет файла ui\\plm\\%s" % rel}, 404)
+    b = p.read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", _PLM_STATIC_EXT[ext])
+    handler.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+    handler.send_header("Content-Length", str(len(b)))
+    handler.end_headers()
+    handler.wfile.write(b)
+    return True
+
+
 def handle_get(handler, p, qs):
+    if p in ("/plm", "/plm/"):
+        return _page(handler, "plm/index.html")
+    if p.startswith("/plm/"):
+        return _plm_file(handler, p[len("/plm/"):])
+    if p.startswith("/api/plm/"):
+        import plm_nav_api
+        return plm_nav_api.handle_get(handler, p, qs)
     if p in _PLM_GET:
         if p == "/graph/data":
             if not auth.token(handler):
@@ -197,6 +226,9 @@ def handle_get(handler, p, qs):
 
 
 def handle_post(handler, p, b):
+    if p.startswith("/api/plm/"):
+        import plm_nav_api
+        return plm_nav_api.handle_post(handler, p, b)
     if p not in _PLM_POST:
         return False
 
