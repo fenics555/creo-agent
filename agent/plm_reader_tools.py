@@ -23,6 +23,7 @@ sys.modules. Здесь `importlib` с явным файлом — гонки и
 import importlib.util
 import io
 import os
+import sys
 import time
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -43,7 +44,17 @@ def engine():
             raise FileNotFoundError("нет движка PLM-READER: %s" % path)
         spec = importlib.util.spec_from_file_location("plm_reader_engine", path)
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        added = str(READER) not in sys.path
+        if added:
+            sys.path.insert(0, str(READER))
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            if added:
+                try:
+                    sys.path.remove(str(READER))
+                except ValueError:
+                    pass
         _ENGINE = mod
         dbdir = os.environ.get("PLM_DB_DIR")
         if dbdir:

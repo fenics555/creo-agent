@@ -14,6 +14,7 @@ from web import auth
 
 STATIC_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
               ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
+              ".ico": "image/x-icon",
               # П1.3: .json/.md сняты — public-статика не отдаёт данные; API-JSON идёт через auth.json_response
               }
 

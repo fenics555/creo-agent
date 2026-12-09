@@ -581,7 +581,9 @@ function parseMaybe(s) {
   if (s && typeof s === 'object') return s;
   if (typeof s !== 'string') return null;
   try { return JSON.parse(s); } catch (e) { /* не JSON */ }
-  try { return JSON.parse(s.replace(/'/g, '"')); } catch (e) { return null; }
+  var py = s.replace(/'/g, '"').replace(/\bTrue\b/g, 'true').replace(/\bFalse\b/g, 'false')
+    .replace(/\bNone\b/g, 'null');
+  try { return JSON.parse(py); } catch (e) { return null; }
 }
 function renderResult(el, val) {
   if (!el) return;
@@ -788,7 +790,7 @@ function selectProgram(id) {
   $('prog-settings-msg').textContent = '';
   loadProgramReadme(id);
   loadProgramContract(id);
-  loadPanelCommands(id);
+  loadProgramCommands(id);
   loadPanelSettings(id);
   loadPanelLog(id);
   loadPanelReports(id);
@@ -807,9 +809,22 @@ function loadProgramContract(id) {
     if (!CUR_PROG || CUR_PROG.id !== id) return;
     PROG_CONTRACT = d.contract || null;
     renderSettingsForm();
+    fillCommandsFromContract(id);
   }, function () {
     if (CUR_PROG && CUR_PROG.id === id) { PROG_CONTRACT = null; renderSettingsForm(); }
   });
+}
+function fillCommandsFromContract(id) {
+  if (!PANEL || !CUR_PROG || CUR_PROG.id !== id || !PROG_CONTRACT) return;
+  if (PANEL.cmds && PANEL.cmds.length) return;
+  var cmds = PROG_CONTRACT.commands || [];
+  if (!cmds.length) return;
+  PANEL.cmds = cmds.map(function (c) {
+    return { cmd: String(c), doc: '', write: false, params: null };
+  });
+  PANEL.cmd.innerHTML = '<option value="">— команда —</option>' + PANEL.cmds.map(function (c) {
+    return '<option value="' + esc(c.cmd) + '">' + esc(c.cmd) + '</option>';
+  }).join('');
 }
 function openProgramWindow(id) {
   api('/wiz_run_gui', { program: id }, function (d) { alert(d.msg || ('окно ' + id + ' запущено')); },
@@ -898,7 +913,7 @@ function renderCommandFields() {
   PANEL.argsBox.innerHTML = html;
 }
 function loadProgramCommands(id) {
-  api('/tool', { name: 'api_call', args: { program: id, cmd: 'schema', timeout: 15 } }, function (d) {
+  api('/tool', { name: 'api_call', args: { program: id, cmd: 'schema', timeout: 6 } }, function (d) {
     if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     var parsed = parseMaybe(d.result);
     var cmds = (parsed && parsed.commands) ? parsed.commands.map(function (c) {

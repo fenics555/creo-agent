@@ -581,7 +581,7 @@ def handle_post(handler, p, b):
         target = bats[want]
         try:
             if target.endswith(".bat"):
-                proc = subprocess.Popen(["cmd", "/c", os.path.basename(target)],
+                proc = subprocess.Popen(["cmd", "/c", target],
                                         cwd=os.path.dirname(target),
                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             else:

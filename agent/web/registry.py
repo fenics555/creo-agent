@@ -47,6 +47,7 @@ ROUTES_GET = {
     # native (serve-слой вне API и обработчики реестра)
     "/": ("public", "static"),
     "/ui/*": ("public", "static"),
+    "/favicon.ico": ("public", "static"),
     "/health": ("token", "health"),
     "/api/contract": ("token", "contract"),
     "/api/checks": ("token", "checks"),
@@ -211,7 +212,13 @@ def dispatch_get(handler, p, qs):
     if gate(handler, level) is None:
         return True
     if owner == "static":
-        return serve_static.serve_file(handler, "index.html" if canonical in ("", "/") else (canonical[4:] or "index.html"))
+        if canonical in ("", "/"):
+            rel = "index.html"
+        elif canonical.startswith("/ui/"):
+            rel = canonical[4:] or "index.html"
+        else:
+            rel = canonical.lstrip("/")
+        return serve_static.serve_file(handler, rel)
     if owner == "health":
         return health.handle(handler)
     if owner == "contract":
