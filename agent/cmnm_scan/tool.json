@@ -15,11 +15,19 @@
  "log_dir": "log",
  "inherits": [],
  "commands": [
-  "settings:get",
-  "settings:set",
-  "run",
   "status",
-  "result"
+  "settings_get",
+  "settings_set",
+  "run",
+  "log_list",
+  "log_tail",
+  "db_info",
+  "db_stats",
+  "db_view",
+  "db_query",
+  "db_export",
+  "db_backup",
+  "db_doctor"
  ],
  "ui": "ui_common",
  "portable": "dev/portable_check.py",

@@ -169,10 +169,12 @@ def prog_api_state(program="", **kw):
 
 
 def prog_bridge_matrix(**kw):
-    """Матрица мостов всех программ: контракт, commands, API-адаптер, GUI, мост."""
-    rows = ["%-24s %-4s %-4s %-6s %-6s %s" % ("программа", "tool", "cmd", "adapter", "gui", "мост")]
-    n_api = n_gui = n_bridge = 0
-    for e in _programs():
+    """Матрица ЧЕТЫРЁХ МОСТОВ (Закон №7) по всем программам: CLI, API, HTTP, UI + живой мост."""
+    rows = ["%-22s %-4s %-4s %-4s %-4s %-5s %-4s %s" % (
+        "программа", "tool", "cmd", "CLI", "API", "HTTP", "UI", "мост")]
+    n_cli = n_api = n_http = n_ui = n_bridge = 0
+    progs = _programs()
+    for e in progs:
         pid = e.get("id") or ""
         d = HERE / pid
         has_tool = (d / "tool.json").is_file()
@@ -183,17 +185,23 @@ def prog_bridge_matrix(**kw):
             cmds = len(c.get("commands") or [])
         except Exception:
             pass
-        ap = _adapter(pid)
-        gui = bool(c.get("gui") or c.get("gui_bat") or e.get("gui") or e.get("gui_bat"))
+        eng = c.get("engine")
+        cli = bool(eng and (d / eng).is_file())
+        api = bool(_adapter(pid))
+        http = bool(list(d.glob("*_http.py")))
+        ui = bool(c.get("gui") or c.get("gui_bat") or e.get("gui") or e.get("gui_bat"))
         st = _read_state(pid)
-        n_api += bool(ap)
-        n_gui += gui
+        n_cli += cli
+        n_api += api
+        n_http += http
+        n_ui += ui
         n_bridge += bool(st)
-        rows.append("%-24s %-4s %-4d %-7s %-6s %s" % (
-            pid[:24], "да" if has_tool else "—", cmds, "да" if ap else "—",
-            "да" if gui else "—", ("жив PID %s" % st.get("pid")) if st else "—"))
-    rows.append("ИТОГО: программ %d · API-адаптеров %d · GUI %d · активных мостов %d"
-                % (len(_programs()), n_api, n_gui, n_bridge))
+        rows.append("%-22s %-4s %-4d %-4s %-4s %-5s %-4s %s" % (
+            pid[:22], "да" if has_tool else "—", cmds,
+            "да" if cli else "—", "да" if api else "—", "да" if http else "—",
+            "да" if ui else "—", ("жив PID %s" % st.get("pid")) if st else "—"))
+    rows.append("ИТОГО: программ %d · CLI %d · API %d · HTTP %d · UI %d · активных мостов %d"
+                % (len(progs), n_cli, n_api, n_http, n_ui, n_bridge))
     return "\n".join(rows)
 
 

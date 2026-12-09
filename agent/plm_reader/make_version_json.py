@@ -107,6 +107,24 @@ def current_schema_version():
 
 
 def main():
+    # 🔴 Закон №7 (Четыре Моста): release-гейт — неполные мосты отменяют сборку манифеста.
+    try:
+        import importlib.util as _ilu
+        _bc = os.path.join(os.path.dirname(HERE), "dev", "bridge_check.py")
+        if os.path.isfile(_bc):
+            _spec = _ilu.spec_from_file_location("_bridge_check", _bc)
+            _m = _ilu.module_from_spec(_spec)
+            _spec.loader.exec_module(_m)
+            _m.AGENT = os.path.dirname(HERE)
+            _iss = _m.check_program(HERE)
+            if _iss:
+                print("bridge_check: НЕПОЛНЫЕ МОСТЫ — сборка version.json ОТМЕНЕНА:")
+                for _x in _iss:
+                    print("  -", _x)
+                return 1
+            print("bridge_check: все мосты plm_reader на месте")
+    except Exception as _e:                       # noqa: BLE001
+        print("bridge_check: не выполнен (%s) — продолжаю" % _e)
     ver, num = current_version()
     files = {}
     for name in CODE_FILES:
