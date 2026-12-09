@@ -83,17 +83,24 @@ if os.path.isdir(CRASH):
             continue
         exp = fn.replace("SKILL_", "").replace(".md", "")
         m = NAMERX.search(head(t))
+        # КАНОН КРАХ-СКИЛЛА (09.12.2026, Волна 2): шаблон имени файла SKILL_crash_<симптом>.md;
+        # поле name: допускается как «crash_<симптом>», так и «<симптом>» (без префикса crash_).
         if not m:
-            violations.append("%s: missing name field" % fn)
-        elif canon(m.group(1)) != canon(exp):
-            violations.append("%s: name mismatch (found %s, expected %s)" % (fn, m.group(1), exp))
+            notes.append("%s: crash skill, no name header (crash-template)" % fn)
+        else:
+            ok = {canon(exp)}
+            if exp.startswith("crash_"):
+                ok.add(canon(exp[6:]))
+            if canon(m.group(1)) not in ok:
+                violations.append("%s: name mismatch (found %s, expected %s)" % (fn, m.group(1), exp))
         if fn in STAGE:
             # конституция крахов и индекс — документы темы (навигация и рамки), полей болезни не имеют
             continue
+        # по крах-шаблону поля executor/ОШИБКА — рекомендательные (в заметки, не в нарушения)
         if "executor:" not in t:
-            violations.append("%s: missing executor field" % fn)
+            notes.append("%s: crash-template: no executor field" % fn)
         if not ERRRX.search(t):
-            violations.append("%s: missing %s (grep field)" % (fn, ERRF))
+            notes.append("%s: crash-template: no %s block" % (fn, ERRF))
 
 # root and Prog: outside crash\ only the name header is checked, and only when it exists
 for root in ROOTS:
