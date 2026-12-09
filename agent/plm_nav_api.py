@@ -1027,6 +1027,19 @@ def handle_get(handler, p, qs):
             return _send_bytes(handler, b,
                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                                fname)
+        if p == "/api/plm/exchange/export":
+            model = (qs.get("model") or [""])[0]
+            fmt = (qs.get("format") or ["canonical_json"])[0]
+            try:
+                import plm_exchange_export as X
+                b, fname, sha = X.build_package(model, fmt)
+            except Exception as e:
+                return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
+            ctype = {"canonical_json": "application/json; charset=utf-8",
+                     "canonical_xml": "application/xml; charset=utf-8",
+                     "canonical_csv": "text/csv; charset=utf-8",
+                     "3dxml": "application/xml; charset=utf-8"}.get(fmt, "application/octet-stream")
+            return _send_bytes(handler, b, ctype, fname)
         if p == "/api/plm/scan/status":
             return auth.json_response(handler, scan_status())
         if p == "/api/plm/worker/diagnose":

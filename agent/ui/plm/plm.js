@@ -135,6 +135,10 @@
       '<button class="btn" id="c-where">Где применяется</button>' +
       '<button class="btn" id="c-bom">Сводный BOM</button>' +
       '<button class="btn" id="c-docx">Отчёт .docx</button>' +
+      '<select id="c-export-fmt" style="background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:12px">' +
+      '<option value="canonical_json">Canonical JSON</option><option value="canonical_xml">Canonical XML</option>' +
+      '<option value="canonical_csv">BOM CSV</option><option value="3dxml">3DXML</option></select>' +
+      '<button class="btn" id="c-export">Экспорт пакета</button>' +
       '<button class="btn" id="c-chat">В чат Агенту</button></div>';
     observePreviews(c);
     function passport() {
@@ -197,6 +201,7 @@
           toast('отчёт .docx готов');
         }).catch(function (e) { toast('docx: ' + e.message); });
     };
+    $('c-export').onclick = function () { downloadPackage(m, $('c-export-fmt').value); };
     $('c-chat').onclick = function () {
       var ctx = { type: 'plm', model: m, designation: i.designation || '', name: i.name || '',
         rev: i.rev || '', material: i.material || '', kind: i.kind || '', n_down: i.n_down || 0,
@@ -298,10 +303,16 @@
           '<td>' + (i.qty || 0) + '</td><td>' + (i.lvl || 0) + '</td><td>' + esc(i.kind || '') + '</td></tr>';
       }).join('');
       $('content').innerHTML = '<div class="btnrow" style="margin:0 0 10px"><button class="btn primary" id="bom-csv">Экспорт CSV</button>' +
-        '<button class="btn" id="bom-html">Экспорт HTML</button><span class="badge">позиций ' + d.total + ' · qty ' + d.qty_sum + '</span></div>' +
+        '<button class="btn" id="bom-html">Экспорт HTML</button>' +
+        '<select id="bom-export-fmt" style="background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:12px">' +
+        '<option value="canonical_json">Canonical JSON</option><option value="canonical_xml">Canonical XML</option>' +
+        '<option value="canonical_csv">BOM CSV</option><option value="3dxml">3DXML</option></select>' +
+        '<button class="btn" id="bom-export">Экспорт пакета</button>' +
+        '<span class="badge">позиций ' + d.total + ' · qty ' + d.qty_sum + '</span></div>' +
         '<div class="tablewrap"><table><thead><tr><th>Обозначение</th><th>Наименование</th><th>Рев</th><th>Материал</th><th>Кол-во</th><th>Ур.</th><th>Тип</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
       $('bom-csv').onclick = function () { downloadBom(model, 'csv'); };
       $('bom-html').onclick = function () { downloadBom(model, 'html'); };
+      $('bom-export').onclick = function () { downloadPackage(model, $('bom-export-fmt').value); };
       setState('BOM: <b>' + d.total + '</b> позиций');
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
@@ -316,6 +327,24 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
       }).catch(function (e) { toast('экспорт: ' + e.message); });
+  }
+
+  function downloadPackage(model, fmt) {
+    var url = '/api/plm/exchange/export?model=' + encodeURIComponent(model) + '&format=' + encodeURIComponent(fmt);
+    fetch(url, { headers: { 'X-Token': TK } })
+      .then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+        var cd = r.headers.get('Content-Disposition') || '';
+        var m = /filename="([^"]+)"/.exec(cd);
+        return r.blob().then(function (b) { return { b: b, name: m ? m[1] : ('PLM_' + model + '_' + fmt) }; });
+      })
+      .then(function (x) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(x.b); a.download = x.name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        toast('пакет ' + fmt + ' скачан');
+      }).catch(function (e) { toast('экспорт пакета: ' + e.message); });
   }
 
   function loadGraph() {

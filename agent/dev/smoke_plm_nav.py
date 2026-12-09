@@ -2,7 +2,10 @@
 """smoke_plm_nav.py — P1 smoke: CLI/API-функции PLM Navigator (read-only)."""
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -11,6 +14,7 @@ os.environ.setdefault("PLM_DATA_DIR", str(HERE / "plm_reader" / "db"))
 os.environ.setdefault("PLM_DB", str(HERE / "plm_reader" / "db" / "plm_reader.db"))
 
 import plm_nav_api as A  # noqa: E402
+import plm_exchange_export as X  # noqa: E402
 
 problems = []
 
@@ -40,6 +44,40 @@ if tops.get("items"):
     check("occurrences", lambda: A.occurrences(m))
     check("variants", lambda: A.variants(m))
     check("revisions", lambda: A.revisions(m))
+    shas = set()
+    for fmt in X.FORMATS:
+        try:
+            b, name, sha = X.build_package(m, fmt)
+            ok = len(b) > 100 and len(sha) == 64
+            if fmt == "canonical_json":
+                ok = ok and json.loads(b.decode("utf-8"))["schema"] == "plm.canonical.v1"
+            elif fmt == "canonical_xml":
+                ok = ok and ET.fromstring(b).tag == "CanonicalBOM"
+            elif fmt == "canonical_3dxml" or fmt == "3dxml":
+                ok = ok and ET.fromstring(b).tag == "{http://www.3ds.com/xsd/3DXML}X3DXML"
+            elif fmt == "canonical_csv":
+                ok = ok and b[:3] == b"\xef\xbb\xbf"
+            shas.add(sha)
+            print("%-22s %s" % ("export_" + fmt, "OK" if ok else "FAIL"))
+            if not ok:
+                problems.append(("export_" + fmt, "неверный формат"))
+        except Exception as e:
+            print("%-22s FAIL %s" % ("export_" + fmt, e))
+            problems.append(("export_" + fmt, str(e)))
+    print("%-22s %s" % ("export_sha", "OK" if len(shas) == 1 else "FAIL"))
+    if len(shas) != 1:
+        problems.append(("export_sha", "SHA пакета различается по форматам"))
+    td = tempfile.mkdtemp(prefix="plm_export_cli_")
+    env = dict(os.environ)
+    env["PLM_DB"] = str(HERE / "plm_reader" / "db" / "plm_reader.db")
+    env["PLM_DATA_DIR"] = str(HERE / "plm_reader" / "db")
+    r = subprocess.run([sys.executable, "-X", "utf8", str(HERE / "plm_exchange_export.py"),
+                        "--model", m, "--format", "canonical_json", "--out", td],
+                       capture_output=True, text=True, env=env, timeout=60)
+    cli_ok = r.returncode == 0 and any(Path(td).glob("*.json"))
+    print("%-22s %s" % ("export_cli", "OK" if cli_ok else "FAIL"))
+    if not cli_ok:
+        problems.append(("export_cli", r.stdout + r.stderr))
     try:
         b, card = A.docx_bytes(m)
         print("%-22s %s" % ("docx", "OK" if b[:2] == b"PK" and len(b) > 500 else "FAIL"))
