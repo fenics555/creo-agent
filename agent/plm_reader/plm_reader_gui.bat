@@ -8,4 +8,5 @@ cd /d "%~dp0"
 set "LOGDIR=%~dp0log"
 if exist "D:\AI\log" set "LOGDIR=D:\AI\log\plm_reader"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
-pythonw.exe "%~dp0plm_reader.py" >> "%LOGDIR%\gui_run.log" 2>&1
+start "" pythonw.exe -X utf8 "%~dp0plm_reader.py" %* >> "%LOGDIR%\gui_run.log" 2>&1
+exit /b

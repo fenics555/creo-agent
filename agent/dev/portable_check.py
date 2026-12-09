@@ -92,7 +92,7 @@ def run(cmd, cwd):
     """Прогон из копии. Возвращает (rc, хвост вывода). Таймаут 25 с — шаг ноги не должен висеть."""
     try:
         p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
-                           timeout=25, encoding="utf-8", errors="replace")
+                           timeout=25, encoding="utf-8", errors="replace", creationflags=0x08000000)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except subprocess.TimeoutExpired:
         return 124, "ТАЙМАУТ 25 с"

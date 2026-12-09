@@ -707,6 +707,85 @@ def kilo_step(con, sid):
         return t.get("input") or 0, cache.get("read") or 0, (d.get("limit") or {}).get("context") or KILO_LIMIT_DEFAULT
     return None
 
+def kilo_calls(con, sid, limit=WINDOW):
+    # 09.12.2026: последние tool-вызовы главной сессии Kilo (part.type=tool):
+    # ключ tool+input (для tool-loop) и текст state.error (для error/fail-loop).
+    rows = con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid DESC LIMIT ?",
+                       (sid, limit * 4)).fetchall()
+    calls = []
+    for (raw,) in rows:
+        s = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
+        if '"type":"tool"' not in s.replace(" ", ""):
+            continue
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        st = d.get("state") or {}
+        key = "%s:%s" % (d.get("tool") or "?",
+                         json.dumps(st.get("input") or {}, sort_keys=True, ensure_ascii=False)[:200])
+        err = st.get("error") if st.get("status") == "error" else None
+        calls.append((key, str(err) if err else ""))
+        if len(calls) >= limit:
+            break
+    calls.reverse()
+    return calls
+
+def kilo_loop(con, sid):
+    # Детекция петель главной Kilo-сессии теми же порогами, что Cline-контур:
+    # tool-loop / error-loop / fail-loop / text-loop / aborted.
+    calls = kilo_calls(con, sid)
+    if len(calls) >= 2:
+        by = {}
+        for k, e in calls:
+            if e:
+                by[k] = by.get(k, 0) + 1
+        for k, c in by.items():
+            if c >= THRESHOLD:
+                return ("tool-loop", c)
+        sigs = {}
+        for k, e in calls:
+            if e:
+                g = err_signature(e)
+                sigs[g] = sigs.get(g, 0) + 1
+        for g, c in sigs.items():
+            if c >= ERR_SIG_THRESHOLD:
+                return ("error-loop", c)
+        fails = sum(1 for k, e in calls if e)
+        if fails >= FAIL_THRESHOLD:
+            return ("fail-loop", fails)
+    texts = []
+    for (raw,) in con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid DESC LIMIT 40",
+                              (sid,)).fetchall():
+        s = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
+        if '"type":"text"' not in s.replace(" ", ""):
+            continue
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        t = norm(d.get("text") or "")
+        if len(t) >= 20:
+            texts.append(t)
+        if len(texts) >= TXT_WINDOW:
+            break
+    if texts:
+        top = max(texts.count(x) for x in set(texts))
+        if top >= TXT_REPEAT:
+            return ("text-loop", top)
+    for (raw,) in con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid DESC LIMIT 20",
+                              (sid,)).fetchall():
+        s = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        if d.get("type") == "step-finish" and str(d.get("reason") or "").lower() == "aborted":
+            return ("aborted", 0)
+        if d.get("type") == "tool" and "aborted" in str((d.get("state") or {}).get("error") or "").lower():
+            return ("aborted", 0)
+    return None
+
 def once(state, key, sig, line):
     if state.get(key) == sig:
         return
@@ -731,6 +810,13 @@ def kilo_pass(last):
             t = kilo_step(con, sid)
             if t is None:
                 continue
+            # Петли проверяем независимо от % окна — только для активных сессий (RECENT_SEC).
+            if upd >= now - RECENT_SEC * 1000:
+                lp = kilo_loop(con, sid)
+                if lp:
+                    kind, cnt = lp
+                    once(state, "loop|" + sid, "%s|%s" % (kind, cnt),
+                         "[ПЕТЛЯ KILO | Задача: %s | dir: %s | kind=%s (повторов %d)]" % (title or sid, directory, kind, cnt))
             pct = int((t[0] + t[1]) * 100 / t[2])
             if pct < PCT_DOWNSHIFT:
                 continue

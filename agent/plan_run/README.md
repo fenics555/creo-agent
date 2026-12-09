@@ -1,93 +1,73 @@
-# PLAN_RUN — ПЛАНЫ ЗАДАЧ `plan.json` → ИСПОЛНЕНИЕ ПО ШАГАМ (класс Ж, волна 8, V1)
+# plan_run — Планы задач: единый plan.json и исполнение по шагам (plan_run)
 
-**Этап 6 плана.** До сих пор планы живут внутри инструментов. Теперь есть **один формат**
-и **исполнение плана по кнопке** с журналом шагов.
+## Назначение и принцип работы движка
 
-## С чего начать новой ноге
-1. Прогнать приёмку: `python -X utf8 dev\vol8_check.py` (из `D:\AI\tools\agent`).
-2. Регресс: `python -X utf8 checks.py`, `dev\win_check.py`, `dev\skills_check.py`.
-3. План строит `batch_params\plan.py`; перевод в единый вид — `plan_fmt.from_batch_params`.
+Паспорт tool.json (класс Ж), движок runner.py (tool.json:9), окно gui.py. Формат плана:
+шаг = n·what·where·args·risk·rollback·verdict; rollback обязателен (plan_fmt.py:35); план
+проверяется до исполнения (`plan_fmt.validate`, plan_fmt.py:62). Исполнитель знает операции,
+не инструменты: `set_param`, `rename_model` (runner.py:116); запись — только доказанным путём
+`batch_params\apply` (runner.py:159), своего вызова CREOSON нет. СТОП — первым, до цикла
+(runner.py:128); без approve — RC 3 (runner.py:145); щит «только копия» сверяет активную
+модель по полному пути — RC 4 (runner.py:179-186); нет CREOSON — честный RC 2
+(runner.py:164-168); dry_run — проба (runner.py:150). RC-карта: tool.json:28-30. API-поток
+поднимается в окне (gui.py:190-195).
 
-## ФОРМАТ ОДНОГО ШАГА
-| Поле | Что значит |
+## Состав файлов
+
+| Файл | Роль |
 |---|---|
-| `n` | номер шага, сквозной |
-| `what` | ЧТО делаем (имя операции, напр. `set_param`) |
-| `where` | ГДЕ — **полный путь** цели |
-| `args` | аргументы операции |
-| `risk` | РИСК: `read` (не пишет) · `write` (пишет) · `destructive` |
-| `rollback` | КАК ОТКАТИТЬ — **обязателен** |
-| `verdict` | что показала разведка: `change` / `same` / `miss` / `read_fail` |
+| tool.json | паспорт: inputs (14-20), outputs (22), rc (28-30), settings пуст (24) |
+| runner.py | движок: run_plan (119), exec_step (52), write_report (204), main (228) |
+| plan_fmt.py | формат: validate (62), from_bp (93), load_plan (138), brief (151) |
+| gui.py | окно ui_common: таблица approve/dry_run (63-69), старт API-потока (190-195) |
+| plan_run_api.py | каркас API: реестр add (81), транспорт api\in|out (22), цикл (108), спец-обработчики schema/ping (160-165), флаг apply (169-171) |
+| plan_run_api_adapter.py | боевые команды: обработчики (58-127), сборка build_api (134-152) |
+| run.bat | CLI-рука: `python -X utf8 plan_run\runner.py %*` (run.bat:6) |
+| plan_run_gui.bat | оконная рука: `python -X utf8 gui.py` (plan_run_gui.bat:5) |
+| .gitignore | gui_settings.json (2), api/in/ api/out/ (6-7) |
+| api\in\, api\out\ | папки транспорта, создаются на месте |
 
-Закон: `plan_version` = 1; шаг без `what`, `where`, понятного `risk` и `rollback` —
-**битый план**, он не исполняется, а отвергается с перечислением ошибок.
+## Настройки (settings\settings.json)
 
-| Риск | Что делает | Как проверяется |
-|---|---|---|
-| `read` | не пишет | идёт в журнал |
-| `write` | пишет | **по файлу на диске** |
-| `destructive` | разрушает | по файлу на диске |
+Честно: settings в tool.json пуст (tool.json:24) — файла settings\settings.json нет,
+группа B не работает. .gitignore:2 упоминает gui_settings.json, но ни один файл папки
+его не читает; таблица окна (gui.py:63-69) — не settings-ключи.
 
-Исполнитель знает операции, а не инструменты: `set_param`, `rename_model`.
-Каждая ветка зовёт доказанный путь дома. Неизвестная операция — честный отказ.
+CLI-входы tool.json (inputs):
 
-## ГЛАВНОЕ ПРАВИЛО КЛАССА Ж
-1. **План — отдельно, исполнение — отдельно.** План читается и проверяется **без Creo**.
-2. **Согласие обязательно**: без `approve=1` — RC 3, шаги не начались.
-3. **СТОП проверяется первым**, до цикла: нажат до начала — не начинаем вообще.
-4. **Щит «только копия»**: активная модель сверяется **по полному пути** (инцидент
-   `din439`, 03.10.2026). Не совпало — RC 4 и стоп.
-5. **Нет CREOSON — честный отказ RC 2**, а не «прогон успешен».
+| Ключ | Тип | По умолчанию | На что влияет |
+|---|---|---|---|
+| plan_json | path | (пусто) | файл плана: main читает/проверяет (runner.py:231-240) |
+| approve | bool | 0 | согласие: без него RC 3 (runner.py:145); в окне «да» (gui.py:151) |
+| dry_run | bool | 1 | проба без записи (runner.py:150); в окне (gui.py:155) |
 
-## ТРИ РУКИ
-| Рука | Запуск | Что делает |
-|---|---|---|
-| CLI | `plan_run\run.bat <plan.json> [--approve] [--dry_run]` | исполняет план, журнал, отчёт |
-| Окно | `plan_run\plan_run_gui.bat` | список шагов, риск, ВЫПОЛНИТЬ, СТОП, журнал |
-| Агент | `plan_build`, `plan_run`, `plan_report` | то же |
-| Разбор | `plan_run\plan_fmt.py <plan.json>` | показать и проверить план |
+## Команды API и CLI (группы A–E)
 
-## RC
-| Код | Значит |
-|---|---|
-| 0 | выполнено (или проба `--dry_run`) |
-| 1 | часть шагов не вышла — смотри отчёт |
-| 2 | нет CREOSON или план не прошёл проверку |
-| 3 | нет согласия — шаги не начались |
-| 4 | щит: активна не та модель |
+Зарегистрировано: build_api (plan_run_api_adapter.py:137-151) + спец-обработчики каркаса.
+Write — [W], нужен `"apply": true` (plan_run_api.py:169-171).
 
-## ГДЕ ПИШЕТ
-- Журнал шагов: `D:\AI\log\plans\plan_run.log` (одна строка на шаг).
-- Отчёты: `D:\AI\log\reports\REPORT_plan_run_*.md`.
-- Файлы планов: `D:\AI\log\plans\plan_*.json`.
+- **A_жизнь**: `ping` (plan_run_api.py:163-165), `schema` (160-162), `status` (adapter:137)
+- **B_настройки**: ничего не зарегистрировано — settings пуст (settings_set в
+  plan_run_api.py:37 — только docstring-пример)
+- **C_база**: `db_info`/`db_stats`/`db_view`/`db_query` (adapter:145-148), `db_export` [W]
+  (149), `db_backup` [W] (150), `db_doctor` [W] (151) — все: честный отказ «локальной БД
+  нет» (_h_db_no, adapter:131-132)
+- **D_логи**: `log_list` (142), `log_tail` (143-144) — читают `<папка программы>\log`
+  (adapter:53-54), не журнал движка (runner.py:32); `window_state` не зарегистрирован
+- **E_операции**: `validate` read (138), `from_bp` read (139), `run` [W] (140-141);
+  `preview`/`apply`/`execute` не зарегистрированы — `"apply": true` это флаг write-пропуска
+  (plan_run_api.py:169-171), не команда
 
-## КОНТРАКТЫ CREOSON, доказанные живой записью 03.10.2026 (волна 8)
-1. **`parameter:set` не берёт стем без расширения** — дословно `Error: Invalid File Name`.
-   Берёт имя с расширением **или полный путь**. Раньше код передавал стем.
-2. **`parameter:set` меняет только сессию.** Без `file:save` на диске ничего нет.
-   Сохранение встроено в шаг (поле `save`, по умолчанию да).
-3. **`rename_tools` работает в рабочей папке Creo и принимает ТОЛЬКО имя**, не путь.
-   С абсолютным путём отвечает `новое имя: латиница/цифры/_-`.
-4. **Успех rename проверяется по диску, а не по тексту ответа:** его отказ не
-   содержит слов «ошибка», и фильтр по словам давал ложный успех (RC 0 без файла).
+CLI (tool.json:13): `runner.py <plan.json> [--approve] [--dry_run]`.
 
-## ЧЕГО НЕ ДЕЛАЕТ
-- Не выдумывает свой вызов CREOSON: запись идёт доказанным путём `batch_params\apply`.
-- Не трогает витрину (`app.js`, `http_handlers.py`).
-- Не поднимает Creo сам: мёртвый стек — это отказ с кодом.
+## Живые примеры через ctl.py
 
+Подкоманды моста: status/list/settings/db/logs/export/run (ctl.py:396); validate/from_bp/
+log_list/log_tail мостом не передаются. Достижимы (по регистрации адаптера):
 
----
+```
+python D:\AI\tools\agent\ctl.py sub status plan_run
+python D:\AI\tools\agent\ctl.py sub run plan_run '{"plan":{"plan_version":1,"kind":"x","steps":[{"n":1,"what":"set_param","where":"x.prt","risk":"write","rollback":"копия"}],"total":1},"dry_run":true,"apply":true}'
+```
 
-## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
-
-**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — plan_run исполняет её
-**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
-
-- **Каркас:** `plan_run_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
-- **Адаптер:** `plan_run_api_adapter.py` — **6 команд**: `status`, `validate` (проверка плана, read),
-  `from_bp` (план из batch_params, read), `run` (**write**: нужен `apply`; требует CREOSON/Creo), `log_list`, `log_tail`.
-- **Окно:** API-поток поднимается в `gui.py` (`__main__`) — вкладка не нужна (программа класс Ж, оконная ручка одна).
-- **Безопасность:** `validate`/`from_bp` — read (Creo не нужен); `run` — только с `apply:true` и при живом Creo.
-- **Пример:** `{"cmd": "validate", "plan": {...}}`; `{"cmd": "run", "plan": {...}, "dry_run": true, "apply": true}`.
-- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_pr_live.py` → `PROBE_PR_LIVE OK (8/8)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
+Ссылки: SKILL_api.md, закон §§.

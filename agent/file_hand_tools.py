@@ -25,7 +25,7 @@ def _bak(p):
 
 def _compile(p):
     if not p.lower().endswith(".py"): return True, ""
-    r = subprocess.run([sys.executable, "-m", "py_compile", p], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "py_compile", p], capture_output=True, text=True, creationflags=0x08000000)
     return r.returncode == 0, (r.stderr or "")[:500]
 
 def tool_fs_list(path=AG, mask="*"):
@@ -121,7 +121,7 @@ def _bak(p):
 
 def _compile(p):
     if not p.lower().endswith(".py"): return True, ""
-    r = subprocess.run([sys.executable, "-m", "py_compile", p], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "py_compile", p], capture_output=True, text=True, creationflags=0x08000000)
     return r.returncode == 0, (r.stderr or "")[:500]
 
 def tool_fs_list(path=AG, mask="*"):

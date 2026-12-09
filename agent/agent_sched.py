@@ -32,7 +32,7 @@ def _scheduler():
                 import draft_tools
                 log(draft_tools.tool_drafts_build())
               elif t == "check":
-                subprocess.run([sys.executable, r"D:\AI\tools\agent\dev\skills_check.py"], cwd=r"D:\AI\tools\agent")
+                subprocess.run([sys.executable, r"D:\AI\tools\agent\dev\skills_check.py"], cwd=r"D:\AI\tools\agent", creationflags=0x08000000)
             except Exception as e:
               log("night %s err: %s" % (t, e))
             else:

@@ -31,7 +31,7 @@ def main():
         f.write(head)
         f.flush()
         try:
-            r = subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, shell=False)
+            r = subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT, shell=False, creationflags=0x08000000)
             code = r.returncode
         except Exception as e:
             f.write("ОШИБКА ЗАПУСКА: %s\n" % e)

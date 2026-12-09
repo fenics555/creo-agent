@@ -21,7 +21,7 @@ def purge_preview(root, keep):
   cmd = [sys.executable, "purge_versions.py", "--root", root, "--keep", str(keep), "--preview"]
   try:
     # Assuming output is JSON or we parse it
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", creationflags=0x08000000)
     if res.stdout.strip():
       return json.loads(res.stdout)
     return {"error": "нет данных для показа"}

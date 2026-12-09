@@ -114,12 +114,12 @@ def db_state(verbose=0):
 
 
 def db_index_models():
-  subprocess.Popen([sys.executable, "-c", "import scanner; scanner.scan_models()"], cwd=AGENT_DIR)
+  subprocess.Popen([sys.executable, "-c", "import scanner; scanner.scan_models()"], cwd=AGENT_DIR, creationflags=0x08000000)
   return {"msg": "скан 3D-моделей запущен в фоне; состояние — db_state или models_stats"}
 
 
 def db_index_kb():
-  subprocess.Popen([sys.executable, "-c", "import scanner; scanner.index_all()"], cwd=AGENT_DIR)
+  subprocess.Popen([sys.executable, "-c", "import scanner; scanner.index_all()"], cwd=AGENT_DIR, creationflags=0x08000000)
   return {"msg": "переиндексация базы знаний запущена в фоне; состояние — db_state или index_state"}
 
 

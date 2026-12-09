@@ -74,7 +74,7 @@ def tool_skills_map(domain="", find="", rebuild=False, **kw):
         import subprocess, sys
         r = subprocess.run([sys.executable, str(core.BASE / "agent" / "dev" / "skills_charge.py")],
                            capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           cwd=str(core.BASE / "agent"), timeout=180)
+                           cwd=str(core.BASE / "agent"), timeout=180, creationflags=0x08000000)
         return "карта пересобрана:\n" + (r.stdout or "") + (r.stderr or "")
     p = REPO / "SKILL_CHARGE.md"
     if not p.exists():

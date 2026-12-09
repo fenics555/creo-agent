@@ -36,8 +36,23 @@ def sf(sid, inp, cr):
     con.execute("INSERT INTO part (message_id, session_id, data) VALUES (?,?,?)", ("m", sid, json.dumps({"type": "step-finish", "tokens": {"input": inp, "cache": {"read": cr}}, "limit": {"context": 262144}})))
 def toolp(sid, name, inp):
     con.execute("INSERT INTO part (message_id, session_id, data) VALUES (?,?,?)", ("m", sid, json.dumps({"type": "tool", "tool": name, "state": {"input": inp}})))
+def errp(sid, name, inp, msg):
+    con.execute("INSERT INTO part (message_id, session_id, data) VALUES (?,?,?)",
+                ("m", sid, json.dumps({"type": "tool", "tool": name,
+                                       "state": {"status": "error", "input": inp, "error": msg}})))
+def txtp(sid, text):
+    con.execute("INSERT INTO part (message_id, session_id, data) VALUES (?,?,?)",
+                ("m", sid, json.dumps({"type": "text", "text": text})))
+def reasonp(sid, why):
+    con.execute("INSERT INTO part (message_id, session_id, data) VALUES (?,?,?)",
+                ("m", sid, json.dumps({"type": "step-finish", "reason": why,
+                                       "tokens": {"input": 10, "cache": {"read": 0}},
+                                       "limit": {"context": 262144}})))
 rows = [("r72", None, "TEST72", "PROBA", now, None),
         ("r85", None, "TEST85", "PROBA", now, None),
+        ("rloop", None, "TESTLOOP", "PROBA", now, None),
+        ("rtext", None, "TESTTEXT", "PROBA", now, None),
+        ("rabort", None, "TESTABORT", "PROBA", now, None),
         ("subloop", "r85", "3x одинаковые tool", "PROBA", now - (lw.STALL_SEC + 60) * 1000, None),
         ("subhang", "r72", "stale tool без step-finish", "PROBA", now - (lw.STALL_SEC + 60) * 1000, None),
         ("subdone", "r72", "завершён", "PROBA", now - (lw.STALL_SEC + 60) * 1000, None)]
@@ -49,6 +64,15 @@ for i in range(3):
     toolp("subloop", "read", "same.json")
 sf("subdone", 100, 0)
 toolp("subhang", "read", "x.json")
+# 09.12.2026: петли ГЛАВНОЙ Kilo-сессии (новый контур kilo_loop).
+sf("rloop", 10, 0)
+for _ in range(2):
+    errp("rloop", "read", {"filePath": "same.json"}, "File not found: same.json")
+sf("rtext", 10, 0)
+for _ in range(3):
+    txtp("rtext", "Повторяющийся текст ответа агента, петля")
+sf("rabort", 10, 0)
+reasonp("rabort", "aborted")
 con.commit()
 
 # Cline-заготовки: s72 — через api_conversation_history.json (факт: его нет в живых — путь теста),
@@ -71,6 +95,9 @@ checks = [
     ("Kilo hang subagent", "subhang" in inbox or "stale tool" in inbox),
     ("Завершённый НЕ спамит", "subdone" not in inbox),
     ("Kilo АВТОСТАРТ", "ESTAFETA_STRESS.md" in inbox),
+    ("Kilo главный tool-loop", "ПЕТЛЯ KILO" in inbox and "tool-loop" in inbox and "TESTLOOP" in inbox),
+    ("Kilo главный text-loop", "text-loop" in inbox and "TESTTEXT" in inbox),
+    ("Kilo главный aborted", "aborted" in inbox and "TESTABORT" in inbox),
 ]
 lw.SESSION_ID = "s72"
 lw.cline_window(last)

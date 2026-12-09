@@ -491,7 +491,7 @@ def stop():
     if not pid or not _pid_alive(pid):
         return {"stopped": False, "reason": "stale-лок PID %s (владелец мёртв)" % pid}
     import subprocess
-    r = subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True)
+    r = subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, text=True, creationflags=0x08000000)
     good = r.returncode == 0
     return {"stopped": good, "pid": pid,
             "reason": "остановлен" if good else (r.stderr or r.stdout or "taskkill fail")}

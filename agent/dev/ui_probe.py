@@ -144,7 +144,7 @@ BAK36 = os.path.join(ROOT, "data", "backup", "pre_fix36_index.html.bak")
 
 def check_js_syntax():
     if shutil.which("node"):
-        r = subprocess.run(["node", "--check", APPJS], capture_output=True, text=True)
+        r = subprocess.run(["node", "--check", APPJS], capture_output=True, text=True, creationflags=0x08000000)
         if r.returncode != 0:
             log_fail("node --check failed: " + (r.stderr or r.stdout)[:300])
         log_pass("JS syntax: node --check app.js")
@@ -250,7 +250,7 @@ def check_subprograms():
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(js)
     if shutil.which("node"):
-        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
+        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True, creationflags=0x08000000)
         if r.returncode != 0:
             log_fail("subprograms.html: node --check inline-JS failed: " + (r.stderr or r.stdout)[:300])
         log_pass("subprograms.html: node --check inline-JS PASS")

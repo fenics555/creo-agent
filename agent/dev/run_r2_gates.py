@@ -53,7 +53,7 @@ for name, cwd in cmds:
         errors="replace",
         timeout=60,
         env=ENV,
-    )
+     creationflags=0x08000000)
     out = (proc.stdout or "") + ("\nSTDERR\n" + proc.stderr if proc.stderr else "")
     out = out.strip().replace("|", "/").replace("\n", "<br>")
     lines.append("| %s | %d | %s |" % (name, proc.returncode, out))

@@ -3,7 +3,7 @@ import re, subprocess, datetime
 import core
 def _git(args):
     try:
-        r = subprocess.run(["git"] + args, cwd=str(core.REPO), capture_output=True, text=True, timeout=180)
+        r = subprocess.run(["git"] + args, cwd=str(core.REPO), capture_output=True, text=True, timeout=180, creationflags=0x08000000)
         return (r.stdout or r.stderr).strip()[:800] or "ок"
     except Exception as e: return "git ошибка: %s" % e
 def tool_fleet_pull(**kw): return _git(["pull", "--rebase"])

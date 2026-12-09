@@ -38,7 +38,7 @@ def _load():
 def _pid_alive(pid):
     try:
         out = subprocess.run(["tasklist", "/FI", "PID eq %d" % int(pid)],
-                             capture_output=True, text=True, timeout=15)
+                             capture_output=True, text=True, timeout=15, creationflags=0x08000000)
         return str(int(pid)) in (out.stdout or "")
     except Exception:
         return False
@@ -209,7 +209,7 @@ def prog_run(prog_id="", args="", **kw):
     lf = _logfile(p)
     wrapper = [sys.executable, str(AGENT / "dev" / "prog_runner.py"), p["id"], cwd, str(lf)] + cmd
     try:
-        pr = subprocess.Popen(wrapper, cwd=str(AGENT))
+        pr = subprocess.Popen(wrapper, cwd=str(AGENT), creationflags=0x08000000)
     except Exception as e:
         return "не удалось запустить «%s»: %s" % (p["title"], e)
     return ("«%s» запущена в фоне (PID %d). Смотреть: prog_state prog_id=%s; файл запуска: %s"

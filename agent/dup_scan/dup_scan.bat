@@ -6,5 +6,5 @@ rem  БЕЗ --apply ничего не меняет. С --apply лишние ко
 rem ============================================================================
 setlocal
 cd /d "%~dp0"
-python -X utf8 "%~dp0dup_scan.py" %*
-exit /b %ERRORLEVEL%
+start "" /wait pythonw.exe -X utf8 "%~dp0dup_scan.py" %* >> "%~dp0dup_scan.log" 2>&1
+exit /b 0

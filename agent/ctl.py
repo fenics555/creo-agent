@@ -131,6 +131,18 @@ def start_agent():
   _spawn([_PYW, "agent.py"], AG, "agent")
 
 
+def start_loop_watch():
+  # 09.12.2026 (владелец): автозапуск сторожа петель вместе с домом.
+  # Дубли отсекает встроенный acquire_lock сторожа (log\urn\cline\loop_watch.lock),
+  # поэтому повторный `ctl.py up`/`restart` не плодит экземпляры.
+  bat = AG + r"\loop_watch\loop_watch_hide.bat"
+  if not os.path.exists(bat):
+    log("сторож петель: loop_watch_hide.bat не найден — пропуск")
+    return
+  _spawn(["cmd", "/c", bat], AG, "loop_watch")
+  log("сторож петель: запуск loop_watch_hide.bat (второй экземпляр выйдет по lock)")
+
+
 def verify_agent():
   """Приёмка подъёма агента (живая проверка 02.10.2026). Долг Б10 из отчёта
   «после ctl up порт пропадал» НЕ воспроизводится (2 прогона подряд — порт держится),
@@ -198,6 +210,7 @@ def up(browser=False):
     else:
       log("ВНИМАНИЕ: агент не поднялся за 60 сек")
       log("хвост вывода агента: %s" % agent_stderr_tail())
+  start_loop_watch()
   if browser:
     webbrowser.open("http://127.0.0.1:%d" % _panel_port())
 

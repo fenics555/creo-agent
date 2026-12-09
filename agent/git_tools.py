@@ -4,7 +4,7 @@ import subprocess
 import core
 def _run(args):
     try:
-        r = subprocess.run(["git"] + args, cwd=str(core.REPO), capture_output=True, text=True, timeout=120)
+        r = subprocess.run(["git"] + args, cwd=str(core.REPO), capture_output=True, text=True, timeout=120, creationflags=0x08000000)
         return (r.stdout or r.stderr).strip()[:800] or "ок"
     except Exception as e:
         return "git ошибка: %s" % e

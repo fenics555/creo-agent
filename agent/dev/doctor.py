@@ -59,7 +59,7 @@ if not port_open(8080) and os.path.exists(newrun):
         shutil.copy2(os.path.join(BAK, "pre_d12b_Z_creostart.bat"), ZBAT)
         print("контрольный подъём провален, Z-батник откачен"); sys.exit(1)
 print("порт 8080:", "жив" if port_open(8080) else "мёртв (креосон поднимется при следующем CREO-START)")
-r = subprocess.run([os.path.join(AG, "GIT_SYNC.bat")], capture_output=True, text=True, cwd=r"D:\AI\tools")
+r = subprocess.run([os.path.join(AG, "GIT_SYNC.bat")], capture_output=True, text=True, cwd=r"D:\AI\tools", creationflags=0x08000000)
 print("GIT_SYNC:", (r.stdout or r.stderr).strip()[:150] or "тихо")
 print("--- цитаты живого батника после правки ---")
 for l in open(ZBAT, encoding="utf-8", errors="replace"):

@@ -3,5 +3,5 @@ rem db_profile - API-server launch (class B: no window, console keeps the API th
 rem The API reads JSON commands from api\in\ and writes answers to api\out\.
 rem Close this window (or Ctrl+C) to stop the API.
 cd /d "%~dp0"
-python.exe "%~dp0db_profile_api_server.py"
-pause
+start "" pythonw.exe -X utf8 "%~dp0db_profile_api_server.py" >> "D:\AI\log\db_profile_api.log" 2>&1
+exit /b

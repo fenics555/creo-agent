@@ -68,7 +68,7 @@ def _from_registry():
     """2) Реестр PTC (то, что умел creo_pdf_env.py)."""
     try:
         p = subprocess.run(["reg", "query", REG_KEY, "/s"],
-                           capture_output=True, text=True, timeout=20)
+                           capture_output=True, text=True, timeout=20, creationflags=0x08000000)
         out = p.stdout or ""
     except Exception:
         return None, None, "реестр не прочитан"

@@ -6,5 +6,5 @@ rem  Нужен Python в PATH. Для экспорта PDF — запущенн
 rem ============================================================================
 title CREO PDF — окно
 cd /d "%~dp0"
-python creo_pdf_gui.py
-if errorlevel 1 pause
+start "" pythonw.exe -X utf8 "%~dp0creo_pdf_gui.py" %*
+exit /b
