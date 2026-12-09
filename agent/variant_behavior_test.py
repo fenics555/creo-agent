@@ -9,7 +9,7 @@ DC = os.path.join(ROOT, "doctrine_check.py")
 COVER = {
     "R1_powershell_Command": ["-Command", "powershell", ".ps1", "-File"],
     "R2_read_truncated": ["Get-Item", "байт", "строк", "диапазон", "Length"],
-    "R3_editor_already_exists": ["old_text", "SKILL_edit_gotchas", "якор"],
+    "R3_editor_already_exists": ["old_text", "SKILL_core_edit_gotchas", "якор"],
     "R4_recursive_scan": ["-Recurse", "рекурс", "глубин", "-Depth"],
     "R5_getcontent_no_encoding": ["-Encoding"],
 }

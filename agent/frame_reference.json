@@ -4,7 +4,7 @@
   "version": 1,
   "date": "07.12.2026",
   "trigger": "UP-017 (прямое слово владельца 07.12.2026), PLAN_SUBPROGRAMS_PANEL.md, Этап 1",
-  "law_refs": ["CORE/SKILL_api.md §«ЗАКОН ДОМА»", "tool_contract.py", "SKILL_recon.md §0-§2", "SKILL_edit_gotchas.md §0"],
+  "law_refs": ["CORE/SKILL_core_api.md §«ЗАКОН ДОМА»", "tool_contract.py", "CORE/SKILL_core_recon.md §0-§2", "CORE/SKILL_core_edit_gotchas.md §0"],
   "unit": "подпрограмма = папка с tool.json; фактическая база: 27 папок, 1136 файлов, 47134381 B (44.95 MB) — evidence leg10_step1b_size_metrics_result.txt",
   "layer_rule": "каркас СВОЙ у каждой программы; общий модуль запрещён; дублирование ~9 KB = осознанная плата за переносимость",
   "layout": {
