@@ -181,20 +181,24 @@ def build(check_only=False, engine_mod=None):
                         _has = 1
             has_media = _has
             nrows.append((_mm, kind, folder, path, size, vol, mat, creo, rev,
-                          down.get(mm, 0), up.get(mm, 0), has_media))
+                          down.get(mm, 0), up.get(mm, 0), has_media,
+                          "creo", "real", "unverified"))
         con.executemany(
             "INSERT OR REPLACE INTO %s (model,kind,folder,path,size,volume,material,creo,rev,"
-            "n_down,n_up,has_media) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)" % NODES, nrows)
+            "n_down,n_up,has_media,system,confidence,status) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)" % NODES, nrows)
         res["nodes"] = len(nrows)
 
         erows = [(_cm(e["from"]) or "", _cm(e["to"]) or "", e["kind"], e["dir"], e.get("origin", "real"),
-                  int(e.get("qty") or 1), e.get("channel", "")) for e in edges_raw]
+                  int(e.get("qty") or 1), e.get("channel", ""), e.get("status") or ("built" if e.get("origin") == "built" else "unverified"),
+                  e.get("system") or "creo", e.get("confidence") or ("built" if e.get("origin") == "built" else "real"))
+                 for e in edges_raw]
         erows = [r for r in erows if r[0] and r[1] and r[0] != r[1]]   # V193: канон + без пустых/петель
         _seen_e = set()
         erows = [r for r in erows if not (r in _seen_e or _seen_e.add(r))]
         con.executemany(
-            'INSERT INTO %s ("from","to",kind,dir,origin,qty,channel) VALUES (?,?,?,?,?,?,?)' % EDGES,
-            erows)
+            'INSERT INTO %s ("from","to",kind,dir,origin,qty,channel,status,system,confidence) '
+            'VALUES (?,?,?,?,?,?,?,?,?,?)' % EDGES, erows)
         res["edges"] = len(erows)
         for e in edges_raw:
             res["by_kind"][e["kind"]] = res["by_kind"].get(e["kind"], 0) + 1

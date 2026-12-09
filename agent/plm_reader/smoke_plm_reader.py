@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 r"""smoke_plm_reader.py — Э3 (V225): дымовая проверка plm_reader, точка входа для агента-ноги.
 
 Headless: БЕЗ Tk-окон, БЕЗ Z:, БЕЗ боевой базы — всё пишется только в %TEMP%\kilo\smoke_e3.
@@ -49,13 +49,14 @@ def check_db():
     try:
         jm = con.execute("PRAGMA journal_mode").fetchone()[0]
         bt = con.execute("PRAGMA busy_timeout").fetchone()[0]
-        tables = sorted(r[0] for r in con.execute(
+        tables_all = sorted(r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))
+        tables = [t for t in tables_all if not t.startswith("plm_search")]
         idx = [r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='index' AND name LIKE 'ix_%'")]
-        ok = (jm == "wal" and bt == 5000 and len(tables) == 32
+        ok = (jm == "wal" and bt == 5000 and len(tables) == 33
               and "media" in tables and len(idx) > 20)
-        report("1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)", ok,
+        report("1. БД: fresh temp-база (wal + busy_timeout + 33 таблицы + индексы ix_)", ok,
                "journal=%s busy=%d tables=%d ix=%d" % (jm, bt, len(tables), len(idx)))
     finally:
         try:
@@ -254,12 +255,12 @@ def check_migrate_versions():
     a_moved = not os.path.isfile(os.path.join(mbase, "media", "a.jpg"))
     b_kept = os.path.isfile(os.path.join(mbase, "media", "b.jpg"))
     urn_ok = os.path.isdir(os.path.join(mbase, "urn_legacy_previews"))
-    ok = (sv == 5 and has_media and bool(ra) and ra[0] > 0
+    ok = (sv == 7 and has_media and bool(ra) and ra[0] > 0
           and rb == 0 and a_moved and b_kept and urn_ok)
     report(check_migrate_versions.label, ok,
-           "schema=%s media=%s A_blob=%s B_rows=%s A→урна=%s B_цел=%s v3→v5=%s" % (
+           "schema=%s media=%s A_blob=%s B_rows=%s A→урна=%s B_цел=%s v3→v7=%s" % (
                sv, has_media, (ra[0] if ra else None), rb, a_moved, b_kept,
-               "ok" if (sv == 5 and has_media) else "FAIL"))
+               "ok" if (sv == 7 and has_media) else "FAIL"))
 
 
 def check_bridges():
@@ -323,12 +324,12 @@ def check_bridges():
            "CLI=%s API=%s UI=%s HTTP=%s %s" % (cli_ok, api_ok, ui_ok, http_ok, note))
 
 
-check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)"
+check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 33 таблицы + индексы ix_)"
 check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · snapshots не тронута · идемпотентность"
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
 check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
 check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
-check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v5, "
+check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v7, "
                                 "media создана, BLOB записан, отработанное в урну, неверифицированное цело")
 check_bridges.label = ("7. Мосты plm_db_worker: CLI + файловый API + UI + HTTP "
                        "(/api/db_worker/diagnose|run)")

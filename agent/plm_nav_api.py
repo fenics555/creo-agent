@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from web import auth
@@ -182,7 +183,10 @@ def _edge_rows(con, model, direction, depth, f):
                 nodes[peer] = card
                 edges.append({"from": d.get("from"), "to": d.get("to"), "kind": k,
                               "dir": d.get("dir"), "origin": d.get("origin"),
-                              "qty": d.get("qty") or 1, "channel": ch})
+                              "qty": d.get("qty") or 1, "channel": ch,
+                              "status": d.get("status") or "unverified",
+                              "system": d.get("system") or "creo",
+                              "confidence": d.get("confidence") or "real"})
                 if peer.upper() not in seen:
                     seen.add(peer.upper())
                     next_frontier.append(peer)
@@ -356,7 +360,8 @@ def facets(f=None):
     """Живые счётчики фильтров (кэш 30 с)."""
     f = f or {}
     key = json.dumps({k: f.get(k) for k in ("hide_service", "hide_mentions", "hide_built",
-                                             "hide_fasteners", "hide_singles", "channels", "kinds")},
+                                             "hide_fasteners", "hide_singles", "channels", "kinds",
+                                             "statuses", "q", "model", "depth")},
                      sort_keys=True, ensure_ascii=False)
     now = time.time()
     hit = _FACET_CACHE.get(key)
@@ -524,6 +529,170 @@ def _rebuild_fts():
             con.close()
     except Exception:
         pass
+
+
+def occurrences(model):
+    model = _safe_model(model)
+    con = _con()
+    try:
+        rows = [dict(r) for r in con.execute(
+            "SELECT parent, child, instance_path, refset, load_state, SUM(qty) AS qty, "
+            "MAX(transform) AS transform, MAX(source) AS source FROM occurrences "
+            "WHERE parent=? COLLATE NOCASE OR child=? COLLATE NOCASE "
+            "GROUP BY parent, child, instance_path, refset, load_state "
+            "ORDER BY parent, child LIMIT 1000", (model, model)).fetchall()]
+        if not rows:
+            rows = [{"parent": r[0], "child": r[1], "instance_path": r[0] + ">" + r[1],
+                     "refset": "", "load_state": "", "qty": r[2] or 1,
+                     "transform": "", "source": "links"}
+                    for r in con.execute(
+                        "SELECT parent, child, SUM(COALESCE(qty,1)) FROM links WHERE parent=? COLLATE NOCASE "
+                        "AND (origin IS NULL OR origin<>'built') GROUP BY parent, child "
+                        "ORDER BY child LIMIT 1000", (model,)).fetchall()]
+        for r in rows:
+            r["refset"] = r.get("refset") or "—"
+            r["load_state"] = r.get("load_state") or "—"
+            r["instance_path"] = r.get("instance_path") or "—"
+        return {"ok": True, "model": model, "items": rows, "total": len(rows)}
+    finally:
+        con.close()
+
+
+def variants(model):
+    model = _safe_model(model)
+    con = _con()
+    try:
+        rows = []
+        try:
+            rows += [dict(r) for r in con.execute(
+                "SELECT generic, instance, params, source, 'family' AS via FROM family "
+                "WHERE generic=? COLLATE NOCASE OR instance=? COLLATE NOCASE LIMIT 500",
+                (model, model)).fetchall()]
+        except sqlite3.Error:
+            pass
+        try:
+            rows += [dict(r) for r in con.execute(
+                "SELECT parent AS generic, child AS instance, '' AS params, source, 'links' AS via "
+                "FROM links WHERE source='family' AND (parent=? COLLATE NOCASE OR child=? COLLATE NOCASE) "
+                "LIMIT 500", (model, model)).fetchall()]
+        except sqlite3.Error:
+            pass
+        for r in rows:
+            r["params"] = r.get("params") or "—"
+        return {"ok": True, "model": model, "items": rows, "total": len(rows)}
+    finally:
+        con.close()
+
+
+def revisions(model):
+    model = _safe_model(model)
+    con = _con()
+    try:
+        rows = []
+        try:
+            rows += [{"kind": "changes", "date": r[4] or "", "who": r[3] or "",
+                      "rev": r[1] or "", "detail": (r[2] or "") + ": " + (r[0] or "")}
+                     for r in con.execute(
+                         "SELECT item, rev, kind, who, ts FROM changes WHERE item=? COLLATE NOCASE "
+                         "ORDER BY ts DESC LIMIT 300", (model,)).fetchall()]
+        except sqlite3.Error:
+            pass
+        try:
+            rows += [{"kind": "history", "date": r[1] or "", "who": (r[2] or "") + " / " + (r[3] or ""),
+                      "rev": r[4] or "", "detail": r[5] or ""}
+                     for r in con.execute(
+                         "SELECT model, ts, user, computer, rev, action FROM history "
+                         "WHERE model=? COLLATE NOCASE ORDER BY ts DESC LIMIT 300", (model,)).fetchall()]
+        except sqlite3.Error:
+            pass
+        try:
+            rows += [{"kind": "arch", "date": r[1] or "", "who": "архив", "rev": "",
+                      "detail": (r[2] or "") + ": " + (r[3] or "") + " → " + (r[4] or "")}
+                     for r in con.execute(
+                         "SELECT model, arch_date, dim, old_val, new_val FROM arch_dim_ch "
+                         "WHERE model=? COLLATE NOCASE ORDER BY arch_date DESC LIMIT 300", (model,)).fetchall()]
+        except sqlite3.Error:
+            pass
+        rows.sort(key=lambda x: x.get("date") or "", reverse=True)
+        return {"ok": True, "model": model, "items": rows[:500], "total": len(rows)}
+    finally:
+        con.close()
+
+
+def _docx_xml(s):
+    return html.escape(str(s if s is not None else ""), quote=False)
+
+
+def docx_bytes(model):
+    model = _safe_model(model)
+    con = _con()
+    try:
+        card = _node_card(con, model)
+        children = con.execute(
+            "SELECT child, SUM(qty), kind FROM links WHERE parent=? COLLATE NOCASE "
+            "AND (origin IS NULL OR origin<>'built') GROUP BY child ORDER BY child",
+            (model,)).fetchall()
+    finally:
+        con.close()
+    rows = "".join(
+        "<w:tr><w:tc><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:tc>"
+        "<w:tc><w:p><w:r><w:t>%s</w:t></w:r></w:p></w:tc></w:tr>" % (
+            _docx_xml(i + 1), _docx_xml(r[0]), _docx_xml(r[1])) for i, r in enumerate(children))
+    body = (
+        '<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t>%s</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Модель: %s</w:t></w:r></w:p>'
+        '<w:p><w:r><w:t>Наименование: %s · ревизия: %s · материал: %s · тип: %s</w:t></w:r></w:p>'
+        '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Состав</w:t></w:r></w:p>'
+        '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>'
+        '<w:tr><w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>№</w:t></w:r></w:p></w:tc>'
+        '<w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Ребёнок</w:t></w:r></w:p></w:tc>'
+        '<w:tc><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Кол-во</w:t></w:r></w:p></w:tc></w:tr>'
+        "%s</w:tbl>"
+    ) % (_docx_xml(card.get("designation") or model), _docx_xml(model),
+         _docx_xml(card.get("name")), _docx_xml(card.get("rev")),
+         _docx_xml(card.get("material")), _docx_xml(card.get("kind")), rows)
+    doc = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+           '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           '<w:body>%s<w:sectPr/></w:body></w:document>' % body)
+    content_types = ('<?xml version="1.0" encoding="UTF-8"?>'
+                     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                     '<Default Extension="xml" ContentType="application/xml"/>'
+                     '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                     '</Types>')
+    rels = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+            '</Relationships>')
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", content_types)
+        z.writestr("_rels/.rels", rels)
+        z.writestr("word/document.xml", doc)
+    return buf.getvalue(), card
+
+
+def html_card(model):
+    model = _safe_model(model)
+    con = _con()
+    try:
+        card = _node_card(con, model)
+        children = con.execute(
+            "SELECT child, SUM(qty) FROM links WHERE parent=? COLLATE NOCASE "
+            "AND (origin IS NULL OR origin<>'built') GROUP BY child ORDER BY child", (model,)).fetchall()
+    finally:
+        con.close()
+    tr = "".join("<tr><td>%s</td><td>%s</td></tr>" % (html.escape(str(r[0])), r[1]) for r in children)
+    body = ("<!doctype html><meta charset='utf-8'><title>PLM %s</title>"
+            "<style>body{font:14px Segoe UI,Arial;margin:24px}table{border-collapse:collapse}"
+            "td,th{border:1px solid #ccc;padding:5px 8px}</style>"
+            "<h1>%s — %s</h1><p>Модель: <b>%s</b> · ревизия %s · материал %s · тип %s</p>"
+            "<h2>Состав</h2><table><tr><th>Ребёнок</th><th>Кол-во</th></tr>%s</table>") % (
+        html.escape(model), html.escape(card.get("designation") or model), html.escape(card.get("name") or ""),
+        html.escape(model), html.escape(card.get("rev") or "—"), html.escape(card.get("material") or "—"),
+        html.escape(card.get("kind") or "—"), tr)
+    return body.encode("utf-8")
 
 
 def query(f):
@@ -841,6 +1010,23 @@ def handle_get(handler, p, qs):
                 return _send_bytes(handler, _bom_html(model, res["items"]),
                                    "text/html; charset=utf-8")
             return auth.json_response(handler, res)
+        if p == "/api/plm/occurrences":
+            return auth.json_response(handler, occurrences((qs.get("model") or [""])[0]))
+        if p == "/api/plm/variants":
+            return auth.json_response(handler, variants((qs.get("model") or [""])[0]))
+        if p == "/api/plm/revisions":
+            return auth.json_response(handler, revisions((qs.get("model") or [""])[0]))
+        if p == "/api/plm/export":
+            model = (qs.get("model") or [""])[0]
+            fmt = (qs.get("format") or ["docx"])[0]
+            if fmt == "html":
+                b = html_card(model)
+                return _send_bytes(handler, b, "text/html; charset=utf-8")
+            b, card = docx_bytes(model)
+            fname = "PLM_%s.docx" % "".join(c for c in model if c.isalnum() or c in "-_")[:60]
+            return _send_bytes(handler, b,
+                               "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                               fname)
         if p == "/api/plm/scan/status":
             return auth.json_response(handler, scan_status())
         if p == "/api/plm/worker/diagnose":
@@ -899,6 +1085,10 @@ def _cli():
     ap.add_argument("--search", metavar="Q")
     ap.add_argument("--bom", metavar="MODEL")
     ap.add_argument("--compare", nargs=2, metavar=("LEFT", "RIGHT"))
+    ap.add_argument("--occurrences")
+    ap.add_argument("--variants")
+    ap.add_argument("--revisions")
+    ap.add_argument("--export", metavar="MODEL")
     ap.add_argument("--basis", default="designation")
     ap.add_argument("--format", default="structured")
     a = ap.parse_args()
@@ -915,6 +1105,15 @@ def _cli():
     if a.compare:
         return compare({"left": a.compare[0], "right": a.compare[1],
                         "basis": a.basis, "format": a.format})
+    if a.occurrences:
+        return occurrences(a.occurrences)
+    if a.variants:
+        return variants(a.variants)
+    if a.revisions:
+        return revisions(a.revisions)
+    if a.export:
+        b, card = docx_bytes(a.export)
+        return {"ok": True, "model": a.export, "docx_bytes": len(b), "card": card}
     return {"ok": False, "error": "укажите --tops/--facets/--status/--search/--bom/--compare"}
 
 

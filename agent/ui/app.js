@@ -1637,6 +1637,20 @@ function showApp() {
   setTab('chat');
   var ci = $('chat-input'); if (ci) ci.focus();
   if (!$('chat-msgs').children.length) chatAdd('Здравствуйте. Спросите агента.', false);
+  try {
+    var pctx = localStorage.getItem('plm_chat_context');
+    if (pctx) {
+      localStorage.removeItem('plm_chat_context');
+      var pc = JSON.parse(pctx);
+      var draft = 'PLM-контекст: ' + (pc.designation || pc.model || '') +
+        (pc.name ? ' — ' + pc.name : '') + '; модель ' + (pc.model || '') +
+        '; ревизия ' + (pc.rev || '—') + '; материал ' + (pc.material || '—') +
+        '; тип ' + (pc.kind || '—') + '; детей ' + (pc.n_down || 0) +
+        '; родителей ' + (pc.n_up || 0) + '. Спроси по этому изделию/сборке.';
+      var ci2 = $('chat-input'); if (ci2) ci2.value = draft;
+      chatAdd('Получен структурированный контекст PLM: <b>' + esc(pc.designation || pc.model || '') + '</b>. Вопрос подставлен в поле ввода.', false);
+    }
+  } catch (ePc) { /* контекст не критичен */ }
   updateAuthUI();
 }
 function login() {

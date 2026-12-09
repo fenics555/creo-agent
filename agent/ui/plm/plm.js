@@ -125,31 +125,85 @@
     c.innerHTML = '<h2>' + esc(i.designation || m) + '</h2>' +
       '<div class="sub mono">' + esc(m) + '</div>' +
       '<div class="preview" id="card-preview">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью">' : 'превью нет') + '</div>' +
-      '<dl class="kv">' +
-      '<dt>Наименование</dt><dd>' + esc(i.name || '—') + '</dd>' +
-      '<dt>Тип / роль</dt><dd>' + esc(i.kind || '—') + ' · ' + esc(i.role || '—') + '</dd>' +
-      '<dt>Ревизия</dt><dd>' + esc(i.rev || '—') + '</dd>' +
-      '<dt>Материал</dt><dd>' + esc(i.material || '—') + '</dd>' +
-      '<dt>Объём</dt><dd>' + esc(i.volume || 0) + '</dd>' +
-      '<dt>Чертёж</dt><dd>' + (i.has_drawing ? esc(i.sheet_size || 'есть') : 'нет') + '</dd>' +
-      '<dt>Папка</dt><dd class="mono" style="font-size:11px;word-break:break-all">' + esc(i.folder || i.path || '—') + '</dd>' +
-      '</dl>' +
-      '<div class="rel"><div class="relbox"><b>' + (i.n_down || 0) + '</b><span>детей вниз</span></div>' +
-      '<div class="relbox"><b>' + (i.n_up || 0) + '</b><span>родителей вверх</span></div></div>' +
+      '<div class="cardtabs" id="cardtabs">' +
+      '<button data-ct="passport" class="active">Паспорт</button>' +
+      '<button data-ct="variants">Исполнения</button>' +
+      '<button data-ct="occurrences">Вхождения</button>' +
+      '<button data-ct="revisions">История ревизий</button></div>' +
+      '<div id="ct-body"></div>' +
       '<div class="btnrow"><button class="btn primary" id="c-tree">Дерево вниз</button>' +
       '<button class="btn" id="c-where">Где применяется</button>' +
       '<button class="btn" id="c-bom">Сводный BOM</button>' +
+      '<button class="btn" id="c-docx">Отчёт .docx</button>' +
       '<button class="btn" id="c-chat">В чат Агенту</button></div>';
     observePreviews(c);
+    function passport() {
+      return '<dl class="kv">' +
+        '<dt>Наименование</dt><dd>' + esc(i.name || '—') + '</dd>' +
+        '<dt>Тип / роль</dt><dd>' + esc(i.kind || '—') + ' · ' + esc(i.role || '—') + '</dd>' +
+        '<dt>Ревизия</dt><dd>' + esc(i.rev || '—') + '</dd>' +
+        '<dt>Материал</dt><dd>' + esc(i.material || '—') + '</dd>' +
+        '<dt>Объём</dt><dd>' + esc(i.volume || 0) + '</dd>' +
+        '<dt>Чертёж</dt><dd>' + (i.has_drawing ? esc(i.sheet_size || 'есть') : 'нет') + '</dd>' +
+        '<dt>Папка</dt><dd class="mono" style="font-size:11px;word-break:break-all">' + esc(i.folder || i.path || '—') + '</dd></dl>' +
+        '<div class="rel"><div class="relbox"><b>' + (i.n_down || 0) + '</b><span>детей вниз</span></div>' +
+        '<div class="relbox"><b>' + (i.n_up || 0) + '</b><span>родителей вверх</span></div></div>';
+    }
+    function table(head, rows) {
+      return '<div class="tablewrap" style="max-height:220px"><table><thead><tr>' +
+        head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v == null ? '—' : v) + '</td>'; }).join('') + '</tr>'; }).join('') :
+          '<tr><td colspan="' + head.length + '" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>';
+    }
+    function showTab(which) {
+      var body = $('ct-body');
+      document.querySelectorAll('#cardtabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.ct === which); });
+      if (which === 'passport') { body.innerHTML = passport(); return; }
+      body.innerHTML = '<div class="empty">Читаю…</div>';
+      if (which === 'variants') {
+        api('/api/plm/variants?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Generic', 'Instance', 'Параметры', 'Источник'], (d.items || []).map(function (x) {
+            return [x.generic, x.instance, x.params, x.source || x.via];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      } else if (which === 'occurrences') {
+        api('/api/plm/occurrences?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Родитель', 'Ребёнок', 'Instance path', 'RefSet', 'Load state', 'Qty'], (d.items || []).map(function (x) {
+            return [x.parent, x.child, x.instance_path, x.refset, x.load_state, x.qty];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      } else if (which === 'revisions') {
+        api('/api/plm/revisions?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Дата', 'Тип', 'Кто', 'Ревизия', 'Что'], (d.items || []).map(function (x) {
+            return [x.date, x.kind, x.who, x.rev, x.detail];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      }
+    }
+    $('cardtabs').querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { showTab(b.dataset.ct); };
+    });
+    showTab('passport');
     $('c-tree').onclick = function () { setMode('tree'); };
     $('c-where').onclick = function () { setMode('where'); };
     $('c-bom').onclick = function () { setMode('bom'); };
+    $('c-docx').onclick = function () {
+      fetch('/api/plm/export?model=' + encodeURIComponent(m) + '&format=docx', { headers: { 'X-Token': TK } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(function (b) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+          a.download = 'PLM_' + m + '.docx'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+          toast('отчёт .docx готов');
+        }).catch(function (e) { toast('docx: ' + e.message); });
+    };
     $('c-chat').onclick = function () {
-      var text = 'PLM: ' + (i.designation || m) + ' — ' + (i.name || '') +
-        ' (модель ' + m + ', рев ' + (i.rev || '—') + ', материал ' + (i.material || '—') +
-        ', детей ' + (i.n_down || 0) + ', родителей ' + (i.n_up || 0) + ')';
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast('скопировано для чата'); });
-      else { toast(text); }
+      var ctx = { type: 'plm', model: m, designation: i.designation || '', name: i.name || '',
+        rev: i.rev || '', material: i.material || '', kind: i.kind || '', n_down: i.n_down || 0,
+        n_up: i.n_up || 0, path: i.path || '' };
+      try { localStorage.setItem('plm_chat_context', JSON.stringify(ctx)); } catch (e) {}
+      toast('структурированный контекст передан в Агент');
+      window.open('/?plm_context=1', '_blank');
     };
   }
 

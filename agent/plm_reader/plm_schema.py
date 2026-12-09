@@ -39,6 +39,12 @@ CREATE TABLE IF NOT EXISTS params (path TEXT, model TEXT, name TEXT, type TEXT, 
 -- V125: ТАБЛИЦА СЕМЕЙСТВА (генерик ↔ исполнения) — ОТДЕЛЬНО от физических связей `links`.
 -- Владелец: «давай попробуем отдельную family, ну а вдруг чего — переделаем».
 CREATE TABLE IF NOT EXISTS family (generic TEXT, instance TEXT, params TEXT, source TEXT);
+-- P2 (09.12.2026): вхождения (occurrence) отдельно от файла-модели; CATIA/NX-поля.
+CREATE TABLE IF NOT EXISTS occurrences (
+  parent TEXT, child TEXT, instance_path TEXT, refset TEXT, load_state TEXT,
+  qty INTEGER, transform TEXT, source TEXT);
+CREATE INDEX IF NOT EXISTS ix_occurrences_parent ON occurrences(parent);
+CREATE INDEX IF NOT EXISTS ix_occurrences_child ON occurrences(child);
 -- V126: ИСТОРИЯ ПРАВОК «КТО И КОГДА» — КОМПЬЮТЕР + ПОЛЬЗОВАТЕЛЬ + ВРЕМЯ + ВЕРСИЯ CREO.
 -- Владелец: «+ что когда правилось и кем (имя компьютера + юзер)». Creo пишет это в файл
 -- (`user_name`, `comment` → «Наименование компьютера: 'X'», `modif_time`, `Proe_version`).

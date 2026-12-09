@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
-"""Регресс-тест V209 (P2/P3): паритет DDL <-> эталон (31/31) + индексы после engine.connect().
+﻿# -*- coding: utf-8 -*-
+"""Регресс-тест V209 (P2/P3): паритет DDL <-> эталон (33/33) + индексы после engine.connect().
 
-1) Набор таблиц `plm_schema.SCHEMA` (CREATE TABLE) совпадает с ключами `plm_database.SCHEMA` — 31;
+1) Набор таблиц `plm_schema.SCHEMA` (CREATE TABLE) совпадает с ключами `plm_database.SCHEMA` — 33;
 2) Свежая база, поднятая ТОЛЬКО через `engine.connect()`, содержит `meta` и индексы `ix_*`
    (раньше индексы создавались лишь миграциями/схемой черновика сканера).
 Работает в %TEMP%, шару Z: не трогает. Выход: 0 — ок, 1 — провал.
@@ -31,8 +31,8 @@ print("нет в DDL :", missing)
 print("лишние    :", extra)
 if missing or extra:
     fails.append("паритет таблиц: missing=%s extra=%s" % (missing, extra))
-if len(ddl_tables) != 32:                     # V225: +media (превью в БД)
-    fails.append("в DDL %d таблиц, ждали 32" % len(ddl_tables))
+if len(ddl_tables) != 33:                     # V228: +media +occurrences
+    fails.append("в DDL %d таблиц, ждали 33" % len(ddl_tables))
 
 # ── свежая база ТОЛЬКО через connect() ──────────────────────────────────────────
 tmp = tempfile.mkdtemp(prefix="v209_schema_")
@@ -59,6 +59,6 @@ if len(ix) < 20:
 shutil.rmtree(tmp, ignore_errors=True)
 
 print("")
-print("ИТОГ: " + ("ОК — схема 31/31 и индексы на месте" if not fails
+print("ИТОГ: " + ("ОК — схема 33/33 и индексы на месте" if not fails
                   else "ПРОВАЛЫ: " + "; ".join(fails)))
 sys.exit(1 if fails else 0)
