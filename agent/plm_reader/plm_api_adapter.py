@@ -456,6 +456,33 @@ def h_backfill_media(cmd, api):
     return {'ok': True, 'counters': d.backfill_media(db_path=_db_path(api))}
 
 
+def _worker_phases(raw):
+    if not raw or raw == 'all':
+        return ('A1', 'A2', 'B')
+    if isinstance(raw, (list, tuple)):
+        items = [str(x).strip().upper() for x in raw]
+    else:
+        items = [x.strip().upper() for x in str(raw).split(',')]
+    phases = tuple(x for x in items if x in ('A1', 'A2', 'B'))
+    return phases or ('A1', 'A2', 'B')
+
+
+def h_db_worker_diagnose(cmd, api):
+    w = _mod(api, 'plm_db_worker')
+    return {'ok': True, 'diagnose': w.diagnose(_db_path(api))}
+
+
+def h_db_worker_run(cmd, api):
+    w = _mod(api, 'plm_db_worker')
+    apply = bool(cmd.get('apply'))
+    phases = _worker_phases(cmd.get('phases'))
+    batch = max(1, min(int(cmd.get('batch') or 300), 5000))
+    res = w.run(_db_path(api), phases=phases, apply=apply, batch=batch,
+                urn_root=(cmd.get('urn') or None))
+    return {'ok': True, 'apply': apply, 'phases': list(phases),
+            'batch': batch, 'result': res}
+
+
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""
     api = AgentApi(name='plm_reader', version=_version(), base_dir=base_dir, log=log)
@@ -500,6 +527,13 @@ def build_api(base_dir=None, log=None):
     api.add('scan_status', h_scan_status, doc='идёт ли скан')
     api.add('backfill_media', h_backfill_media, doc='добор превью в таблицу media (write)',
             read=False, meta={'apply': 'true'})
+    # F. ПРЕВЬЮ-РАБОТНИК (V227): тот же движок, что CLI/HTTP/UI — единый источник
+    api.add('db_worker_diagnose', h_db_worker_diagnose,
+            doc='превью: без превью/в кэше/сироты (read)')
+    api.add('db_worker_run', h_db_worker_run,
+            doc='превью-работник: A1/A2/B (apply=true для записи)', read=False,
+            meta={'apply': 'true', 'phases': 'A1,A2,B|all', 'batch': 'число|300',
+                  'urn': 'путь|пусто'})
     return api
 
 

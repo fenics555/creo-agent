@@ -2092,7 +2092,23 @@ plm_graph импорт OK · функции: collect_from_graph_db · collect_fr
 - **Настройки:** `db_worker_auto` (true), `db_worker_batch` (300), `db_worker_urn` ("" = рядом с базой).
 - **Тесты:** `smoke_plm_reader.py` тест 6 — миграция v3→v5 + BLOB + урна + неверифицированное цело;
   все `tests\` 26/26 зелёные. `APP_VERSION = V226`, `version.json` пересобран, `--verify` сходится.
-- **Боевая шара `Z:` в этой версии НЕ мигрировалась и не чистилась** (по слову владельца).
+- V226 в коде/на GitHub; на `Z:` владелец обновил вручную (schema=5, media пишется). Массовый импорт/
+  уборку на шаре автоматически не запускали (по слову владельца).
+
+## V227 (09.12.2026) — ВСЕ 4 моста управления `plm_db_worker`
+
+- **Файловый API** (`plm_api_adapter.py`): `db_worker_diagnose` (read) — точные счётчики превью/кэша/
+  сирот; `db_worker_run` (write, требует `apply=true`; `phases` = `A1,A2,B|all`, `batch`, `urn`).
+- **`tool.json` → `commands`**: `["db_worker_diagnose","db_worker_run"]` — кнопки быстрого запуска в
+  веб-витрине Агента.
+- **HTTP** (`plm_http.py`, 127.0.0.1:8767): `GET /api/db_worker/diagnose`,
+  `POST /api/db_worker/run` (без `apply:true` — только план) + CORS/OPTIONS.
+- **UI** (уже было в V226): окно «Аудит / БД → Превью (BLOB)».
+- **CLI** (уже было): `python plm_db_worker.py diagnose|run [--apply] [--batch N] [--urn P]`.
+- **Единый движок:** все мосты вызывают `plm_db_worker.run/diagnose` — одна правда, не дублируем логику.
+- **Тесты:** smoke тест 7 — все 4 моста (CLI subprocess + API schema + UI attrs + HTTP GET/POST);
+  `tests\` — 26/26. `APP_VERSION = V227`, `version.json` пересобран, `--verify` сходится.
+- **Боевая шара `Z:` в V227 не трогалась** (только домашняя папка).
 
 
 ```

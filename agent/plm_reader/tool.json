@@ -1,7 +1,7 @@
 {
   "id": "plm_reader",
   "title": "PLM Reader — данные изделий ИЗ ФАЙЛОВ (без Creo)",
-  "version": "V226",
+  "version": "V227",
   "kind": "act",
   "group": "human",
   "needs_creo": false,
@@ -11,6 +11,7 @@
   "gui_bat": "plm_reader_gui.bat",
   "readme": "README.md",
   "cli": ["--folder", "--csv", "--max-mb", "--no-recurse", "--history", "--history-csv", "--backfill"],
+  "commands": ["db_worker_diagnose", "db_worker_run"],
   "inputs": [
     {"name": "max_size_mb", "type": "int"},
     {"name": "recurse", "type": "bool"},

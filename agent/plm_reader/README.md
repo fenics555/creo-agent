@@ -35,7 +35,9 @@ plm_settings.py:27). Бэкап: `data\backup\pre_plm_e3_README.md`.
 
 HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767 на 127.0.0.1, аргумент или
 `PLM_PREVIEW_PORT` (стр. 5, 92–97); fallback без BLOB — `media_cache.json` + папка `media`; порт 8765 и
-витрину `ui\*`, `web\*` не трогает (стр. 4).
+витрину `ui\*`, `web\*` не трогает (стр. 4). V227 — JSON-мосты превью-работника:
+`GET /api/db_worker/diagnose` и `POST /api/db_worker/run` (`{"apply":true,"phases":"A1,A2,B|all","batch":N}`;
+без `apply:true` — только план).
 
 Витрина: карточки узлов; фильтры `fm` (материал), `fd` (обозначение), `fr` (ревизия), `fdate` (дата)
 (plm_graph_page.html:479–484); «показано N из M» при обрезке (стр. 579); каналы `db`, `inherit`, `dwg`,
@@ -106,18 +108,22 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 
 ## 5. API
 `plm_api.py` — файловый транспорт `api\in\<имя>.json` → `api\out\<имя>.json` (стр. 4–5), пути от файла
-(стр. 10), реестр `add(cmd, fn, doc, read=True, meta)` (стр. 81); 24 ручки (`build_api`,
-plm_api_adapter.py:459); handler `backfill_media` (:454) — write (:501).
+(стр. 10), реестр `add(cmd, fn, doc, read=True, meta)`; handler `backfill_media` — write;
+V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фазы `A1,A2,B|all`, `batch`) —
+те же 4 моста, что CLI/HTTP/UI; имена в `tool.json` → `commands` для веб-витрины Агента.
 
 ## 6. Обновление / релиз
-- `APP_VERSION` на диске — `V226` (plm_reader.py:37); `version.json` пересобирается из него.
-  V226: `SCHEMA_VERSION=5` (`_mig_4_to_5` — `media` штатная схема), `plm_db_worker.py`, тик в
-  `auto_maintain`, блок «Превью (BLOB)», настройки `db_worker_*`.
+- `APP_VERSION` на диске — `V227` (plm_reader.py:37); `version.json` пересобирается из него.
+  V227: ВСЕ 4 моста `plm_db_worker` — CLI (`plm_db_worker.py diagnose|run`), файловый API
+  (`db_worker_diagnose`/`db_worker_run`), HTTP (`/api/db_worker/diagnose|run`), UI («Аудит/БД → Превью
+  (BLOB)»); `tool.json` → `commands`. V226: `SCHEMA_VERSION=5` (`_mig_4_to_5`), тик в `auto_maintain`,
+  настройки `db_worker_*`.
 - `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
   `schema_version`, `files`, `remove`; хеш `sha256` нормализованного (CRLF→LF); `--verify` сверяет
   манифест с диском, выход 1 при расхождениях (0 = 100% сходимость).
 - Релизный репозиторий — `fenics555/creo-agent`. Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
   не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
 - Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
-  `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+), включает тест 6:
-  миграция `schema_version=3 → 5` + перенос превью в BLOB + уборка в урну рядом с базой.
+  `make_version_json.py --verify`. `smoke_plm_reader.py` ЕСТЬ на диске (V225+): тест 6 — миграция
+  `schema_version=3 → 5` + BLOB + урна; тест 7 — все 4 моста `plm_db_worker` (CLI + файловый API + UI +
+  HTTP `/api/db_worker/diagnose|run`).

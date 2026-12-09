@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -261,6 +262,67 @@ def check_migrate_versions():
                "ok" if (sv == 5 and has_media) else "FAIL"))
 
 
+def check_bridges():
+    cur_dir = os.path.dirname(os.path.abspath(__file__))
+    # 1) CLI: модуль запускается как самостоятельная команда
+    try:
+        cp = subprocess.run(
+            [sys.executable, "-X", "utf8", os.path.join(cur_dir, "plm_db_worker.py"),
+             "diagnose", "--db", DB],
+            capture_output=True, timeout=90,
+            creationflags=(0x08000000 if os.name == "nt" else 0))
+        cli_ok = cp.returncode == 0 and (b"diagnose" in cp.stdout or b"media" in cp.stdout)
+    except Exception:
+        cli_ok = False
+    # 2) Файловый API: обе ручки зарегистрированы
+    try:
+        import plm_api_adapter
+        api = plm_api_adapter.build_api(base_dir=cur_dir)
+        cmds = set(c["cmd"] for c in api.schema())
+        api_ok = ("db_worker_diagnose" in cmds) and ("db_worker_run" in cmds)
+    except Exception:
+        api_ok = False
+    # 3) UI: кнопки блока «Превью (BLOB)» есть в окне БД
+    try:
+        import plm_db_admin_win
+        cls = plm_db_admin_win._DBAdminWindow
+        ui_ok = all(hasattr(cls, m) for m in
+                    ("act_pv_diag", "act_pv_cache", "act_pv_cad", "act_pv_gc"))
+    except Exception:
+        ui_ok = False
+    # 4) HTTP: GET diagnose + POST run (без записи, apply=false)
+    from http.server import ThreadingHTTPServer
+    import plm_http
+    plm_http._db_dir = lambda: BASE
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), plm_http.Handler)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    http_ok = False
+    note = ""
+    try:
+        r = urllib.request.urlopen(
+            "http://127.0.0.1:%d/api/db_worker/diagnose" % port, timeout=15)
+        d = json.loads(r.read().decode("utf-8"))
+        get_ok = (r.status == 200 and bool(d.get("ok")))
+        body = json.dumps({"apply": False, "phases": "A1", "batch": 3}).encode("utf-8")
+        req = urllib.request.Request(
+            "http://127.0.0.1:%d/api/db_worker/run" % port, data=body,
+            headers={"Content-Type": "application/json"}, method="POST")
+        r2 = urllib.request.urlopen(req, timeout=90)
+        d2 = json.loads(r2.read().decode("utf-8"))
+        post_ok = (r2.status == 200 and bool(d2.get("ok")) and d2.get("apply") is False)
+        http_ok = bool(get_ok and post_ok)
+        note = "get=%s post=%s" % (get_ok, post_ok)
+    except Exception as exc:                      # noqa: BLE001
+        note = type(exc).__name__
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    ok = cli_ok and api_ok and ui_ok and http_ok
+    report(check_bridges.label, ok,
+           "CLI=%s API=%s UI=%s HTTP=%s %s" % (cli_ok, api_ok, ui_ok, http_ok, note))
+
+
 check_db.label = "1. БД: fresh temp-база (wal + busy_timeout + 32 таблицы + индексы ix_)"
 check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · snapshots не тронута · идемпотентность"
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
@@ -268,11 +330,13 @@ check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «п
 check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
 check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v5, "
                                 "media создана, BLOB записан, отработанное в урну, неверифицированное цело")
+check_bridges.label = ("7. Мосты plm_db_worker: CLI + файловый API + UI + HTTP "
+                       "(/api/db_worker/diagnose|run)")
 
 
 def main():
     for fn in (check_db, check_backfill, check_http, check_page, check_contract,
-               check_migrate_versions):
+               check_migrate_versions, check_bridges):
         try:
             fn()
         except Exception as exc:

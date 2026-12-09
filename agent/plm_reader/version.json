@@ -1,8 +1,8 @@
 {
- "version": "V226",
- "version_num": 226,
+ "version": "V227",
+ "version_num": 227,
  "date": "09.12.2026",
- "notes": "V226 schema v5 media-BLOB; plm_db_worker (cache->BLOB, CAD batch, safe urn by DB dir); auto_maintain tick; db_admin preview UI; settings db_worker_auto/batch/urn; smoke v3->v5",
+ "notes": "V227 all 4 management bridges for plm_db_worker: CLI + file API (db_worker_diagnose/run) + HTTP (/api/db_worker/diagnose|run) + UI; tool.json commands; smoke test 7",
  "schema_version": 5,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "ebaf40c46dd146b727ed8b9f9139290e2a44dab4aacc0270fcc56d0ebb9e737a",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "33fceca910bc889d3c38975b7e15328708cfa6c4c9c50427ccdf5e0adcf7f393",
-  "plm_reader.py": "253f88145e1e4bbf1a1cd4aefac21c910f27e8e8a1b04aff22646c115f307cb3",
+  "plm_reader.py": "d53da75e8c3c337fc4af138bfe4c530321f93a55c6521cc12759944e519f0637",
   "plm_toolwin.py": "f1d007110128933ed23cd490a68f6de5efc9d62dcb68df158382e21c6c20a43b",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -27,7 +27,7 @@
   "plm_scan.py": "3f3e2581d12d5be290f4c7bff3780fb7708cd61cfdee059d22765591ef00d661",
   "plm_paths_window.py": "ff97a6484a5b5d9a1eec1b3c4a1565c8deda20f198271f3a6469a25992556815",
   "creo_read.py": "7ef0b3efa1bfed1e578da3622add44e332bcf05d1c0041686d6cd7fe2b62e08d",
-  "README.md": "cce624ea6132a3b7030b4ad821da9a7ea812e47856cd2e31c233cf951c24b7c0",
+  "README.md": "d971b488ffd0de2e19b3ad16c1c6945c7d67d3cd6e117cb7154a8de37dd3a80f",
   "SHARE_copy.bat": "4eccb549a17251392337aeabbc3ef76233dfa3072beadff9d158cd6e932622ee",
   "plm_reader.bat": "bdd125397db3ac7e7432dbdb078a6a811ed4913fca02b062edb27907032fca3d",
   "plm_reader_gui.bat": "db3374778c459580b30f32d66fd2252436b72f4980cd0f4f944eea3c27d8dfcb",
@@ -45,9 +45,9 @@
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
   "plm_db_worker.py": "fbbe180482ec398dda1c926b05fdb0c24bfc44eb93fde1553b74df145bfdcbb2",
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
-  "plm_api_adapter.py": "4203a3c2cb1ce47113e9a5b91eba241633bb06e23104c729a268a2ca4c3b2af7",
+  "plm_api_adapter.py": "eb25be2cf5d7f2f438ef037fc36d86b7cd80f7afd7cd335a7699ca3b1b14e247",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "ac2ccaa695408b13248b84025ba364698ad38e93978612e275122da717b8bd1a",
+  "STATE.md": "5ea290d7a7f0ee80d8e91b8f043896487f2f50f5c5f716b311e949eb2dd7fcab",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

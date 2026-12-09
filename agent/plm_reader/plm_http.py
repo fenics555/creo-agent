@@ -56,9 +56,28 @@ def _disk_fallback(path):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _dbw_path(self):
+        return os.path.join(_db_dir(), "plm_reader.db")
+
     def do_GET(self):
+        if self.path == "/api/db_worker/diagnose":
+            try:
+                import plm_db_worker as _W
+                self._json(200, {"ok": True, "diagnose": _W.diagnose(self._dbw_path())})
+            except Exception as e:               # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+            return
         if not self.path.startswith("/preview/"):
-            self.send_error(404, "only /preview/<id>")
+            self.send_error(404, "only /preview/<id> and /api/db_worker/diagnose")
             return
         sid = self.path[len("/preview/"):].strip("/")
         blob, fmt, path = None, "", None
@@ -83,6 +102,45 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "public, max-age=86400")
         self.end_headers()
         self.wfile.write(blob)
+
+    def do_POST(self):
+        if self.path != "/api/db_worker/run":
+            self.send_error(404, "only POST /api/db_worker/run")
+            return
+        try:
+            ln = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(ln) if ln else b"{}"
+            req = json.loads(raw.decode("utf-8") or "{}")
+        except Exception as e:                    # noqa: BLE001
+            self._json(400, {"ok": False, "error": "bad json: %s" % e})
+            return
+        apply = bool(req.get("apply"))
+        phases = req.get("phases") or ["A1", "A2", "B"]
+        if phases == "all":
+            phases = ["A1", "A2", "B"]
+        elif isinstance(phases, str):
+            phases = [p.strip() for p in phases.split(",") if p.strip()]
+        phases = tuple(p for p in [str(x).strip().upper() for x in phases]
+                       if p in ("A1", "A2", "B")) or ("A1", "A2", "B")
+        try:
+            batch = max(1, min(int(req.get("batch") or 300), 5000))
+        except Exception:                         # noqa: BLE001
+            batch = 300
+        try:
+            import plm_db_worker as _W
+            res = _W.run(self._dbw_path(), phases=phases, apply=apply,
+                         batch=batch, urn_root=(req.get("urn") or None))
+            self._json(200, {"ok": True, "apply": apply,
+                             "phases": list(phases), "result": res})
+        except Exception as e:                    # noqa: BLE001
+            self._json(500, {"ok": False, "error": str(e)})
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
 
     def log_message(self, fmt, *args):
         pass
