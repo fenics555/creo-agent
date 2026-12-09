@@ -11,7 +11,9 @@
 <body>
 <!-- ЭКРАН ВХОДА -->
 <div id="login-screen">
-  <form class="login-card" onsubmit="return false">
+  <form class="login-card" onsubmit="return false" style="position:relative">
+    <button type="button" id="login-close" aria-label="Закрыть" title="Закрыть"
+      style="position:absolute;top:8px;right:12px;background:none;border:none;color:var(--muted);font-size:22px;line-height:1;cursor:pointer">×</button>
     <h1>АГЕНТ v16</h1>
     <div class="sub">Пульт дома: чат, роутер, подпрограммы, базы, диагностика</div>
     <div class="login-row"><label for="login-login">Логин</label>
@@ -217,22 +219,23 @@
       <section class="screen" id="screen-tools">
         <div class="screen-head"><h2>Инструменты</h2><span class="sub" id="tools-count">—</span>
           <span class="spacer"></span><span class="sub">запуск без модели · права проверяет дом</span></div>
-        <div class="toolbar">
-          <input type="search" id="tool-search" placeholder="поиск: имя, описание, группа…   (Ctrl+K)">
-          <select id="tool-group"><option value="">все группы</option></select>
-        </div>
-        <div class="split" style="grid-template-columns:minmax(280px,44%) 1fr;min-height:0">
-          <div class="list" id="tools-list" style="overflow:auto;max-height:62vh"></div>
-          <div class="card" style="display:flex;flex-direction:column;gap:10px;min-height:0">
+        <div class="md">
+          <div class="md-left card">
+            <input type="search" id="tool-search" placeholder="поиск: имя, описание, группа…  (Ctrl+K)">
+            <select id="tool-group" style="width:100%;margin:8px 0"><option value="">все группы</option></select>
+            <div class="list md-scroll" id="tools-list"></div>
+          </div>
+          <div class="card md-right" style="display:flex;flex-direction:column;gap:8px;min-height:0">
             <h3 id="tool-run-title">Выберите инструмент слева</h3>
             <div class="d" id="tool-desc" style="color:var(--muted);font-size:12px"></div>
             <div class="ctx-warn" id="tool-warn" style="display:none;border-radius:8px"></div>
             <div id="tool-args" class="mono" style="color:var(--muted)"></div>
             <div class="row">
               <button class="btn primary" id="tool-run-btn" disabled>Запустить</button>
+              <button class="btn sm ghost" id="tool-prog-btn" style="display:none">Настройки родительской программы →</button>
               <span class="badge" id="tool-run-badge">—</span>
             </div>
-            <pre class="out" id="tool-result">Результат появится здесь.</pre>
+            <pre class="out" id="tool-result" style="margin-top:4px">Результат появится здесь.</pre>
           </div>
         </div>
       </section>
@@ -241,23 +244,51 @@
       <section class="screen" id="screen-programs">
         <div class="screen-head"><h2>Подпрограммы дома</h2><span class="sub" id="programs-count">—</span>
           <span class="spacer"></span>
-          <input type="search" id="programs-search" placeholder="поиск программы…"></div>
-        <div class="list" id="programs-list"></div>
-        <div class="card" id="prog-panel" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
-          <div class="row"><select id="prog-cmd"><option value="">— команда —</option></select>
-            <input type="number" id="prog-timeout" value="120" style="width:70px">
-            <button class="btn sm primary" id="prog-cmd-run">Выполнить команду</button></div>
-          <div id="prog-cmd-args"></div>
-          <pre class="out" id="prog-out" style="max-height:30vh">—</pre>
-          <div class="field"><label>settings.json (правится здесь, сохраняется по изменённым ключам)</label>
-            <textarea id="prog-settings" style="min-height:150px" spellcheck="false"></textarea>
-            <div class="row"><button class="btn sm primary" id="prog-settings-save">Сохранить настройки</button></div></div>
-          <div class="field"><label>лог (последние 40 строк)</label>
-            <pre class="out" id="prog-log" style="max-height:24vh">—</pre></div>
-          <div class="field"><label>свежие отчёты</label>
-            <div class="list" id="prog-reports"></div></div>
-          <div class="row"><button class="btn sm" id="prog-gui">Открыть GUI-окно</button>
-            <button class="btn sm ghost" id="prog-run">Запустить</button></div>
+          <input type="search" id="programs-search" placeholder="поиск программы…">
+          <select id="programs-group"><option value="">все группы</option></select></div>
+        <div class="md">
+          <div class="md-left card">
+            <div class="list md-scroll" id="programs-list"></div>
+          </div>
+          <div class="card md-right" id="prog-panel">
+            <div class="empty" id="prog-empty">Выберите программу слева</div>
+            <div id="prog-detail" style="display:none;min-height:0">
+              <div class="row" style="align-items:flex-start">
+                <div class="grow"><h3 id="prog-title" style="font-size:15px;color:var(--text);text-transform:none;letter-spacing:0">—</h3>
+                  <div class="d mono" id="prog-meta" style="color:var(--muted);font-size:11.5px">—</div></div>
+                <span class="badge" id="prog-status">—</span>
+              </div>
+              <div class="d" id="prog-desc" style="color:var(--muted);font-size:12px;margin:8px 0;max-height:130px;overflow:auto;white-space:pre-wrap"></div>
+              <div class="row" style="margin-bottom:10px">
+                <button class="btn sm primary" id="prog-gui">Открыть GUI-окно</button>
+                <button class="btn sm" id="prog-run">Запустить</button>
+                <button class="btn sm ghost" id="prog-db">Инспектор БД</button>
+                <button class="btn sm ghost" id="prog-logs">Логи</button>
+              </div>
+              <div class="card" style="background:var(--bg2);padding:10px 12px">
+                <h3>API-команды</h3>
+                <div class="row"><select id="prog-cmd" style="flex:1;min-width:200px"><option value="">— команда —</option></select>
+                  <input type="number" id="prog-timeout" value="120" style="width:76px">
+                  <button class="btn sm primary" id="prog-cmd-run">Выполнить</button></div>
+                <div id="prog-cmd-args"></div>
+                <pre class="out" id="prog-out" style="max-height:20vh;margin-top:8px">—</pre>
+              </div>
+              <div class="card" style="background:var(--bg2);padding:10px 12px;margin-top:10px">
+                <div class="row"><h3 style="margin:0">Настройки settings.json</h3><span class="spacer"></span>
+                  <label class="row" style="gap:6px;font-size:12px"><input type="checkbox" id="prog-settings-raw">Сырой JSON</label></div>
+                <div id="prog-settings-form" style="margin-top:8px"></div>
+                <textarea id="prog-settings" style="min-height:150px;display:none;width:100%" spellcheck="false"></textarea>
+                <div class="row" style="margin-top:8px"><button class="btn sm primary" id="prog-settings-save">Сохранить в настройки программы</button>
+                  <span class="mono" id="prog-settings-msg" style="color:var(--muted);font-size:11.5px"></span></div>
+              </div>
+              <div class="card" style="background:var(--bg2);padding:10px 12px;margin-top:10px">
+                <h3>Лог (последние 40 строк)</h3>
+                <pre class="out" id="prog-log" style="max-height:20vh">—</pre>
+                <h3 style="margin-top:10px">Свежие отчёты</h3>
+                <div class="list" id="prog-reports"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -391,6 +422,11 @@
                   style="width:150px"><button class="btn sm primary" id="rules-save">Сохранить</button></div>
             </div>
             <div class="mono" id="rules-status" style="color:var(--muted);font-size:11.5px">—</div>
+            <div class="field" style="margin-top:12px"><label>Предпросмотр .md из D:\AI\repo\</label>
+              <div class="row"><select id="rules-md-select" style="flex:1"><option value="">— выберите файл —</option></select>
+                <button class="btn sm" id="rules-md-load">Показать</button>
+                <button class="btn sm primary" id="rules-md-attach">Подключить в системный промпт</button></div>
+            </div>
           </div>
           <div class="card" style="min-height:0">
             <h3>Текст, который видит модель</h3>

@@ -209,8 +209,10 @@ def check_c():
 
 def check_d():
     js = read(APPJS)
-    if 'data-gkey="settings"' not in js:
-        log_fail('data-gkey="settings" not found in app.js')
+    if 'data-gkey="' not in js:
+        log_fail('data-gkey marker not found in app.js')
+    if 'Группа: ' not in js:
+        log_fail('settings group label not found in app.js')
     if "display:none" not in js:
         log_fail("display:none default not found")
     tri = ["\u25B8", "\u25B6", "\u25BE", "\u25C0"]

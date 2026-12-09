@@ -42,15 +42,24 @@ function logOut(txt, cls) {
 }
 function api(path, body, cb, errCb) {
   var opts = { method: body ? 'POST' : 'GET', headers: { 'X-Token': TK } };
+  var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  if (ctrl) opts.signal = ctrl.signal;
+  var finished = false;
+  var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 45000);
+  function fin() { if (!finished) { finished = true; clearTimeout(timer); } }
   if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   fetch(BASE + path, opts).then(function (r) {
     return r.text().then(function (t) {
       var d;
       try { d = JSON.parse(t); } catch (e) { d = { raw: t, status: r.status }; }
-      if (!r.ok) { d.error = d.error || ('HTTP ' + r.status); if (errCb) errCb(d); return null; }
+      if (!r.ok) { d.error = d.error || ('HTTP ' + r.status); fin(); if (errCb) errCb(d); return null; }
       return d;
     });
-  }).then(function (d) { if (d && cb) cb(d); }).catch(function (e) { if (errCb) errCb({ error: e.message }); });
+  }).then(function (d) { fin(); if (d && cb) cb(d); })
+    .catch(function (e) {
+      fin();
+      if (errCb) errCb({ error: e && e.name === 'AbortError' ? 'таймаут запроса' : (e && e.message) || 'сеть' });
+    });
 }
 /* J — вызов ручки дома с телом (нужен для DETAILS-порта /ask). */
 function J(path, body, cb) {
@@ -240,7 +249,37 @@ function ruleAdd() {
   if (inp) inp.value = '';
   rulesSave(files);
 }
+function loadRulesMd() {
+  api('/api/rules_md', null, function (d) {
+    var sel = $('rules-md-select'); if (!sel) return;
+    var files = (d && d.files) || [];
+    sel.innerHTML = '<option value="">— выберите файл —</option>' + files.map(function (f) {
+      return '<option value="' + esc(f) + '">' + esc(f) + '</option>';
+    }).join('');
+  }, function (e) { var st = $('rules-status'); if (st) st.textContent = 'md: ' + (e.error || ''); });
+}
+function showRulesMd() {
+  var sel = $('rules-md-select'); var rel = sel ? sel.value : '';
+  if (!rel) return;
+  api('/api/rules_md?path=' + encodeURIComponent(rel), null, function (d) {
+    var pv = $('rules-preview');
+    if (pv) pv.textContent = (d && d.ok) ? (d.text || '(пусто)') : ('ошибка: ' + ((d && d.error) || ''));
+    var st = $('rules-status');
+    if (st && d && d.ok) st.textContent = rel + ' · ' + (d.chars || 0) + ' симв.';
+  }, function (e) { var pv = $('rules-preview'); if (pv) pv.textContent = 'ошибка: ' + (e.error || ''); });
+}
 function ruleRemove(path) { rulesSave(RULES.files.filter(function (x) { return x !== path; })); }
+function ruleAttach() {
+  var sel = $('rules-md-select');
+  var rel = sel ? sel.value : '';
+  var st = $('rules-status');
+  if (!rel) { if (st) st.textContent = 'выберите .md из D:\\AI\\repo'; return; }
+  var full = 'D:\\AI\\repo\\' + rel.replace(/\//g, '\\');
+  var files = RULES.files.slice();
+  var has = files.some(function (x) { return String(x).toLowerCase() === full.toLowerCase(); });
+  if (!has) files.push(full);
+  rulesSave(files);
+}
 
 /* ---------- сессия ---------- */
 function newSession() {
@@ -280,7 +319,7 @@ function setTab(tabId) {
   if (tabId === 'programs') loadPrograms();
   if (tabId === 'people') loadPeople();
   if (tabId === 'settings') loadSettings();
-  if (tabId === 'rules') loadRules();
+  if (tabId === 'rules') { loadRules(); loadRulesMd(); }
   if (tabId === 'router') loadRouter();
   if (tabId === 'db') loadDb();
   if (tabId === 'diag') loadDiag();
@@ -351,11 +390,14 @@ function updateStatus(d) {
   }
   var sel = $('model-select');
   if (sel && d.model && sel.value !== d.model && !sel.getAttribute('data-hold')) sel.value = d.model;
-  ['ollama', 'creoson', 'agent'].forEach(function (k) {
+  ['ollama', 'creoson', 'agent', 'router'].forEach(function (k) {
     var el = $('ind-' + k); if (!el) return;
-    var on = k === 'agent' ? !!d.up_agent : (k === 'ollama' ? d.up_ollama : d.up_creoson);
+    var on = k === 'agent' ? !!d.up_agent : (k === 'ollama' ? d.up_ollama :
+             (k === 'router' ? d.up_router : d.up_creoson));
     el.classList.toggle('up', on); el.classList.toggle('down', !on);
   });
+  var cr = $('ind-creoson');
+  if (cr) { cr.style.cursor = 'pointer'; cr.title = 'Клик — запустить службу Creoson'; cr.onclick = startCreoson; }
   var svc = (d.up_ollama ? 1 : 0) + (d.up_creoson ? 1 : 0) + (d.up_agent ? 1 : 0);
   var svcEl = $('kpi-services'); if (svcEl) svcEl.textContent = svc + ' / 3';
   if (d.user) {
@@ -373,6 +415,13 @@ function updateStatus(d) {
   var ov = $('ov-updated'); if (ov) ov.textContent = 'обновлено ' + new Date().toLocaleTimeString('ru-RU');
 }
 function loadStatus() { api('/status', null, function (d) { updateStatus(d); }); }
+function startCreoson() {
+  var cr = $('ind-creoson'); if (cr) cr.title = 'Creoson: запускаю…';
+  api('/api/creoson/start', {}, function () {
+    if (cr) cr.title = 'Клик — запустить службу Creoson';
+    loadStatus();
+  }, function () { if (cr) cr.title = 'Creoson не поднялся'; });
+}
 
 /* ---------- чат ---------- */
 function chatAdd(text, mine, meta) {
@@ -488,6 +537,9 @@ function loadTools() {
     if (cnt) cnt.textContent = 'всего ' + TOOLS.length;
     renderTools();
     renderDonut(d.groups || []);
+    if (!CUR_TOOL && TOOLS.length && $('screen-tools') && $('screen-tools').classList.contains('active')) {
+      selectTool(TOOLS[0].name);
+    }
   }, function (e) { var l = $('tools-list'); if (l) l.innerHTML = '<div class="empty">' + esc(e.error) + '</div>'; });
 }
 function renderTools() {
@@ -505,7 +557,8 @@ function renderTools() {
     var badges = '';
     if (t.approval) badges += '<span class="badge warn">согласование</span>';
     if (t.kind) badges += '<span class="badge">' + esc(t.kind) + '</span>';
-    return '<div class="item" data-tool="' + esc(t.name) + '" style="cursor:pointer">' +
+    var sel = (CUR_TOOL && CUR_TOOL.name === t.name) ? ' sel' : '';
+    return '<div class="item' + sel + '" data-tool="' + esc(t.name) + '" style="cursor:pointer">' +
       '<div class="grow"><div class="name">' + esc(t.name) + '</div>' +
       '<div class="d">' + esc((t.desc || '').slice(0, 120)) + '</div></div>' +
       '<div class="row" style="gap:5px">' + badges + '</div></div>';
@@ -561,6 +614,10 @@ function selectTool(name) {
   var t = TOOLS.filter(function (x) { return x.name === name; })[0];
   if (!t) return;
   CUR_TOOL = t;
+  var tl = $('tools-list');
+  if (tl) tl.querySelectorAll('[data-tool]').forEach(function (el) {
+    el.classList.toggle('sel', el.getAttribute('data-tool') === name);
+  });
   $('tool-run-title').textContent = t.name;
   var descEl = $('tool-desc'); if (descEl) descEl.textContent = t.desc || '';
   var args = $('tool-args');
@@ -581,7 +638,24 @@ function selectTool(name) {
       ? '<div class="field"><label>apply — обязательный флажок write</label>' +
         '<input type="checkbox" id="arg-apply"></div>' : ''));
   var b = $('tool-run-btn'); b.disabled = false; b.textContent = 'Запустить ' + t.name;
+  var pbtn = $('tool-prog-btn');
+  var parent = programForTool(t.name);
+  if (pbtn) {
+    pbtn.style.display = parent ? 'inline-flex' : 'none';
+    pbtn.textContent = parent ? ('Настройки программы «' + parent.id + '» →') : 'Настройки родительской программы →';
+    pbtn.onclick = parent ? function () { setTab('programs'); selectProgram(parent.id); } : null;
+  }
   $('tool-result').textContent = 'Готов к запуску.';
+}
+function programForTool(name) {
+  var best = null;
+  (PROGS || []).forEach(function (p) {
+    if (!p || !p.id) return;
+    if (name === p.id || name.indexOf(p.id + '_') === 0) {
+      if (!best || p.id.length > best.id.length) best = p;
+    }
+  });
+  return best;
 }
 function runTool() {
   if (!CUR_TOOL) return;
@@ -612,8 +686,12 @@ function runTool() {
 /* ---------- подпрограммы (самообновляемый реестр) ---------- */
 var WINDOWS = [];
 var PROGS = [];
+var PROG_GROUPS = [];
 var CUR_PROG = null;
 var PANEL = null;
+var PROG_CONTRACT = null;
+var PROG_SETTINGS = {};
+var PROG_SETTINGS_ORIG = {};
 var CLASS_B = ['db_profile', 'services_live'];
 function loadWindows(cb) {
   if (WINDOWS.length) { if (cb) cb(); return; }
@@ -624,8 +702,9 @@ function loadWindows(cb) {
 }
 function loadPrograms(brief) {
   api('/api/programs', null, function (d) {
-    var list = d.data || d.programs || [];
+    var list = d.programs || d.data || [];
     PROGS = list;
+    PROG_GROUPS = d.groups || [];
     var cnt = $('programs-count');
     if (cnt) cnt.textContent = 'всего ' + list.length;
     var pill = $('pill-programs'); if (pill) pill.innerHTML = 'программ: <b>' + list.length + '</b>';
@@ -639,45 +718,97 @@ function loadPrograms(brief) {
       }).join('') || '<div class="empty">список пуст</div>';
       return;
     }
-    loadWindows(function () { renderPrograms(list); });
+    fillProgramGroupFilter();
+    loadWindows(function () {
+      renderPrograms();
+      if ((!CUR_PROG || !PROGS.some(function (p) { return p.id === CUR_PROG.id; })) && list.length) {
+        selectProgram(list[0].id);
+      }
+    });
+  }, function (e) {
+    var box = $('programs-list');
+    if (box) box.innerHTML = '<div class="empty">' + esc(e.error || 'программы не прочитаны') + '</div>';
   });
 }
-function renderPrograms(list) {
+function fillProgramGroupFilter() {
+  var sel = $('programs-group'); if (!sel) return;
+  var cur = sel.value;
+  var opts = '<option value="">все группы (' + PROGS.length + ')</option>';
+  PROG_GROUPS.forEach(function (g) {
+    var n = PROGS.filter(function (p) { return p.group === g.id; }).length;
+    opts += '<option value="' + esc(g.id) + '">' + esc((g.icon || '') + ' ' + g.title + ' (' + n + ')') + '</option>';
+  });
+  sel.innerHTML = opts;
+  sel.value = cur;
+}
+function renderPrograms() {
   var q = ((($('programs-search') || {}).value) || '').toLowerCase().trim();
+  var g = ((($('programs-group') || {}).value) || '');
   var box = $('programs-list');
   if (!box) return;
-  var rows = list.filter(function (p) {
+  var rows = PROGS.filter(function (p) {
+    if (g && p.group !== g) return false;
     if (!q) return true;
-    return (p.title + ' ' + p.id + ' ' + (p.group || '')).toLowerCase().indexOf(q) >= 0;
+    return (p.title + ' ' + p.id + ' ' + (p.group || '') + ' ' + (p.engine || '')).toLowerCase().indexOf(q) >= 0;
   });
   if (!rows.length) { box.innerHTML = '<div class="empty">Ничего не найдено</div>'; return; }
   box.innerHTML = rows.map(function (p) {
-    var canWin = WINDOWS.indexOf(p.id) >= 0;
+    var sel = (CUR_PROG && CUR_PROG.id === p.id) ? ' sel' : '';
     var st = p.pid ? '<span class="badge ok">PID ' + p.pid + '</span>' : '<span class="badge">готова</span>';
-    return '<div class="item"><div class="grow"><div class="t">' + esc(p.title) + '</div>' +
-      '<div class="d">id: <span class="mono">' + esc(p.id) + '</span> · ' + esc(p.group || '') + '</div></div>' + st +
-      '<div class="row" style="gap:6px">' +
-      (canWin ? '<button class="btn sm" data-win="' + esc(p.id) + '">Открыть окно</button>' : '') +
-      '<button class="btn sm" data-run="' + esc(p.id) + '">Запустить</button>' +
-      '<button class="btn sm ghost" data-panel="' + esc(p.id) + '">Панель</button>' +
-      '<button class="btn sm ghost" data-settings="' + esc(p.id) + '">Настройки</button>' +
-      '<button class="btn sm ghost" data-db="' + esc(p.id) + '">БД</button>' +
-      '</div></div>';
+    return '<div class="item' + sel + '" data-prog="' + esc(p.id) + '"><div class="grow">' +
+      '<div class="t">' + esc(p.title) + '</div>' +
+      '<div class="d">id: <span class="mono">' + esc(p.id) + '</span> · ' + esc(p.group || '') + '</div></div>' + st + '</div>';
   }).join('');
-  box.querySelectorAll('[data-win]').forEach(function (b) {
-    b.addEventListener('click', function () { openProgramWindow(b.getAttribute('data-win')); });
+  box.querySelectorAll('[data-prog]').forEach(function (el) {
+    el.addEventListener('click', function () { selectProgram(el.getAttribute('data-prog')); });
   });
-  box.querySelectorAll('[data-run]').forEach(function (b) {
-    b.addEventListener('click', function () { runProgram(b.getAttribute('data-run')); });
+}
+function selectProgram(id) {
+  var p = PROGS.filter(function (x) { return x.id === id; })[0];
+  if (!p) return;
+  CUR_PROG = p;
+  PROG_CONTRACT = null;
+  renderPrograms();
+  var empty = $('prog-empty'), detail = $('prog-detail');
+  if (empty) empty.style.display = 'none';
+  if (detail) detail.style.display = 'block';
+  $('prog-title').textContent = p.title || p.id;
+  $('prog-meta').textContent = 'id ' + p.id + ' · группа ' + (p.group || '—') +
+    (p.engine ? ' · ' + p.engine : '');
+  var st = $('prog-status');
+  if (st) { st.textContent = p.pid ? ('PID ' + p.pid) : 'готова'; st.className = 'badge' + (p.pid ? ' ok' : ''); }
+  var noWindow = CLASS_B.indexOf(id) >= 0;
+  var canWin = WINDOWS.indexOf(id) >= 0 && !noWindow;
+  var gbtn = $('prog-gui');
+  if (gbtn) { gbtn.disabled = !canWin; gbtn.title = canWin ? '' : 'у программы нет GUI-окна'; }
+  PANEL = { cmd: $('prog-cmd'), argsBox: $('prog-cmd-args'), out: $('prog-out'),
+    settings: $('prog-settings'), form: $('prog-settings-form'), msg: $('prog-settings-msg'),
+    log: $('prog-log'), reports: $('prog-reports'), timeout: $('prog-timeout'), cmds: [] };
+  $('prog-desc').textContent = 'Читаю README…';
+  $('prog-settings-msg').textContent = '';
+  loadProgramReadme(id);
+  loadProgramContract(id);
+  loadPanelCommands(id);
+  loadPanelSettings(id);
+  loadPanelLog(id);
+  loadPanelReports(id);
+}
+function loadProgramReadme(id) {
+  api('/api/program_readme?id=' + encodeURIComponent(id), null, function (d) {
+    if (!CUR_PROG || CUR_PROG.id !== id) return;
+    var t = String(d.text || '').replace(/^---[\s\S]*?---\s*/, '').trim();
+    $('prog-desc').textContent = t ? t.slice(0, 900) : 'README не найден.';
+  }, function (e) {
+    if (CUR_PROG && CUR_PROG.id === id) $('prog-desc').textContent = 'README: ' + (e.error || 'не прочитан');
   });
-  box.querySelectorAll('[data-settings]').forEach(function (b) {
-    b.addEventListener('click', function () { showProgramSettings(b.getAttribute('data-settings')); });
-  });
-  box.querySelectorAll('[data-db]').forEach(function (b) {
-    b.addEventListener('click', function () { setTab('db'); });
-  });
-  box.querySelectorAll('[data-panel]').forEach(function (b) {
-    b.addEventListener('click', function () { showProgramPanel(b.getAttribute('data-panel')); });
+}
+function loadProgramContract(id) {
+  api('/api/program_contract?id=' + encodeURIComponent(id), null, function (d) {
+    if (!CUR_PROG || CUR_PROG.id !== id) return;
+    PROG_CONTRACT = d.contract || null;
+    renderSettingsForm();
+  }, function () {
+    if (CUR_PROG && CUR_PROG.id === id) { PROG_CONTRACT = null; renderSettingsForm(); }
   });
 }
 function openProgramWindow(id) {
@@ -694,55 +825,55 @@ function showProgramSettings(id) {
     showModal('Настройки · ' + id, d.ok ? JSON.stringify(d.data, null, 2) : ('ошибка: ' + (d.error || '')));
   }, function (e) { showModal('Настройки · ' + id, 'ошибка: ' + (e.error || '')); });
 }
-function showProgramPanel(id) {
-  var p = PROGS.filter(function (x) { return x.id === id; })[0];
-  if (!p) return;
-  CUR_PROG = p;
-  var scr = $('screen-programs'); if (!scr) return;
-  var host = $('prog-panel');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'prog-panel';
-    host.className = 'card';
-    host.style.cssText = 'margin-top:10px;display:flex;flex-direction:column;gap:8px';
-    scr.appendChild(host);
+function showProgramPanel(id) { selectProgram(id); }
+function settingType(key, val) {
+  var map = {};
+  ((PROG_CONTRACT && PROG_CONTRACT.inputs) || []).forEach(function (it) {
+    if (it && it.name) map[it.name] = String(it.type || '').toLowerCase();
+  });
+  var hinted = map[key] || '';
+  if (hinted === 'bool' || hinted === 'boolean' || typeof val === 'boolean') return 'bool';
+  if (hinted === 'int' || hinted === 'number' || hinted === 'float' || typeof val === 'number') return 'number';
+  if (hinted === 'paths' || hinted === 'list' || Array.isArray(val)) return 'list';
+  if (val && typeof val === 'object') return 'json';
+  return 'text';
+}
+function renderSettingsForm() {
+  var box = $('prog-settings-form'); if (!box) return;
+  var raw = $('prog-settings-raw');
+  var ta = $('prog-settings');
+  if (!CUR_PROG) { box.innerHTML = ''; return; }
+  if (raw && raw.checked) {
+    box.style.display = 'none'; box.innerHTML = '';
+    if (ta) { ta.style.display = 'block'; ta.value = JSON.stringify(PROG_SETTINGS, null, 2); }
+    return;
   }
-  var noWindow = CLASS_B.indexOf(id) >= 0;
-  var canWin = WINDOWS.indexOf(id) >= 0 && !noWindow;
-  PANEL = { host: host, cmds: [] };
-  host.innerHTML = '<h3>Панель · ' + esc(p.title || id) + '</h3>' +
-    '<div class="d">id <span class="mono">' + esc(id) + '</span> · ' + esc(p.group || '—') + ' · ' +
-    (noWindow ? 'класс B — окна нет' : 'оконная') + ' · ' + (p.pid ? ('PID ' + p.pid) : 'готова') + '</div>' +
-    '<div class="row"><select id="prog-cmd"><option value="">— команда —</option></select>' +
-    '<input type="number" id="prog-timeout" value="120" style="width:70px">' +
-    '<button class="btn sm primary" id="prog-cmd-run">Выполнить команду</button></div>' +
-    '<div id="prog-cmd-args"></div>' +
-    '<pre class="out" id="prog-out" style="max-height:30vh">—</pre>' +
-    '<div class="d">settings.json (правится здесь, сохраняется по изменённым ключам)</div>' +
-    '<textarea id="prog-settings" style="min-height:150px" spellcheck="false"></textarea>' +
-    '<div class="row"><button class="btn sm" id="prog-settings-save">Сохранить настройки</button></div>' +
-    '<div class="d">лог (последние 40 строк)</div>' +
-    '<pre class="out" id="prog-log" style="max-height:24vh">—</pre>' +
-    '<div class="d">свежие отчёты</div>' +
-    '<div class="list" id="prog-reports"></div>' +
-    '<div class="row"><button class="btn sm" id="prog-gui"' + (canWin ? '' : ' disabled') + '>Открыть GUI-окно</button>' +
-    '<button class="btn sm ghost" id="prog-run">Запустить</button></div>';
-  PANEL.cmd = host.querySelector('#prog-cmd');
-  PANEL.argsBox = host.querySelector('#prog-cmd-args');
-  PANEL.out = host.querySelector('#prog-out');
-  PANEL.settings = host.querySelector('#prog-settings');
-  PANEL.log = host.querySelector('#prog-log');
-  PANEL.reports = host.querySelector('#prog-reports');
-  PANEL.timeout = host.querySelector('#prog-timeout');
-  PANEL.cmd.addEventListener('change', renderCommandFields);
-  host.querySelector('#prog-cmd-run').addEventListener('click', runPanelCommand);
-  host.querySelector('#prog-settings-save').addEventListener('click', savePanelSettings);
-  host.querySelector('#prog-run').addEventListener('click', function () { runProgram(CUR_PROG.id); });
-  host.querySelector('#prog-gui').addEventListener('click', function () { openProgramWindow(CUR_PROG.id); });
-  loadProgramCommands(id);
-  loadPanelSettings(id);
-  loadPanelLog(id);
-  loadPanelReports(id);
+  if (ta) ta.style.display = 'none';
+  box.style.display = 'block';
+  var keys = Object.keys(PROG_SETTINGS);
+  if (!keys.length) {
+    box.innerHTML = '<div class="empty" style="padding:8px">У программы нет settings.json — задайте ключи в «Сыром JSON».</div>';
+    if (ta) { ta.style.display = 'block'; ta.value = '{}'; }
+    return;
+  }
+  var hints = {};
+  ((PROG_CONTRACT && PROG_CONTRACT.inputs) || []).forEach(function (it) {
+    if (it && it.name) hints[it.name] = it.desc || it.type || '';
+  });
+  box.innerHTML = '<div class="settings-grid">' + keys.map(function (k) {
+    var v = PROG_SETTINGS[k];
+    var type = settingType(k, v);
+    var id = 's-' + esc(k);
+    var input;
+    if (type === 'bool') input = '<input type="checkbox" id="' + id + '" data-skey="' + esc(k) + '" data-stype="bool"' + (v ? ' checked' : '') + '>';
+    else if (type === 'number') input = '<input type="number" step="any" id="' + id + '" data-skey="' + esc(k) + '" data-stype="number" value="' + esc(v) + '">';
+    else if (type === 'list') input = '<textarea id="' + id + '" data-skey="' + esc(k) + '" data-stype="list" style="min-height:54px" spellcheck="false">' +
+      esc(Array.isArray(v) ? v.join('\n') : String(v || '')) + '</textarea>';
+    else if (type === 'json') input = '<textarea id="' + id + '" data-skey="' + esc(k) + '" data-stype="json" style="min-height:54px" spellcheck="false">' +
+      esc(JSON.stringify(v, null, 2)) + '</textarea>';
+    else input = '<input type="text" id="' + id + '" data-skey="' + esc(k) + '" data-stype="text" value="' + esc(v == null ? '' : v) + '">';
+    return '<div class="field"><label title="' + esc(hints[k] || '') + '">' + esc(k) + ' <span class="hint">(' + type + ')</span></label>' + input + '</div>';
+  }).join('') + '</div>';
 }
 function parseSchemaText(s) {
   return String(s || '').split('\n').filter(function (ln) {
@@ -768,7 +899,7 @@ function renderCommandFields() {
 }
 function loadProgramCommands(id) {
   api('/tool', { name: 'api_call', args: { program: id, cmd: 'schema', timeout: 15 } }, function (d) {
-    if (!PANEL) return;
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     var parsed = parseMaybe(d.result);
     var cmds = (parsed && parsed.commands) ? parsed.commands.map(function (c) {
       return { cmd: c.cmd || c.name || '', doc: c.doc || '', write: !!c.write, params: c.params || null };
@@ -780,7 +911,7 @@ function loadProgramCommands(id) {
     renderCommandFields();
     renderResult(PANEL.out, d.result);
   }, function (e) {
-    if (!PANEL) return;
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     PANEL.cmds = [];
     renderResult(PANEL.out, 'схема: ' + (e.error || 'нет ответа'));
   });
@@ -820,46 +951,89 @@ function runPanelCommand() {
 }
 function loadPanelSettings(id) {
   api('/api/omni/settings?prog=' + encodeURIComponent(id), null, function (d) {
-    if (!PANEL) return;
-    if (!d.ok) { PANEL.orig = {}; PANEL.settings.value = ''; renderResult(PANEL.out, 'settings: ' + (d.error || 'настроек нет')); return; }
-    PANEL.orig = d.data || {};
-    PANEL.settings.value = JSON.stringify(PANEL.orig, null, 2);
-  }, function (e) { if (PANEL) renderResult(PANEL.out, 'settings: ' + (e.error || '')); });
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+    if (!d.ok) {
+      PROG_SETTINGS = {}; PROG_SETTINGS_ORIG = {};
+      var m = $('prog-settings-msg'); if (m) m.textContent = 'settings: ' + (d.error || 'настроек нет');
+      var ta0 = $('prog-settings');
+      if (ta0) { ta0.style.display = 'block'; ta0.value = '{}'; }
+      var f0 = $('prog-settings-form'); if (f0) f0.style.display = 'none';
+      return;
+    }
+    PROG_SETTINGS = d.data || {};
+    PROG_SETTINGS_ORIG = JSON.parse(JSON.stringify(PROG_SETTINGS));
+    renderSettingsForm();
+  }, function (e) {
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
+    var m = $('prog-settings-msg'); if (m) m.textContent = 'settings: ' + (e.error || '');
+  });
+}
+function collectSettingsForm() {
+  var out = {};
+  var form = $('prog-settings-form');
+  if (!form) return null;
+  var els = form.querySelectorAll('[data-skey]');
+  for (var i = 0; i < els.length; i++) {
+    var el = els[i], k = el.getAttribute('data-skey'), t = el.getAttribute('data-stype');
+    if (t === 'bool') { out[k] = !!el.checked; continue; }
+    if (t === 'number') { out[k] = el.value === '' ? null : Number(el.value); continue; }
+    if (t === 'list') { out[k] = String(el.value || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean); continue; }
+    if (t === 'json') {
+      try { out[k] = JSON.parse(el.value || 'null'); } catch (err) { throw new Error(k + ': ' + err.message); }
+      continue;
+    }
+    out[k] = el.value;
+  }
+  return out;
 }
 function savePanelSettings() {
   if (!PANEL || !CUR_PROG) return;
   var d;
-  try { d = JSON.parse(PANEL.settings.value || '{}'); } catch (e) {
-    renderResult(PANEL.out, 'settings: битый JSON — ' + e.message); return;
+  try {
+    var raw = $('prog-settings-raw');
+    d = (raw && raw.checked) ? JSON.parse($('prog-settings').value || '{}') : collectSettingsForm();
+  } catch (e) {
+    var m = $('prog-settings-msg'); if (m) m.textContent = 'settings: ' + e.message;
+    return;
   }
-  if (!d || typeof d !== 'object' || Array.isArray(d)) { renderResult(PANEL.out, 'settings: нужен объект'); return; }
-  var orig = PANEL.orig || {};
+  if (!d || typeof d !== 'object' || Array.isArray(d)) {
+    var m2 = $('prog-settings-msg'); if (m2) m2.textContent = 'settings: нужен объект'; return;
+  }
+  var orig = PROG_SETTINGS_ORIG || {};
   var changed = Object.keys(d).filter(function (k) { return JSON.stringify(d[k]) !== JSON.stringify(orig[k]); });
-  if (!changed.length) { renderResult(PANEL.out, 'изменений нет'); return; }
+  var msgEl = $('prog-settings-msg');
+  if (!changed.length) { if (msgEl) msgEl.textContent = 'изменений нет'; return; }
   var ok = 0, bad = 0, msg = [];
+  var pid = CUR_PROG.id;
   changed.forEach(function (k) {
-    api('/api/omni/settings', { prog: CUR_PROG.id, key: k, value: d[k] }, function (r) {
+    api('/api/omni/settings', { prog: pid, key: k, value: d[k] }, function (r) {
       if (r && r.ok) { ok++; msg.push(k + (r.data && r.data.backup ? ' · бэкап ' + r.data.backup : '')); }
       else { bad++; msg.push(k + ': ' + ((r && r.error) || '')); }
-      if (ok + bad === changed.length) renderResult(PANEL.out, 'сохранено ' + ok + (bad ? ' · отказ ' + bad : '') + '\n' + msg.join('\n'));
+      if (ok + bad === changed.length) {
+        if (msgEl) msgEl.textContent = 'сохранено ' + ok + (bad ? ' · отказ ' + bad : '') + ' · ' + msg.join('; ');
+        if (CUR_PROG && CUR_PROG.id === pid) loadPanelSettings(pid);
+      }
     }, function (e) {
       bad++; msg.push(k + ': ' + (e.error || ''));
-      if (ok + bad === changed.length) renderResult(PANEL.out, 'сохранено ' + ok + ' · отказ ' + bad + '\n' + msg.join('\n'));
+      if (ok + bad === changed.length) {
+        if (msgEl) msgEl.textContent = 'сохранено ' + ok + ' · отказ ' + bad + ' · ' + msg.join('; ');
+        if (CUR_PROG && CUR_PROG.id === pid) loadPanelSettings(pid);
+      }
     });
   });
 }
 function loadPanelLog(id) {
   api('/api/omni/logs?prog=' + encodeURIComponent(id) + '&tail=40', null, function (d) {
-    if (!PANEL) return;
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     if (!d.ok) { PANEL.log.textContent = 'логов нет: ' + (d.error || id); return; }
     var data = d.data || {};
     var m = data.matches || [];
     PANEL.log.textContent = m.length ? m.join('\n') : (data.tail || []).join('\n');
-  }, function (e) { if (PANEL) PANEL.log.textContent = 'лог: ' + (e.error || ''); });
+  }, function (e) { if (PANEL && CUR_PROG && CUR_PROG.id === id) PANEL.log.textContent = 'лог: ' + (e.error || ''); });
 }
 function loadPanelReports(id) {
   api('/api/omni/reports?prog=' + encodeURIComponent(id) + '&limit=10', null, function (d) {
-    if (!PANEL) return;
+    if (!PANEL || !CUR_PROG || CUR_PROG.id !== id) return;
     var rep = d.data || [];
     PANEL.reports.innerHTML = rep.map(function (r) {
       return '<div class="item"><div class="grow"><div class="name">' + esc(r.name) + '</div>' +
@@ -896,32 +1070,42 @@ function loadSettings() {
     var MODELS = mm.models || [];
     api('/settings', null, function (d) {
       var box = $('settings-list');
+      if (!box) return;
       var items = d.items || [];
-      var head = '<div class="gbox" data-gkey="settings"><details class="gbox" data-gkey="settings">' +
-        '<summary><span class="tri">▸</span>Группа: глобальные настройки ' +
-        '<button class="btn sm ghost" data-act="fold">▸ свернуть</button></summary>' +
-        '<div class="gbody" style="display:none">' + '</div></details></div>';
-      var listHtml = items.map(function (it, i) {
-        var isModel = (it.key === 'llm_model') || String(it.key).indexOf('model_') === 0;
-        var input;
-        if (isModel) {
-          var cur = String(it.value == null ? '' : it.value);
-          var opts = ['<option value="">— не задано —</option>'];
-          MODELS.forEach(function (m) { opts.push('<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'); });
-          input = '<select id="set-' + i + '">' + opts.join('') + '</select>';
-        } else {
-          input = '<input id="set-' + i + '" value="' + esc(it.value == null ? '' : it.value) + '">';
-        }
-        return '<div class="item"><div class="grow"><div class="t">' + esc(it.name || it.key) + '</div>' +
-          '<div class="d">' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' +
-          input + '<button class="btn sm" data-set="' + i + '">Применить</button></div>';
+      var groups = {};
+      items.forEach(function (it) { var g = it.space || 'Прочее'; (groups[g] = groups[g] || []).push(it); });
+      var html = Object.keys(groups).map(function (g, gi) {
+        var rows = groups[g].map(function (it) {
+          var idx = items.indexOf(it);
+          var isModel = (it.key === 'llm_model') || String(it.key).indexOf('model_') === 0;
+          var input;
+          if (isModel) {
+            var cur = String(it.value == null ? '' : it.value);
+            var opts = ['<option value="">— не задано —</option>'];
+            MODELS.forEach(function (m) { opts.push('<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' + esc(m) + '</option>'); });
+            input = '<select id="set-' + idx + '">' + opts.join('') + '</select>';
+          } else if (it.type === 'bool') {
+            input = '<select id="set-' + idx + '"><option value="true"' + (it.value ? ' selected' : '') + '>вкл</option>' +
+              '<option value="false"' + (!it.value ? ' selected' : '') + '>выкл</option></select>';
+          } else {
+            input = '<input id="set-' + idx + '" value="' + esc(it.value == null ? '' : it.value) + '">';
+          }
+          return '<div class="item"><div class="grow"><div class="t">' + esc(it.name || it.key) + '</div>' +
+            '<div class="d">' + esc(it.key) + ' — ' + esc(it.desc || '') + '</div></div>' + input +
+            '<button class="btn sm" data-set="' + idx + '">Применить</button></div>';
+        }).join('');
+        return '<details class="gbox" data-gkey="' + esc(g) + '"' + (gi === 0 ? ' open' : '') + '>' +
+          '<summary><span class="tri">▸</span>Группа: ' + esc(g) +
+          ' <span class="badge">' + groups[g].length + '</span>' +
+          ' <button class="btn sm ghost" data-act="fold">▸ свернуть</button></summary>' +
+          '<div class="gbody">' + rows + '</div></details>';
       }).join('') || '<div class="empty">настроек нет</div>';
-      box.innerHTML = head + listHtml;
+      box.innerHTML = html;
       box.querySelectorAll('[data-set]').forEach(function (b) {
         b.addEventListener('click', function () {
-          var i = parseInt(b.getAttribute('data-set'), 10);
-          var it = items[i];
-          api('/setcfg', { key: it.key, value: $('set-' + i).value }, function () {
+          var idx = parseInt(b.getAttribute('data-set'), 10);
+          var it = items[idx];
+          api('/setcfg', { key: it.key, value: $('set-' + idx).value }, function () {
             b.textContent = '✓';
           }, function (e) { b.textContent = 'Отказ'; b.title = e.error || ''; });
         });
@@ -1297,6 +1481,7 @@ function showApp() {
   setTab('chat');
   var ci = $('chat-input'); if (ci) ci.focus();
   if (!$('chat-msgs').children.length) chatAdd('Здравствуйте. Спросите агента.', false);
+  updateAuthUI();
 }
 function login() {
   var lg = ($('login-login').value || '').trim();
@@ -1304,7 +1489,7 @@ function login() {
   $('login-err').style.display = 'none';
   api('/login', { login: lg, pw: pw }, function (d) {
     if (!d.ok) { $('login-err').style.display = 'block'; return; }
-    TK = d.token; localStorage.setItem('agent_token', TK); ME = d; showApp();
+    TK = d.token; localStorage.setItem('agent_token', TK); ME = d; updateAuthUI(); showApp();
   }, function () { $('login-err').style.display = 'block'; });
 }
 function register() {
@@ -1318,6 +1503,25 @@ function logout() {
   var app = $('app'); if (app) app.style.display = 'none';
   var ls = $('login-screen'); if (ls) ls.style.display = 'flex';
   var box = $('chat-msgs'); if (box) box.innerHTML = '';
+  updateAuthUI();
+}
+function updateAuthUI() {
+  var ub = $('user-block'), btn = $('btn-logout');
+  if (hasToken() && ME) {
+    if (ub) ub.style.display = 'flex';
+    var nm = $('user-name'); if (nm) nm.textContent = ME.display_name || ME.login || '—';
+    var av = $('user-avatar');
+    if (av) av.textContent = String(ME.display_name || ME.login || '?').slice(0, 1).toUpperCase();
+    if (btn) { btn.textContent = 'Выйти'; btn.onclick = logout; }
+  } else {
+    if (ub) ub.style.display = 'none';
+    if (btn) { btn.textContent = 'Войти'; btn.onclick = openLogin; }
+  }
+}
+function openLogin() { var ls = $('login-screen'); if (ls) ls.style.display = 'flex'; }
+function closeLogin() {
+  var ls = $('login-screen'); if (ls) ls.style.display = 'none';
+  if (!hasToken()) { var app = $('app'); if (app) app.style.display = 'flex'; updateAuthUI(); }
 }
 
 /* ---------- инициализация ---------- */
@@ -1336,7 +1540,8 @@ window.addEventListener('DOMContentLoaded', function () {
   });
   $('btn-do-login').addEventListener('click', login);
   $('btn-do-reg').addEventListener('click', register);
-  $('btn-logout').addEventListener('click', logout);
+  updateAuthUI();
+  var lc = $('login-close'); if (lc) lc.addEventListener('click', closeLogin);
   $('login-pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
   $('btn-send').addEventListener('click', chatSend);
   $('btn-stop').addEventListener('click', chatStop);
@@ -1350,7 +1555,16 @@ window.addEventListener('DOMContentLoaded', function () {
   $('tool-search').addEventListener('input', renderTools);
   $('tool-group').addEventListener('change', renderTools);
   $('tool-run-btn').addEventListener('click', runTool);
-  $('programs-search').addEventListener('input', function () { loadPrograms(); });
+  $('programs-search').addEventListener('input', renderPrograms);
+  var pg = $('programs-group'); if (pg) pg.addEventListener('change', renderPrograms);
+  var pc = $('prog-cmd'); if (pc) pc.addEventListener('change', renderCommandFields);
+  var pcr = $('prog-cmd-run'); if (pcr) pcr.addEventListener('click', runPanelCommand);
+  var pss = $('prog-settings-save'); if (pss) pss.addEventListener('click', savePanelSettings);
+  var psr = $('prog-settings-raw'); if (psr) psr.addEventListener('change', renderSettingsForm);
+  var pgui = $('prog-gui'); if (pgui) pgui.addEventListener('click', function () { if (CUR_PROG) openProgramWindow(CUR_PROG.id); });
+  var prun = $('prog-run'); if (prun) prun.addEventListener('click', function () { if (CUR_PROG) runProgram(CUR_PROG.id); });
+  var pdb = $('prog-db'); if (pdb) pdb.addEventListener('click', function () { setTab('db'); });
+  var plog = $('prog-logs'); if (plog) plog.addEventListener('click', function () { if (CUR_PROG) { loadPanelLog(CUR_PROG.id); var l = $('prog-log'); if (l) l.scrollIntoView({ block: 'nearest' }); } });
   $('people-refresh').addEventListener('click', loadPeople);
   $('btn-add-user').addEventListener('click', addUser);
   $('settings-refresh').addEventListener('click', loadSettings);
@@ -1362,6 +1576,9 @@ window.addEventListener('DOMContentLoaded', function () {
   var gp = $('btn-git-pull'); if (gp) gp.addEventListener('click', function () { maintRun('git_pull', {}, 'Обновление (git pull)'); });
   var mr = $('maint-refresh'); if (mr) mr.addEventListener('click', function () { maintRun('git_status', {}, 'Git-статус'); });
   var rr = $('rules-refresh'); if (rr) rr.addEventListener('click', loadRules);
+  var rml = $('rules-md-load'); if (rml) rml.addEventListener('click', showRulesMd);
+  var rma = $('rules-md-attach'); if (rma) rma.addEventListener('click', ruleAttach);
+  var rms = $('rules-md-select'); if (rms) rms.addEventListener('change', showRulesMd);
   var ra = $('rule-add'); if (ra) ra.addEventListener('click', ruleAdd);
   var rs = $('rules-save'); if (rs) rs.addEventListener('click', function () { rulesSave(); });
   var ns = $('btn-new-session'); if (ns) ns.addEventListener('click', newSession);
@@ -1398,6 +1615,8 @@ window.addEventListener('DOMContentLoaded', function () {
     if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setTab('tools'); var f = $('tool-search'); if (f) f.focus(); }
     if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); chatSend(); }
     if (e.key === 'Escape') {
+      var lss = $('login-screen');
+      if (lss && getComputedStyle(lss).display !== 'none') { closeLogin(); return; }
       if ($('modal') && $('modal').style.display === 'flex') { closeModal(); return; }
       if (STREAM_CTRL) chatStop();
     }

@@ -27,6 +27,7 @@ _OMNI_GET = {
     "/api/omni/settings", "/api/omni/logs", "/api/omni/db", "/api/omni/reports",
     "/api/omni/router",
     "/api/tools", "/api/jobs", "/api/bases", "/api/program_readme",
+    "/api/program_contract",
 }
 
 _OMNI_POST = {
@@ -75,6 +76,29 @@ def handle_get(handler, p, qs):
             auth.json_response(handler, {"error": "нужен вход"})
             return True
         auth.json_response(handler, prog_tools.prog_list(as_json=True))
+        return True
+
+    if p == "/api/program_contract":
+        if not auth.token(handler):
+            auth.json_response(handler, {"error": "нужен вход", "contract": None})
+            return True
+        pid = (qs.get("id") or [""])[0].strip()
+        if not pid:
+            auth.json_response(handler, {"error": "укажите id программы", "contract": None}, 400)
+            return True
+        base = AGENT_DIR / pid
+        if ".." in Path(pid).parts or not str(base.resolve()).startswith(str(AGENT_DIR.resolve())):
+            auth.json_response(handler, {"error": "недопустимый id", "contract": None}, 400)
+            return True
+        try:
+            import tool_contract as _tc
+            c, err = _tc.load_dir(base)
+        except Exception as e:
+            auth.json_response(handler, {"ok": False, "error": "контракт не прочитан: %s" % e,
+                                "contract": None})
+            return True
+        auth.json_response(handler, {"ok": bool(c), "id": pid, "error": err or None,
+                            "contract": c or None})
         return True
 
     if p == "/api/health":

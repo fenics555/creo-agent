@@ -54,18 +54,8 @@ def behaviour(role="chat"):
     opts = {"temperature": temp / 100.0,
             "top_p": float(settings.get("top_p") or 0.9),
             "num_predict": npredict()}
-    try:
-        ncx = int(settings.get("num_ctx") or 0)
-    except Exception:
-        ncx = 0
-    if ncx <= 0:
-        try:
-            import settings_tools as _st37
-            ncx = int(_st37._model_info(settings.model_for(role)).get("ctx") or 0)
-        except Exception:
-            ncx = 0
-    if ncx > 0:
-        opts["num_ctx"] = ncx
+    # 09.12.2026: окно контекста НЕ передаём в llm_router — роутер уже держит модель
+    # с нужным окном; иначе num_ctx расходится с загруженным KV-кэшем и чат пустует.
     return opts, steps
 
 

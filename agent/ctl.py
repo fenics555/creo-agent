@@ -58,7 +58,7 @@ _NW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 _DET = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
 
 
-def _spawn(argv, cwd, name):
+def _spawn(argv, cwd, name, env=None, flags=None):
   r"""Запуск БЕЗ окна: своя сессия, потоки в файл D:\AI\log\agent (культура дома)."""
   tmp = os.path.join(os.path.dirname(TOOLS), "log", "agent")
   os.makedirs(tmp, exist_ok=True)
@@ -66,8 +66,9 @@ def _spawn(argv, cwd, name):
   err = open(os.path.join(tmp, name + "_err.txt"), "ab")
   try:
     return subprocess.Popen(argv, cwd=cwd, stdin=subprocess.DEVNULL,
-                stdout=out, stderr=err,
-                creationflags=_NW | _DET, close_fds=True)
+                stdout=out, stderr=err, env=env,
+                creationflags=(flags if flags is not None else (_NW | _DET)),
+                close_fds=True)
   finally:
     out.close()
     err.close()
@@ -117,8 +118,33 @@ def start_ollama():
 
 
 def start_creoson():
-  # bat нужен (setvars Creoson), но окна не будет: cmd живёт в невидимой сессии (_spawn).
-  _spawn(["cmd", "/c", "creoson_run.bat"], CREOSON_DIR, "creoson")
+  # 09.12.2026: запускаем java НАПРЯМУЮ с CREATE_NO_WINDOW (без cmd/батника).
+  # Причина: cmd+java при DETACHED_PROCESS открывали видимое консольное окно.
+  env = dict(os.environ)
+  bat = os.path.join(CREOSON_DIR, "setvars.bat")
+  try:
+    with open(bat, "r", encoding="utf-8", errors="ignore") as f:
+      for line in f:
+        s = line.strip()
+        if s.lower().startswith("set ") and "=" in s:
+          k, v = s[4:].split("=", 1)
+          env[k.strip()] = v.strip()
+  except Exception as e:
+    log("creoson setvars err: %s" % e)
+  java = os.path.join(env.get("JAVA_HOME", ""), "bin", "java.exe")
+  jars = [os.path.join(CREOSON_DIR, x) for x in os.listdir(CREOSON_DIR)
+          if x.lower().endswith(".jar")]
+  cp = ";".join(["."] + jars)
+  pc, pe = env.get("PROE_COMMON", ""), env.get("PROE_ENV", "")
+  if pc and pe:
+    cp += ";" + os.path.join(pc, "text", "java", "pfcasync.jar")
+    env["PRO_COMM_MSG_EXE"] = os.path.join(pc, pe, "obj", "pro_comm_msg.exe")
+    env["PATH"] = (os.path.join(pc, pe, "lib") + ";" + os.path.join(pc, pe, "obj")
+                   + ";" + env.get("PATH", ""))
+  port = env.get("JSON_PORT") or "8080"
+  argv = [java, "-classpath", cp, "-Dsli.jlink.timeout=200",
+          "-Dsli.socket.port=%s" % port, "com.simplifiedlogic.nitro.jshell.MainServer"]
+  _spawn(argv, CREOSON_DIR, "creoson", env=env, flags=_NW)
 
 
 def start_copyserver():

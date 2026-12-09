@@ -56,7 +56,14 @@ BEHAVIOR = [
 
 def models():
   try:
-    j = json.load(urllib.request.urlopen(core.OLL + "/api/tags", timeout=5))
+    j = json.load(urllib.request.urlopen(core.llm_base() + "/v1/models", timeout=5))
+    data = j.get("data") if isinstance(j, dict) else None
+    if isinstance(data, list) and data:
+      return [m.get("id") for m in data if m.get("id")]
+  except Exception:
+    pass
+  try:
+    j = json.load(urllib.request.urlopen(core.OLL_FALLBACK + "/api/tags", timeout=5))
     return [m.get("name") for m in j.get("models", [])]
   except Exception:
     return []

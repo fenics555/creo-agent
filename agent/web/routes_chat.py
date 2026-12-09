@@ -27,14 +27,14 @@ from web import health
 _CHAT_GET = {
     "/status", "/health", "/settings", "/panel", "/log",
     "/livetoks", "/livethink", "/livesteps", "/fleet/info",
-    "/api/models", "/api/rules",
+    "/api/models", "/api/rules", "/api/rules_md",
 }
 
 _CHAT_POST = {
     "/login", "/register", "/ask_cancel", "/ask", "/ask_stream", "/approve",
     "/setmodel", "/setauto", "/feedback", "/setcfg", "/setrules",
     "/history/clear", "/session/handover", "/profile", "/setname",
-    "/setpw", "/chat/send", "/chat/poll", "/admin/users",
+    "/setpw", "/chat/send", "/chat/poll", "/admin/users", "/api/creoson/start",
 }
 
 
@@ -209,6 +209,34 @@ def handle_get(handler, p, qs):
                             "preview": text[:6000], "error": None})
         return True
 
+    if p == "/api/rules_md":
+        if not users.token_info(handler.headers.get("X-Token") or ""):
+            auth.json_response(handler, {"error": "нужен вход", "files": []})
+            return True
+        root = Path(r"D:\AI\repo")
+        rel = (qs.get("path") or [""])[0]
+        if rel:
+            try:
+                fp = (root / rel).resolve()
+                if (not str(fp).lower().startswith(str(root.resolve()).lower())
+                        or fp.suffix.lower() != ".md" or not fp.is_file()):
+                    auth.json_response(handler, {"ok": False, "error": "недопустимый путь"}, 400)
+                    return True
+                text = fp.read_text(encoding="utf-8", errors="replace")
+                auth.json_response(handler, {"ok": True, "path": rel, "chars": len(text),
+                                    "text": text[:8000]})
+            except Exception as e:
+                auth.json_response(handler, {"ok": False, "error": str(e)[:200]})
+            return True
+        try:
+            files = sorted(fp.relative_to(root).as_posix() for fp in root.rglob("*.md"))
+        except Exception as e:
+            auth.json_response(handler, {"ok": False, "error": str(e)[:200], "files": []})
+            return True
+        auth.json_response(handler, {"ok": True, "files": files[:500], "count": len(files),
+                            "root": str(root)})
+        return True
+
     return False
 
 
@@ -237,6 +265,17 @@ def handle_post(handler, p, b):
     if p == "/ask_cancel":
         lp.cancel(cl)
         auth.json_response(handler, {"ok": True, "msg": "стоп принят"})
+        return True
+
+    if p == "/api/creoson/start":
+        try:
+            import creo_tools as _ct
+            ok = _ct._ensure_creoson(20)
+        except Exception as e:
+            ok = False
+            core.log("creoson start err: %s" % e)
+        auth.json_response(handler, {"ok": bool(ok), "up": _alive(8080),
+                            "msg": "Creoson поднят" if ok else "Creoson не поднялся"})
         return True
 
     if p == "/ask":

@@ -34,8 +34,10 @@ def attach(conn, name, db_path, readonly=True):
         "ATTACH DATABASE ? AS " + name,
         (str(Path(db_path)),),
     )
-    if readonly:
-        conn.execute(f"PRAGMA {name}.query_only=TRUE")
+    # 09.12.2026: НЕ ставим `PRAGMA <schema>.query_only` — у SQLite нет per-schema
+    # query_only: такая команда переводит ВЕСЬ коннект в read-only и ломает запись
+    # в основную БД (ошибка "attempt to write a readonly database"). Чтение свода
+    # идёт как раньше; запись в основную БД сохранена.
 
 
 @contextlib.contextmanager
