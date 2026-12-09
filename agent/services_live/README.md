@@ -1,46 +1,59 @@
-# services_live V1 — живая проверка стека (класс Р, только чтение)
+# services_live — ЖИВАЯ ПРОВЕРКА СТЕКА (слушает ли порт, отвечает ли агент)
 
-## Зачем
-`checks.py` проверяет **файлы** — поэтому «16/16 зелёно» не видит, что агент лежит. Этот
-инструмент смотрит **живые службы**: слушает ли порт, отвечает ли `/health`, совпадает ли
-`agent.pid` с живым процессом. Образец — `ctl.py status()` (`alive(port)` + `verify_agent`).
+`tool.json`: класс Р, kind check (tool.json:9, 6), только чтение (services_live.py:8).
 
-## Что делает
-1. Для каждой службы из настроек: порт слушает (`socket`), при наличии `health` — HTTP-ответ
-   (`/health` даёт 200 или 401 — оба значат «жив и проверяет вход»).
-2. Приёмка агента: порт 8765 держит процесс, чей PID = `agent.pid` (как `verify_agent`).
-3. Вердикт: **СТЕК ЖИВ** / **СТЕК НЕ ПОЛНОСТЬЮ ЖИВ**. Обязательна только служба с `required:true`.
+## Назначение и принцип работы движка
+- `services_live.py` измеряет, не управляет: порт слушает — `alive()` (services_live.py:49);
+  `/health` отвечает — 200/401 «жив и проверяет вход» (services_live.py:62); `agent.pid`
+  совпадает с процессом на порту агента (services_live.py:91, владелец по
+  `Get-NetTCPConnection` — services_live.py:111). Вердикт «СТЕК ЖИВ/НЕ ПОЛНОСТЬЮ ЖИВ»
+  (services_live.py:158), код возврата 0/1 (:170). Службы — из настроек (:69), порт
+  агента — `_agent_port()` (:80).
+- API: транспорт `api\in` → `api\out` (services_live_api.py:22), захват `.busy` (:139),
+  карантин `.bad` (:147), адаптивный опрос (:108), ротация out ≤200 (:58), чистка
+  осиротевших >600 с (:214), журнал `api\out\_api_journal.log` (:56). Держится демоном
+  `services_live_api_server.py` (12-14) или батником: `pythonw.exe` без окна, лог
+  `D:\AI\log\services_live_api.log` (services_live_api.bat:6).
 
-## ОКНО / КОНСОЛЬ
+## Состав файлов
+| Файл | Роль |
+|---|---|
+| `services_live.py` | движок: порты + agent.pid |
+| `services_live_api.py` | каркас API: реестр (:81), транспорт, клиент send/receive (:251, 262) |
+| `services_live_api_adapter.py` | боевой адаптер: обработчики + регистрация (:147-164) |
+| `services_live_api_server.py` | запуск потока без окна |
+| `services_live_api.bat` | батник запуска (SKILL_python_hidden_run.md §3) |
+| `tool.json` | контракт программы для реестра |
+| `settings\settings.json` | настройки |
+| `.gitignore` | gui_settings.json, `__pycache__/`, api/in, api/out — не в git (2, 6, 7) |
+| `api\in\`, `api\out\` | живой транспорт |
+| `log\` | объявлен (tool.json:13), на диске нет — `log_list` честно даёт 0 (adapter:113) |
+
+## Ключи settings\settings.json
+| Ключ | Тип (inputs tool.json) | По умолчанию | На что влияет |
+|---|---|---|---|
+| `services` | `list` (tool.json:33-38) | диск = резерв кода (:72-77): агент 8765 обязателен, copy 8000, CREOSON 8080, Ollama 11434 | `check()` (:131-140), приёмка агента по `_agent_port()` (:82), `status` (adapter:70); поля name/port/required/health (:132-136) |
+
+## Команды API и CLI (группы A–E)
+Реестр `build_api()` (adapter:147-164); write — только с `"apply": true`
+(services_live_api.py:169-171).
+- **A_жизнь:** `ping` (services_live_api.py:163), `schema` (:160), `status` (adapter:148).
+- **B_настройки:** `settings_get` (adapter:149), `settings_set` **[WRITE]** (adapter:150); spec/view/set/reset — нет.
+- **C_база:** честный отказ `no_db` — БД в папке нет (adapter:143): `db_info`/`db_stats`/`db_view`/`db_query` (adapter:157-160), `db_export`/`db_backup`/`db_doctor` **[WRITE]** (adapter:161-163).
+- **D_логи:** `log_list` (adapter:154), `log_tail` (adapter:155); `window_state` — нет (окна нет).
+- **E_операции:** обработчиков `run`/`preview`/`execute` нет, только гейт `apply` (services_live_api.py:169-171).
+
+CLI движка: `python services_live.py [--json]` (services_live.py:11-12, 162-170).
+
+## Живые примеры через ctl.py
+`sub` — status/list/settings/db/logs/export/run (ctl.py:473, 396), только HTTP,
+token/admin (web\registry.py:88-90, 141-144):
 ```
-python services_live.py          # человекочитаемо
-python services_live.py --json   # машиночитаемо (для встраивания в checks.py)
+python D:\AI\tools\agent\ctl.py sub settings services_live
+python D:\AI\tools\agent\ctl.py sub logs services_live      # reports (ctl.py:379; registry.py:318-326)
+python D:\AI\tools\agent\ctl.py sub db services_live        # честный 404 — БД нет (registry.py:306-314)
+python D:\AI\tools\agent\ctl.py sub export services_live '{"mode":"settings","by":"leg18"}'  # карточка в папку (registry.py:365-400)
 ```
-Код возврата: **0** — все обязательные живы · **1** — что-то обязательное мертво.
-
-## Границы
-- **Только чтение:** ничего не поднимает, не останавливает, не пишет.
-- Порты/службы — из настроек (`settings\settings.json`), абс. путей в коде нет (канон №2).
-- Не дублирует `ctl.py`: тот управляет, этот — измеряет и пригоден для каркаса проверок.
-
-## Связанное
-- `db_profile` (Волна 1.1) — профиль баз; `dev\portable_check.py` — приёмка переноса.
-- Эталон канона: `cmnm_scan`. Полный план: `ПРОЕКТ_ОБНОВЛЕНИЕ_АГЕНТА\ПЛАН_архитектура_инструментов`.
-
-Обновлено: 10.10.2026
-
-
----
-
-## 🔌 API: УПРАВЛЕНИЕ БЕЗ ВСПОМОГАТЕЛЬНЫХ СКРИПТОВ (v1, 29.11.2026)
-
-**Есть.** ИИ (или внешний вызов) кладёт JSON-команду в `api\in\<имя>.json` — services_live исполняет её
-**своим методом** (как кнопку) и кладёт ответ в `api\out\<имя>.json`. **Внешних скриптов-обёрток нет.**
-
-- **Каркас:** `services_live_api.py` — транспорт `in|out`, поток, реестр команд, `schema`.
-- **Адаптер:** `services_live_api_adapter.py` — **6 команд**: `status`, `settings_get`, `settings_set` (write),
-  `check` (проверка живых сервисов, read-only; `text` — человекочитаемый вид), `log_list`, `log_tail`.
-- **Окно:** у программы НЕТ окна (класс B) — API-поток поднимается **батником `services_live_api.bat`** (консоль-сервер).
-- **Безопасность:** только чтение (проверка портов); `settings_set` — только с `apply:true`.
-- **Пример:** `{"cmd": "check"}` → все сервисы; `{"cmd": "check", "text": true}` → текстом.
-- Проверка: `D:\AI\PROBA\agent_api_probe\_probe_svc_live.py` → `PROBE_SVC_LIVE OK (8/8)`. Скилл: `D:\AI\repo\CORE\SKILL_api.md`.
+`run`/`apply` через ctl.py кладут команду в `api\in` (registry.py:338-364), исполнение —
+в живом API-потоке; `run` в реестре адаптера нет — по транспорту только зарегистрированные
+команды, напр. `{"cmd": "check", "text": true}` (adapter:152). Ногой команды не запускались.
