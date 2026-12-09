@@ -40,6 +40,8 @@ crash_*.txt
 _trash/
 # Вложенный репозиторий llm_router (свой git, по образцу plm_reader)
 llm_router/
+# Вложенный репозиторий chrome_kilo_bridge (свой git, задача 09.12.2026)
+chrome_kilo_bridge/
 # JDK 17 (бинарники, jdk17/lib/modules = 123 МБ > лимита GitHub; поставляется отдельно)
 jdk17/
 
