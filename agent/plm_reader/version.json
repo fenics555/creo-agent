@@ -1,8 +1,8 @@
 {
  "version": "V228",
  "version_num": 228,
- "date": "09.12.2026",
- "notes": "V228: P2 PLM Navigator — occurrences, variants, revisions, DOCX, schema 7",
+ "date": "10.12.2026",
+ "notes": "V228: final scheduler + home_log hooks; rebuild hashes engine.py/plm_api_adapter.py",
  "schema_version": 7,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -17,7 +17,7 @@
   "plm_creo_parse.py": "2b5003b2e6dbcc1fcbf1da2985a14ea204ac72b9dd82e50938798ca727015039",
   "plm_schema.py": "a8f324f37b2b990540305860f839f5aeb9a7e461c4f01fcb87433765b0464ffc",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
-  "engine.py": "33fceca910bc889d3c38975b7e15328708cfa6c4c9c50427ccdf5e0adcf7f393",
+  "engine.py": "1832c2184b5794e1eea8f74ae4b5d3d1d4a20cb95b2de76c214e4739d2435402",
   "plm_reader.py": "efe1c889dd8919a7d1f43916a66d448d1bbab025293e80525661da42eb5fd92a",
   "plm_toolwin.py": "f1d007110128933ed23cd490a68f6de5efc9d62dcb68df158382e21c6c20a43b",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
@@ -45,7 +45,7 @@
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
   "plm_db_worker.py": "fbbe180482ec398dda1c926b05fdb0c24bfc44eb93fde1553b74df145bfdcbb2",
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
-  "plm_api_adapter.py": "eb25be2cf5d7f2f438ef037fc36d86b7cd80f7afd7cd335a7699ca3b1b14e247",
+  "plm_api_adapter.py": "41d955d2ca8953aac38bb3511ee580a6487e4e96c641fb2dd5ece95b7b52c7ad",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
   "STATE.md": "5ea290d7a7f0ee80d8e91b8f043896487f2f50f5c5f716b311e949eb2dd7fcab",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
