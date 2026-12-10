@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 r"""make_version_json.py — собрать version.json (манифест обновления) рядом с инструментом.
 
 Считает SHA256 всех файлов кода и пишет version.json: версия, номер, дата, заметки, файлы.
@@ -27,7 +27,7 @@ CODE_FILES = [
     "plm_graph.py", "plm_graph_page.html",      # V100: PDM-Консоль (HTML-граф)
     # V230: web-first 4-зонный пульт (локальный HTTP 8767) + обязательные корневые файлы
     "plm_http.py", "plm_web_api.py", "tool.json", "smoke_plm_reader.py",
-    "fix_plm.py", "fix_scanner.py", "__init__.py", "STRATEGY_PLM.md",
+    "__init__.py", "STRATEGY_PLM.md",
     "web_ui/index.html", "web_ui/plm.js", "web_ui/plm.css",
     # V140: модули, вынесенные из сканера и достройка связей (БЕЗ них приезд engine.py
     # ломает инструмент: engine вызывает plm_queries -> ImportError).
