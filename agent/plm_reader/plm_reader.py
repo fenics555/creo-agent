@@ -34,7 +34,7 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V229"      # 🔴 V229 (10.12.2026): repair manifest + GUI manifest; V228: P2 — occurrences, варианты, ревизии, .docx, схема 7
+APP_VERSION = "V230"      # 🔴 V229 (10.12.2026): repair manifest + GUI manifest; V228: P2 — occurrences, варианты, ревизии, .docx, схема 7
                           #    + HTTP (/api/db_worker/diagnose|run на 8767) + UI («Аудит/БД → Превью (BLOB)»);
                           #    tool.json commands для веб-витрины; smoke тест 7 (4 моста). V226:
                           #    SCHEMA_VERSION=5 (_mig_4_to_5: media штатная схема) + plm_db_worker —

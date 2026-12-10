@@ -769,7 +769,10 @@
     api('/api/plm/process/start', { method: 'POST', body: { apply: true } }).then(function (d) {
       toast(d.ok ? 'конвейер запущен' : (d.error || 'не удалось'));
       if (!d.ok) setState('<b style="color:var(--warn)">' + esc(d.error || '') + '</b>');
-    }).catch(function (e) { toast('старт: ' + e.message); });
+    }).catch(function (e) {
+      setState('<b style="color:var(--warn)">' + esc(e.message || 'старт не выполнен') + '</b>');
+      toast(e.message || 'старт не выполнен');
+    });
   }
   function processStop() {
     api('/api/plm/process/stop', { method: 'POST', body: {} })

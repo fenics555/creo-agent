@@ -8,6 +8,8 @@
 import json
 import os
 import sqlite3
+import subprocess
+import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -97,6 +99,10 @@ class Handler(BaseHTTPRequestHandler):
         qs = parse_qs(parsed.query)
         if p in ("/plm", "/plm/"):
             return self._static("index.html")
+        if p == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         if p.startswith("/plm/"):
             return self._static(p[len("/plm/"):])
         if p.startswith("/api/plm/"):
@@ -151,6 +157,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:                    # noqa: BLE001
             self._json(400, {"ok": False, "error": "bad json: %s" % e})
             return
+        if self.path == "/api/plm/tk":
+            try:
+                subprocess.Popen([sys.executable, os.path.join(HERE, "plm_reader.py"), "--tk"],
+                                 cwd=HERE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                self._json(200, {"ok": True, "msg": "Tk-окно запущено"})
+            except Exception as e:  # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+            return
         if self.path.startswith("/api/plm/"):
             try:
                 import plm_web_api as _api
@@ -163,6 +177,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path != "/api/db_worker/run":
             self.send_error(404, "only POST /api/db_worker/run")
+            return
+        if str(_db_dir()).upper().startswith("Z:") or str(_db_dir()).startswith("\\\\"):
+            self._json(403, {"ok": False, "error": "База на сетевом диске Z: (только просмотр)"})
             return
         apply = bool(req.get("apply"))
         phases = req.get("phases") or ["A1", "A2", "B"]

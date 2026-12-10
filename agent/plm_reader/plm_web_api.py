@@ -174,7 +174,7 @@ def _node_card(con, model):
         "volume": g.get("volume") or s.get("volume") or 0,
         "n_down": down or 0,
         "n_up": up or 0,
-        "has_media": bool(g.get("has_media") or media),
+        "has_media": bool(media),
         "media_id": media["id"] if media else None,
         "preview_fmt": media["preview_fmt"] if media else "",
         "has_drawing": bool(drawing),

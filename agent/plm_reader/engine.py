@@ -3952,17 +3952,12 @@ def sync_by_manifest(files, timeout=15, remove=None, schema_version=None):
         os.makedirs(tmp_dir, exist_ok=True)
 
         # ── ФАЗА 1: скачать все файлы во временную папку и проверить ВСЕ SHA-256 ──
-        def _safe_rel(n):
-            n = str(n or "").replace("\\", "/")
-            return bool(n) and ".." not in n.split("/") and (
-                "/" not in n or n.startswith("web_ui/"))
         sha_mismatches = []
         for name, want in (files or {}).items():
-            if not _safe_rel(name):          # только имена или web_ui/
+            if os.path.basename(name) != name:          # без путей — только имена файлов
                 continue
             raw = _download(UPDATE_REPO + name, timeout=timeout)
-            tmp = os.path.join(tmp_dir, name.replace("/", os.sep))
-            os.makedirs(os.path.dirname(tmp), exist_ok=True)
+            tmp = os.path.join(tmp_dir, name)
             with open(tmp, "wb") as f:
                 f.write(raw)
             if want and _sha256_file(tmp).lower() != str(want).lower():
@@ -3980,15 +3975,12 @@ def sync_by_manifest(files, timeout=15, remove=None, schema_version=None):
 
         # ── ФАЗА 2: атомарная замена рабочих файлов (os.replace вместо shutil.move) ──
         for name in (files or {}):
-            if not _safe_rel(name):
+            if os.path.basename(name) != name:
                 continue
-            target = os.path.join(HERE, name.replace("/", os.sep))
-            os.makedirs(os.path.dirname(target), exist_ok=True)
+            target = os.path.join(HERE, name)
             if os.path.isfile(target):
-                snap_t = os.path.join(snap, name.replace("/", os.sep))
-                os.makedirs(os.path.dirname(snap_t), exist_ok=True)
-                shutil.copy2(target, snap_t)  # резерв для отката
-            os.replace(os.path.join(tmp_dir, name.replace("/", os.sep)), target)
+                shutil.copy2(target, os.path.join(snap, name))  # резерв для отката
+            os.replace(os.path.join(tmp_dir, name), target)
             result["updated"].append(name)
         # ── 🔴 V160: УДАЛЕНИЕ УСТАРЕВШИХ (список манифеста, ЛЮБОЕ расширение) ────────
         os.makedirs(obsolete_dir, exist_ok=True)
