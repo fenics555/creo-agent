@@ -734,6 +734,23 @@ def run_gui():
             else:
                 ttk.Button(parent, text=text, width=width, command=cmd).grid(
                     row=row, column=col, sticky="ew", padx=padx, pady=1)
+    def show_manifest():
+        """Явная карточка манифеста version.json (V228, 09.12.2026)."""
+        try:
+            import json as _json
+            p = os.path.join(eng.HERE, "version.json")
+            d = _json.loads(open(p, encoding="utf-8-sig").read())
+            files = d.get("files") or {}
+            messagebox.showinfo(
+                "Манифест version.json",
+                "Файл: %s\nВерсия: %s · schema: %s\nФайлов в манифесте: %d\n\n"
+                "Если менялись engine.py / plm_api_adapter.py — пересоберите манифест:\n"
+                "  python make_version_json.py \"...\"\n"
+                "  python make_version_json.py --verify\n"
+                "Иначе Z/Гит обновление покажет SHA-256 mismatch."
+                % (p, d.get("version"), d.get("schema_version"), len(files)))
+        except Exception as e:
+            messagebox.showwarning("Манифест version.json", "Не прочитан: %s" % e)
 
     _vgrid(grp_tools, [
         ("История выбранного", lambda: show_history()),
@@ -882,24 +899,6 @@ def run_gui():
                     root.after(0, lambda: messagebox.showinfo(
                         "Обновление", "У вас последняя версия: %s" % r.get("local")))
         threading.Thread(target=work, daemon=True).start()
-
-    def show_manifest():
-        """Явная карточка манифеста version.json (V228, 09.12.2026)."""
-        try:
-            import json as _json
-            p = os.path.join(eng.HERE, "version.json")
-            d = _json.loads(open(p, encoding="utf-8-sig").read())
-            files = d.get("files") or {}
-            messagebox.showinfo(
-                "Манифест version.json",
-                "Файл: %s\nВерсия: %s · schema: %s\nФайлов в манифесте: %d\n\n"
-                "Если менялись engine.py / plm_api_adapter.py — пересоберите манифест:\n"
-                "  python make_version_json.py \"...\"\n"
-                "  python make_version_json.py --verify\n"
-                "Иначе Z/Гит обновление покажет SHA-256 mismatch."
-                % (p, d.get("version"), d.get("schema_version"), len(files)))
-        except Exception as e:
-            messagebox.showwarning("Манифест version.json", "Не прочитан: %s" % e)
 
     def show_health():
         """V127: ЗДОРОВЬЕ ФАЙЛОВ — какие модели требуют регенерации (без запуска Creo).
