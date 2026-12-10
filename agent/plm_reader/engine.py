@@ -3861,10 +3861,21 @@ def check_updates(timeout=10):
     if data is None:
         return {"ok": False, "error": last, "local": VERSION}
     remote = str(data.get("version") or "")
+    files = data.get("files") or {}
+    repair = False
+    for name, want in files.items():
+        try:
+            p = os.path.join(HERE, str(name))
+            if os.path.isfile(p) and _sha256_file(p).lower() != str(want).lower():
+                repair = True
+                break
+        except Exception:
+            pass
     return {"ok": True, "local": VERSION, "remote": remote,
-            "available": _ver_num(remote) > _ver_num(VERSION),
-            "notes": (data.get("notes") or "").strip(),
-            "files": data.get("files") or {},
+            "available": (_ver_num(remote) > _ver_num(VERSION)) or repair,
+            "repair": repair,
+            "notes": (data.get("notes") or "").strip() + (" · repair: локальные файлы не совпадают с манифестом" if repair else ""),
+            "files": files,
             # 🔴 V160: бесшовность — манифест несёт СХЕМУ БД и список УСТАРЕВШИХ файлов
             "schema_version": data.get("schema_version"),
             "remove": data.get("remove") or []}

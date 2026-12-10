@@ -115,7 +115,7 @@ V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фа�
 
 ## 6. Обновление / релиз
 - `APP_VERSION` на диске — `V228` (plm_reader.py:37); `version.json` пересобирается из него.
-  V228: P2 — `occurrences` (схема 7), API вариантов/ревизий, `.docx`-экспорт; V227: ВСЕ 4 моста
+  V229: ремонт локальных файлов по манифесту (repair) + GUI manifest; V228: P2 — `occurrences` (схема 7), API вариантов/ревизий, `.docx`-экспорт; V227: ВСЕ 4 моста
   `plm_db_worker` — CLI (`plm_db_worker.py diagnose|run`), файловый API (`db_worker_diagnose`/`db_worker_run`),
   HTTP (`/api/db_worker/diagnose|run`), UI («Аудит/БД → Превью (BLOB)»); `tool.json` → `commands`.
   V226: `SCHEMA_VERSION=5` (`_mig_4_to_5`), тик в `auto_maintain`, настройки `db_worker_*`.
