@@ -1006,6 +1006,15 @@ def _bom_html(model, items):
 
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
+    if p.startswith("/api/plm/") and not p.startswith("/api/plm/preview/"):
+        try:
+            q = urllib.parse.urlencode({k: (v[0] if isinstance(v, list) else v) for k, v in (qs or {}).items()})
+            url = "http://127.0.0.1:8767" + p + (("?" + q) if q else "")
+            with urllib.request.urlopen(url, timeout=30) as r:
+                if "json" in str(r.headers.get("Content-Type") or ""):
+                    return auth.json_response(handler, json.loads(r.read().decode("utf-8")))
+        except Exception:
+            pass
     try:
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
