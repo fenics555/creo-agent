@@ -122,6 +122,12 @@ V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фа�
 - `python make_version_json.py "<notes>"` — поля `version`, `version_num`, `date`, `notes`,
   `schema_version`, `files`, `remove`; хеш `sha256` нормализованного (CRLF→LF); `--verify` сверяет
   манифест с диском, выход 1 при расхождениях (0 = 100% сходимость).
+- **Манифест version.json (обязательно):** любая правка `engine.py`, `plm_api_adapter.py`,
+  `plm_reader.py`, `plm_toolwin.py` или `tool.json` требует пересборки
+  `python make_version_json.py "<notes>"` и `python make_version_json.py --verify`. Иначе обновление
+  на Z/Гит падает с `SHA-256 mismatch: [engine.py, plm_api_adapter.py]`. В окне PLM есть кнопка
+  **«Манифест version.json»** с текущими `version/schema/files`; pre-push автоматически зовёт
+  `--verify` и блокирует push при расхождении.
 - Релизный репозиторий — `fenics555/creo-agent`. Правило шары: `Z:\PTC\CREO-START\plm_reader` агент
   не трогает, `sync_to_share.ps1` не запускать (AGENTS.md §1–2).
 - Гейт перед push: py_compile → `smoke_plm_reader.py` (`SMOKE OK`, headless) → тесты `tests\` →
