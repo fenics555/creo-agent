@@ -41,7 +41,8 @@
 
 - ЕДИНЫЙ источник рёбер — `plm_links.edges()` (читает `links` + `derived`). Второго построения связей НЕТ.
 - ПОКАЗ не строит заново — рисует по готовым таблицам графа.
-- **Веб-СТАРТ (V232):** `POST /api/plm/process/start` запускает локальный конвейер `скан → связи → граф → db_worker` только для локальной (`D:\`) базы. Корни: явные из запроса → `settings.folders` (только `D:\`) → `meta.roots` базы. `Z:`/UNC запрещены. Прогресс и стадия — `GET /api/plm/process/status`, остановка — `POST /api/plm/process/stop` (скан прерывается по `stop_cb`, между этапами — пауза).
+- **Веб-СТАРТ (V232/V233):** `POST /api/plm/process/start` запускает конвейер `скан → связи → граф → db_worker` для локальной базы. Корни: явные из запроса → `settings.folders` → `meta.roots` базы; допустимы `D:\` и `Z:\` (Z — только чтение, запись всегда в локальную БД), UNC запрещены. Прогресс и стадия — `GET /api/plm/process/status`, остановка — `POST /api/plm/process/stop` (скан прерывается по `stop_cb`, между этапами — пауза).
+- **НАСТРОЙКИ — ТОЛЬКО ЛОКАЛЬНО (V233):** `settings\settings.json` в `.gitignore` и НЕ входит в `version.json` (guard `settings_paths_in` в `make_version_json` роняет сборку/`--verify` при попытке). Обновление — сквозная цепочка `v1→…→CURRENT` (`_settings_migrations`); создание — `ensure_settings_file`; перенос/дополнение — `python plm_settings.py --export FILE / --merge FILE / --import FILE / --ensure`. Папки скана правятся в окне «ПАПКИ»; web-кнопка «Папки скана» только показывает текущие корни.
 
 ---
 

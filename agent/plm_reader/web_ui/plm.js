@@ -829,7 +829,13 @@
     var pst = $('plm-stop'); if (pst) pst.onclick = processStop;
     procResume();
     var ptk = $('plm-tk'); if (ptk) ptk.onclick = openTk;
-    var pfd = $('plm-folders'); if (pfd) pfd.onclick = function () { toast('Папки скана: см. настройки Tk-Админа'); };
+    var pfd = $('plm-folders'); if (pfd) pfd.onclick = function () {
+      api('/api/plm/scan/status').then(function (d) {
+        var rs = d.root_folders || [];
+        setState('<b>папки скана</b> (' + rs.length + '): ' +
+                 (rs.length ? rs.map(esc).join(' · ') : 'пусто — задайте в настройках «ПАПКИ»'));
+      }).catch(function (e) { toast(e.message || 'настройки недоступны'); });
+    };
     document.querySelectorAll('[data-preset]').forEach(function (b) {
       b.onclick = function () { preset(b.dataset.preset); };
     });

@@ -855,6 +855,16 @@ def scan_status():
            "db_size": LOCAL_DB.stat().st_size if LOCAL_DB.is_file() else 0,
            "scan": {}, "worker": {}}
     try:
+        import plm_settings as _S
+        _cfg = _S.load_settings_file()
+        out["root_folders"] = _cfg.get("folders") or []
+        out["excluded"] = _cfg.get("exclude") or []
+        out["settings_version"] = _cfg.get("settings_version")
+        out["settings_file"] = _S.SETTINGS_FILE
+    except Exception as e:
+        out["root_folders"] = []
+        out["settings_error"] = str(e)
+    try:
         if lock.is_file():
             out["scan"] = json.loads(lock.read_text(encoding="utf-8"))
             out["scan"]["locked"] = True
@@ -896,10 +906,10 @@ def _safe_roots(roots):
         s = str(r or "").strip()
         if not s:
             continue
-        if re.match(r"^[Zz]:", s) or s.upper().startswith("\\\\"):
+        if s.upper().startswith("\\\\"):
             bad.append(s)
             continue
-        if re.match(r"^[Dd]:[\\/]", s):
+        if re.match(r"^[DdZz]:[\\/]", s):
             good.append(s)
         else:
             bad.append(s)
@@ -912,7 +922,7 @@ def scan_start(roots=None, full=False, max_mb=8):
     roots = roots or []
     good, bad = _safe_roots(roots)
     if bad or not good:
-        return {"ok": False, "error": "скан запрещён: только локальные D:\\ пути; Z:/UNC не трогаем",
+        return {"ok": False, "error": "скан запрещён: только D:\\ и Z:\\ папки, UNC не трогаем",
                 "bad": bad, "allowed": good}
     if _RUN["scan"] and _RUN["scan"].is_alive():
         return {"ok": False, "error": "скан уже идёт"}
@@ -926,8 +936,9 @@ def scan_start(roots=None, full=False, max_mb=8):
             eng = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(eng)
             eng.set_base_dir(str(LOCAL_DB.parent))
+            _excl = (eng.scan_config()[1] or [])
             eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
-                             exclude=[], recurse=True, latest_only=True)
+                             exclude=_excl, recurse=True, latest_only=True)
             _rebuild_fts()
         except BaseException as e:
             import traceback
@@ -995,11 +1006,12 @@ def process_start(roots=None, full=False, max_mb=8, worker=True, phases=None, ba
             if not _safe_roots(want)[0]:
                 want = _db_roots()
                 src = "db"
+        exclude = list(eng.scan_config()[1] or [])
     except Exception as e:
         return {"ok": False, "error": "корни скана: %s" % e}
     good, bad = _safe_roots(want)
     if bad or not good:
-        return {"ok": False, "error": "старт запрещён: только локальные D:\\ пути; Z:/UNC не трогаем",
+        return {"ok": False, "error": "старт запрещён: только D:\\ и Z:\\ папки, UNC не трогаем",
                 "bad": bad, "allowed": good}
     stop = threading.Event()
     _RUN["stop"] = stop
@@ -1034,7 +1046,7 @@ def process_start(roots=None, full=False, max_mb=8, worker=True, phases=None, ba
             eng._settings_json = _cfg_local
             try:
                 res = eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
-                                       exclude=[], recurse=True, latest_only=True,
+                                       exclude=exclude, recurse=True, latest_only=True,
                                        progress_cb=_prog, stop_cb=stop.is_set, walk_cb=_walk)
             finally:
                 eng._settings_json = orig_cfg

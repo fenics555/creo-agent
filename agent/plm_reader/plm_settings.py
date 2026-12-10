@@ -528,27 +528,48 @@ def load_settings_file(path=None):
             out[_k] = ""
         log_line("settings: ключ «%s» не имел умолчания — подставлено %r" % (_k, out[_k]))
 
-    # Миграция структуры: от версии файла к текущей
+    # Миграция структуры: от версии файла к текущей — СКВОЗНАЯ цепочка v1→v2→…→CURRENT.
     try:
         v = int(out.get("settings_version", 1))
     except Exception:
         v = 1
+    if v < 1:
+        v = 1
     migs = _settings_migrations()
-    while v < CURRENT_SETTINGS_VERSION:
-        v += 1
-        if v in migs:
-            out = migs[v](out)
-            log_line("settings: миграция до версии %d (источник %s)" % (v, src or "умолчания"))
-    out["settings_version"] = CURRENT_SETTINGS_VERSION
+    applied = []
+    if v > CURRENT_SETTINGS_VERSION:
+        # Файл новее кода (напр. v50/v100): НЕ откатываем значения и не притворяемся старыми.
+        log_line("settings: файл новее кода (v%d > v%d) — миграции пропущены, значения сохранены"
+                 % (v, CURRENT_SETTINGS_VERSION))
+    else:
+        while v < CURRENT_SETTINGS_VERSION:
+            nv = v + 1
+            step = migs.get(nv)
+            if step is not None:
+                try:
+                    res = step(out)
+                    if isinstance(res, dict):
+                        out = res
+                        applied.append(nv)
+                    else:
+                        log_line("settings: миграция v%d вернула не словарь — шаг пропущен" % nv)
+                except Exception as e:
+                    # Битый/чужой файл не роняет окно: шаг не удался — идём дальше на текущих значениях.
+                    log_line("settings: миграция v%d не удалась (%s) — продолжаю" % (nv, e))
+            v = nv
+        out["settings_version"] = CURRENT_SETTINGS_VERSION
+    if applied:
+        log_line("settings: цепочка миграций применена: %s" % applied)
     out = _validate_settings(out)
 
-    # Перенос из старого места: сохраняем в settings\
-    if is_old and src:
-        save_settings_file(out)
-    # Подчистка: ЛЮБОЙ старый файл (кроме текущего settings\settings.json) уезжает в backup_settings\
-    for c in candidates:
-        if os.path.isfile(c) and os.path.abspath(c) != os.path.abspath(SETTINGS_FILE):
-            _archive_old_settings(c)
+    # Перенос/подчистка старого места — ТОЛЬКО для штатного пути. Явный `path`
+    # (тест/перенос) не должен молча писать в боевой settings.json.
+    if os.path.abspath(path) == os.path.abspath(SETTINGS_FILE):
+        if is_old and src:
+            save_settings_file(out)
+        for c in candidates:
+            if os.path.isfile(c) and os.path.abspath(c) != os.path.abspath(SETTINGS_FILE):
+                _archive_old_settings(c)
     return out
 def save_settings_file(settings, path=None):
     """Запись настроек: сначала во временный файл, потом замена (файл не бьётся при сбое).
@@ -573,3 +594,117 @@ def save_settings_file(settings, path=None):
         except Exception:
             pass
         return False
+
+
+# ── V233: механизмы создание/перенос/дополнение настроек (значения — только локально) ──
+_LIST_KEYS = ("folders", "exclude", "db_mirror", "service_models", "template_folders")
+
+
+def ensure_settings_file(path=None):
+    """Создать файл настроек из DEFAULT_SETTINGS, если его нет; вернуть настройки."""
+    path = path or SETTINGS_FILE
+    if not os.path.isfile(path):
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        save_settings_file(dict(DEFAULT_SETTINGS), path)
+        log_line("settings: создан файл по умолчанию: %s" % path)
+    return load_settings_file(path)
+
+
+def merge_settings(partial, path=None, augment=True):
+    """Перенос/дополнение настроек БЕЗ потери текущих значений.
+
+    dict-ключи перекрываются (кроме settings_version); list-ключи при augment=True
+    объединяются без дублей; вложенные dict дополняются. Возвращает только счётчики/имена,
+    не сами значения (без утечки путей в отчёт)."""
+    path = path or SETTINGS_FILE
+    if not isinstance(partial, dict):
+        return {"ok": False, "error": "ожидался dict"}
+    cur = load_settings_file(path)
+    changed = []
+    for k, v in partial.items():
+        if k == "settings_version":
+            continue
+        if k in _LIST_KEYS and isinstance(v, list):
+            norm = (lambda x: x if k == "template_folders" else norm_path(x))
+            if augment:
+                base = list(cur.get(k) or [])
+                seen = {str(x).strip().lower() for x in base if str(x).strip()}
+                for item in v:
+                    s = str(item or "").strip()
+                    if not s or s.lower() in seen:
+                        continue
+                    base.append(norm(s))
+                    seen.add(s.lower())
+                cur[k] = base
+            else:
+                cur[k] = [norm(s) for s in (str(x or "").strip() for x in v) if s]
+            changed.append(k)
+        elif augment and isinstance(cur.get(k), dict) and isinstance(v, dict):
+            d = dict(cur[k])
+            d.update(v)
+            cur[k] = d
+            changed.append(k)
+        else:
+            cur[k] = v
+            changed.append(k)
+    ok = save_settings_file(cur, path)
+    return {"ok": bool(ok), "changed": changed, "path": path}
+
+
+def settings_export(path, settings=None):
+    """Копия настроек для переноса на другую машину (только значения, без кода)."""
+    data = settings if isinstance(settings, dict) else load_settings_file()
+    tmp = path + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+        return {"ok": True, "path": path, "keys": len(data)}
+    except Exception as e:
+        try:
+            if os.path.isfile(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        return {"ok": False, "error": str(e)}
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="PLM settings: ensure/merge/export/import (values only)")
+    ap.add_argument("--settings", default=None, help="путь settings.json (по умолчанию штатный)")
+    ap.add_argument("--ensure", action="store_true", help="создать файл из умолчаний, если нет")
+    ap.add_argument("--show", action="store_true", help="показать версию/ключи (без значений)")
+    ap.add_argument("--export", metavar="FILE", help="выгрузить копию настроек")
+    ap.add_argument("--merge", metavar="FILE", help="дополнить из FILE без потери текущих")
+    ap.add_argument("--import", dest="import_file", metavar="FILE", help="заменить значения из FILE")
+    a = ap.parse_args()
+    p = a.settings or SETTINGS_FILE
+    if a.import_file:
+        try:
+            with open(a.import_file, encoding="utf-8") as f:
+                data = json.load(f)
+            r = merge_settings(data, p, augment=False)
+        except Exception as e:
+            r = {"ok": False, "error": str(e)}
+        print(json.dumps(r, ensure_ascii=False))
+    elif a.merge:
+        try:
+            with open(a.merge, encoding="utf-8") as f:
+                data = json.load(f)
+            r = merge_settings(data, p, augment=True)
+        except Exception as e:
+            r = {"ok": False, "error": str(e)}
+        print(json.dumps(r, ensure_ascii=False))
+    elif a.export:
+        print(json.dumps(settings_export(a.export), ensure_ascii=False))
+    elif a.ensure:
+        s = ensure_settings_file(p)
+        print(json.dumps({"ok": True, "path": p, "version": s.get("settings_version")},
+                         ensure_ascii=False))
+    else:
+        s = load_settings_file(p)
+        print(json.dumps({"ok": True, "path": p, "version": s.get("settings_version"),
+                          "keys": len(s), "folders": len(s.get("folders") or [])},
+                         ensure_ascii=False))

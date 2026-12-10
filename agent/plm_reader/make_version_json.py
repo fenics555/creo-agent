@@ -110,6 +110,16 @@ def current_schema_version():
         return 0
 
 
+def settings_paths_in(names):
+    """V233: пользовательские настройки НЕ уходят в GitHub/манифест (settings/, *settings.json)."""
+    bad = []
+    for n in names:
+        s = str(n or "").replace("\\", "/").strip().lower()
+        if s == "settings.json" or s.startswith("settings/") or s.endswith("/settings.json"):
+            bad.append(n)
+    return bad
+
+
 def main():
     # 🔴 Закон №7 (Четыре Моста): release-гейт — неполные мосты отменяют сборку манифеста.
     try:
@@ -135,6 +145,11 @@ def main():
         p = os.path.join(HERE, name)
         if os.path.isfile(p):
             files[name] = sha256(p)
+    _bad_settings = settings_paths_in(list(files) + list(REMOVED_FILES))
+    if _bad_settings:
+        print("make_version_json: ПОЛЬЗОВАТЕЛЬСКИЕ НАСТРОЙКИ В ПОСТАВКЕ ЗАПРЕЩЕНЫ: %s"
+              % ", ".join(_bad_settings))
+        return 1
     manifest = {
         "version": ver,
         "version_num": num,
@@ -170,6 +185,10 @@ def verify(manifest_path=None):
         return ["<нет version.json>"]
     with open(path, encoding="utf-8") as f:
         man = json.load(f)
+    leak = settings_paths_in(list(man.get("files") or {}))
+    if leak:
+        print("verify: в манифесте ПОЛЬЗОВАТЕЛЬСКИЕ НАСТРОЙКИ (запрещено): %s" % ", ".join(leak))
+        return leak
     bad = []
     for name, h in (man.get("files") or {}).items():
         p = os.path.join(HERE, name)

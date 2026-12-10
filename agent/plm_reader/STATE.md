@@ -1,7 +1,15 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
-> **Обновлено:** 10.12.2026 · **V232 (готовится)** · ТЕМА: локальный веб-СТАРТ (scan → links → graph → db_worker)
+> **Обновлено:** 10.12.2026 · **V233 (готовится)** · ТЕМА: настройки локальные + сквозные миграции
+
+## ✅ V233 (10.12.2026): настройки — локально, создание/перенос/дополнение, версии сквозные
+- `plm_settings.py`: сквозная цепочка миграций `v1→…→CURRENT` с try/except на шаг (битый шаг не роняет окно), будущая версия (v50/v100) НЕ откатывается. Добавлены `ensure_settings_file`, `merge_settings` (union списков без дублей), `settings_export`, CLI `--ensure/--merge/--export/--import/--show`.
+- Явный путь `path=` больше не пишет в штатный `settings.json` (тест/перенос безопасны).
+- `make_version_json.py`: guard `settings_paths_in` — `settings/`, `settings.json`, `*/settings.json` ЗАПРЕЩЕНЫ в манифесте и REMOVED_FILES (сборка/`--verify` падают).
+- `scan/status` отдаёт `root_folders/excluded/settings_version/settings_file`; web-кнопка «Папки скана» показывает текущие корни.
+- Тест `tests/test_settings_flow_v233.py` — 16/16 OK (ensure, v1→v3, future v100, битый JSON, merge, no-write, guard).
+- Тест-скан локальной D-базы по 6 корням (Держатели форм + 5 библиотек): `snapshots=11031`, `graph_nodes=11288`, `graph_edges=22621`, `media_blob=6112`; `Z:` только чтение.
 
 ## ✅ V232 (10.12.2026): локальный web-конвейер START + прогресс + Стоп
 - `plm_web_api.py`: `process_start/process_status/process_stop` (поток `plm-nav-process`); `_PROC` со стадиями/индексом/прогрессом; скан через `scan_to_base(progress_cb, stop_cb, walk_cb)` с отключёнными авто-links/graph (явные этапы), затем `plm_build_links.build()`, `plm_graph_build.build()`, `plm_db_worker.run(apply=True)`.
