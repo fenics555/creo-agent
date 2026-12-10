@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PLM Navigator — Агент v16</title>
+<link rel="stylesheet" href="/plm/plm.css?v=1">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand"><span class="logo">◈</span> PLM NAVIGATOR <span class="ver">P0</span></div>
+  <div class="search-wrap">
+    <input id="search" type="search" placeholder="Поиск: обозначение, наименование, материал, путь…" autocomplete="off">
+    <div id="search-hint" class="hint"></div>
+  </div>
+  <nav id="modes">
+    <button class="mode active" data-mode="tops">Топ-сборки</button>
+    <button class="mode" data-mode="tree">Дерево</button>
+    <button class="mode" data-mode="graph">Граф</button>
+    <button class="mode" data-mode="bom">Сводный BOM</button>
+    <button class="mode" data-mode="compare">Сравнение</button>
+    <button class="mode" data-mode="where">Где применяется</button>
+    <button class="mode" data-mode="admin">Админ БД</button>
+    <button class="mode" data-mode="packages">Пакеты обмена</button>
+    <button class="mode" data-mode="schedule">Планировщик</button>
+  </nav>
+  <button id="plm-start" class="btn primary" title="Скан → связи → граф → worker">▶ СТАРТ</button>
+  <button id="plm-stop" class="btn">Стоп</button>
+  <button id="plm-folders" class="btn">Папки скана</button>
+  <button id="plm-tk" class="btn">Tk-окно (Админ)</button>
+  <div id="state" class="state">…</div>
+  <a class="back" href="/plm/" title="Пульт PLM">PLM</a>
+</header>
+
+<main id="layout">
+  <aside id="filters">
+    <div class="fhead">ФИЛЬТРЫ <button id="filters-reset" class="mini">сброс</button></div>
+    <section>
+      <h4>Пресеты</h4>
+      <div class="presets">
+        <button data-preset="composition">Состав</button>
+        <button data-preset="technology">Технология: заготовка→деталь→ЧПУ</button>
+        <button data-preset="where">Где применяется</button>
+        <button data-preset="bom">Сводный BOM</button>
+        <button data-preset="changes">Изменения</button>
+        <button data-preset="noise">Без крепежа и шума</button>
+      </div>
+    </section>
+    <section>
+      <h4>Шум</h4>
+      <label><input type="checkbox" id="f-hide_service" checked> служебные шаблоны</label>
+      <label><input type="checkbox" id="f-hide_mentions" checked> упоминания (mentions)</label>
+      <label><input type="checkbox" id="f-hide_built" checked> достроенные (built)</label>
+      <label><input type="checkbox" id="f-hide_fasteners"> крепёж DIN/ISO/ГОСТ</label>
+      <label><input type="checkbox" id="f-hide_singles"> одиночки (n_up/n_down=0)</label>
+      <label><input type="checkbox" id="f-hide_duplicates"> дубли</label>
+    </section>
+    <section>
+      <h4>Каналы связей</h4>
+      <label><input type="checkbox" class="ch" value="db" checked> состав (db) <span class="cnt" data-f="ch:db"></span></label>
+      <label><input type="checkbox" class="ch" value="inherit"> наследование <span class="cnt" data-f="ch:inherit"></span></label>
+      <label><input type="checkbox" class="ch" value="mfg"> обработка/ЧПУ <span class="cnt" data-f="ch:mfg"></span></label>
+      <label><input type="checkbox" class="ch" value="dwg"> чертёж <span class="cnt" data-f="ch:dwg"></span></label>
+      <label><input type="checkbox" class="ch" value="family"> исполнения <span class="cnt" data-f="ch:family"></span></label>
+      <label><input type="checkbox" class="ch" value="mentions"> mentions <span class="cnt" data-f="ch:mentions"></span></label>
+    </section>
+    <section>
+      <h4>Вид связи</h4>
+      <label><input type="checkbox" class="kd" value="structure" checked> structure <span class="cnt" data-f="kd:structure"></span></label>
+      <label><input type="checkbox" class="kd" value="inherit"> inherit <span class="cnt" data-f="kd:inherit"></span></label>
+      <label><input type="checkbox" class="kd" value="derive"> derive <span class="cnt" data-f="kd:derive"></span></label>
+      <label><input type="checkbox" class="kd" value="copy"> copy <span class="cnt" data-f="kd:copy"></span></label>
+      <label><input type="checkbox" class="kd" value="variant"> variant <span class="cnt" data-f="kd:variant"></span></label>
+    </section>
+    <section>
+      <h4>Статусы связей (Compass)</h4>
+      <label><input type="checkbox" class="st" value="sync"> synchronized <span class="cnt" data-f="st:sync"></span></label>
+      <label><input type="checkbox" class="st" value="desync"> desync <span class="cnt" data-f="st:desync"></span></label>
+      <label><input type="checkbox" class="st" value="broken"> broken <span class="cnt" data-f="st:broken"></span></label>
+      <label><input type="checkbox" class="st" value="built"> built <span class="cnt" data-f="st:built"></span></label>
+      <label><input type="checkbox" class="st" value="unverified"> unverified <span class="cnt" data-f="st:unverified"></span></label>
+    </section>
+    <section>
+      <h4>Глубина</h4>
+      <input id="f-depth" type="range" min="1" max="8" value="3">
+      <div class="rangeval"><span id="f-depth-v">3</span> уровня</div>
+    </section>
+    <section>
+      <h4>Сортировка топов</h4>
+      <select id="f-sort">
+        <option value="name">по обозначению</option>
+        <option value="children">по числу детей</option>
+        <option value="date">по дате изменения</option>
+      </select>
+    </section>
+    <section>
+      <h4>Сохранённые срезы</h4>
+      <div id="views-list" class="views"></div>
+      <div class="row" style="display:flex;gap:5px;margin-top:5px">
+        <input id="view-name" placeholder="имя среза" style="flex:1;min-width:0;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:4px">
+        <button class="mini" id="view-save">сохранить</button>
+      </div>
+    </section>
+  </aside>
+
+  <section id="center">
+    <div id="crumb" class="crumb">Локальная база PLM · все данные только чтение</div>
+    <div id="content" class="content"></div>
+    <div id="legend" class="legend hidden"></div>
+  </section>
+
+  <aside id="card" class="card empty">
+    <div class="card-empty">Выберите объект слева или карточку сборки</div>
+  </aside>
+</main>
+
+<div id="toast" class="toast"></div>
+<div id="authmsg" class="authmsg hidden">
+  <h3>Нужен вход в Агент</h3>
+  <p>PLM Navigator использует токен витрины. Войдите в Агент и откройте <code>/plm/</code> снова.</p>
+  <a class="btn" href="/">Перейти ко входу</a>
+</div>
+<script src="/plm/plm.js?v=1"></script>
+</body>
+</html>

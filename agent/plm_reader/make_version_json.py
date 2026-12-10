@@ -25,6 +25,9 @@ CODE_FILES = [
     "plm_settings.py", "plm_scan.py", "plm_paths_window.py", "creo_read.py", "README.md", "SHARE_copy.bat",
     "plm_reader.bat", "plm_reader_gui.bat", "make_version_json.py", ".gitignore", "AGENTS.md",
     "plm_graph.py", "plm_graph_page.html",      # V100: PDM-Консоль (HTML-граф)
+    # V230: web-first 4-зонный пульт (локальный HTTP 8767) + его фронтенд
+    "plm_http.py", "plm_web_api.py",
+    "web_ui/index.html", "web_ui/plm.js", "web_ui/plm.css",
     # V140: модули, вынесенные из сканера и достройка связей (БЕЗ них приезд engine.py
     # ломает инструмент: engine вызывает plm_queries -> ImportError).
     "plm_queries.py",                            # 19 построителей запросов (вынесены из engine)

@@ -535,6 +535,8 @@ def main():
     ap.add_argument("--history-csv", help="CSV для истории изменений")
     ap.add_argument("--backfill", action="store_true",
                     help="добор превью в таблицу media (без окна)")
+    ap.add_argument("--tk", action="store_true",
+                    help="классическое Tk-окно (по умолчанию web-first /plm/)")
     a = ap.parse_args()
     if a.backfill:
         import plm_database
@@ -582,8 +584,13 @@ def main():
             save_csv(rows, a.csv)
             print("CSV: %s" % a.csv)
         return
-    from plm_toolwin import run_gui      # Шаг 1 распила: окно вынесено; импорт ЛЕНИВЫЙ (без цикла)
-    run_gui()
+    if a.tk:
+        from plm_toolwin import run_gui
+        run_gui()
+        return
+    # V230: web-first — локальный HTTP /plm/ на 8767, Tk остаётся резервной админкой.
+    import plm_http
+    plm_http.serve(open_browser=True)
 
 from plm_parse import (
     DIM_AFTER_RE,

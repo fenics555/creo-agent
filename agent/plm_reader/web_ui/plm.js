@@ -1,0 +1,830 @@
+﻿/* PLM Navigator P0 — vanilla JS, no external libraries. */
+(function () {
+  'use strict';
+  var TK = localStorage.getItem('agent_token') || '';
+  var STANDALONE = location.port !== '8765';
+  var $ = function (id) { return document.getElementById(id); };
+  var S = { mode: 'tops', selected: null, roots: [], items: [], filters: {} };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function toast(t) {
+    var el = $('toast'); el.textContent = t; el.classList.add('show');
+    setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+  function authneeded() {
+    $('authmsg').classList.remove('hidden');
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    var h = { 'X-Token': TK };
+    var init = { method: opts.method || 'GET', headers: h };
+    if (opts.body !== undefined) {
+      h['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
+    return fetch(path, init).then(function (r) {
+      if (r.status === 401) { authneeded(); throw new Error('нужен вход'); }
+      return r.json().then(function (d) {
+        if (!r.ok || (d && d.ok === false)) throw new Error((d && d.error) || ('HTTP ' + r.status));
+        return d;
+      });
+    });
+  }
+
+  function channels() {
+    return Array.prototype.slice.call(document.querySelectorAll('.ch:checked')).map(function (x) { return x.value; });
+  }
+  function kinds() {
+    return Array.prototype.slice.call(document.querySelectorAll('.kd:checked')).map(function (x) { return x.value; });
+  }
+  function filters(extra) {
+    var f = {
+      depth: parseInt($('f-depth').value || '3', 10),
+      sort: $('f-sort').value,
+      hide_service: $('f-hide_service').checked ? 1 : 0,
+      hide_mentions: $('f-hide_mentions').checked ? 1 : 0,
+      hide_built: $('f-hide_built').checked ? 1 : 0,
+      hide_fasteners: $('f-hide_fasteners').checked ? 1 : 0,
+      hide_singles: $('f-hide_singles').checked ? 1 : 0,
+      hide_duplicates: $('f-hide_duplicates').checked ? 1 : 0,
+      channels: channels().join(','),
+      kinds: kinds().join(','),
+      statuses: Array.prototype.slice.call(document.querySelectorAll('.st:checked')).map(function (x) { return x.value; }).join(',')
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { f[k] = extra[k]; });
+    S.filters = f;
+    return f;
+  }
+  function qs(obj) {
+    return Object.keys(obj).filter(function (k) { return obj[k] !== '' && obj[k] != null; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(obj[k]); }).join('&');
+  }
+  function crumb(t) { $('crumb').textContent = t; }
+  function setState(t) { $('state').innerHTML = t; }
+
+  function preview(model, img) {
+    if (!img || img.dataset.loaded || !model) return;
+    img.dataset.loaded = '1';
+    fetch('/api/plm/preview/' + encodeURIComponent(model), { headers: { 'X-Token': TK } })
+      .then(function (r) { if (!r.ok) throw new Error('404'); return r.blob(); })
+      .then(function (b) { img.src = URL.createObjectURL(b); img.onload = function () { URL.revokeObjectURL(img.src); }; })
+      .catch(function () { img.replaceWith(Object.assign(document.createElement('span'), { textContent: 'превью нет' })); });
+  }
+  function observePreviews(root) {
+    var imgs = root.querySelectorAll('img[data-model]');
+    if (!window.IntersectionObserver) { imgs.forEach(function (i) { preview(i.dataset.model, i); }); return; }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { preview(e.target.dataset.model, e.target); io.unobserve(e.target); } });
+    }, { rootMargin: '120px' });
+    imgs.forEach(function (i) { io.observe(i); });
+  }
+
+  function cardItem(i) {
+    var m = i.model || '';
+    return '<div class="tcard" data-model="' + esc(m) + '">' +
+      '<div class="thumb">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью ' + esc(m) + '">' : '<span>превью нет</span>') + '</div>' +
+      '<div class="des">' + esc(i.designation || m) + '</div>' +
+      '<div class="nm" title="' + esc(i.name) + '">' + esc(i.name || m) + '</div>' +
+      '<div class="meta"><span class="badge">' + esc(i.kind || '—') + '</span>' +
+      '<span class="badge">детей ' + (i.n_down || 0) + '</span>' +
+      (i.rev ? '<span class="badge">рев ' + esc(i.rev) + '</span>' : '') +
+      (i.has_drawing ? '<span class="badge ok">чертёж</span>' : '<span class="badge warn">нет чертежа</span>') +
+      '</div></div>';
+  }
+  function wireCards(root) {
+    root.querySelectorAll('.tcard').forEach(function (el) {
+      el.addEventListener('click', function () { select(el.dataset.model); });
+      el.addEventListener('dblclick', function () { select(el.dataset.model); setMode('tree'); });
+    });
+    observePreviews(root);
+  }
+  function showCards(items, note) {
+    var c = $('content');
+    if (!items || !items.length) { c.innerHTML = '<div class="empty">' + esc(note || 'Ничего не найдено') + '</div>'; return; }
+    c.innerHTML = '<div class="cards">' + items.map(cardItem).join('') + '</div>';
+    wireCards(c);
+  }
+
+  function select(model) {
+    S.selected = model;
+    api('/api/plm/node/' + encodeURIComponent(model)).then(function (d) {
+      renderCard(d.item || {});
+    }).catch(function (e) { toast('карточка: ' + e.message); });
+    if (S.mode === 'tree') loadTree();
+    if (S.mode === 'graph') loadGraph();
+    if (S.mode === 'where') loadWhere();
+    if (S.mode === 'bom') loadBom();
+  }
+
+  function renderCard(i) {
+    var c = $('card'); c.classList.remove('empty');
+    var m = i.model || '';
+    c.innerHTML = '<h2>' + esc(i.designation || m) + '</h2>' +
+      '<div class="sub mono">' + esc(m) + '</div>' +
+      '<div class="preview" id="card-preview">' + (i.has_media ? '<img data-model="' + esc(m) + '" alt="превью">' : 'превью нет') + '</div>' +
+      '<div class="cardtabs" id="cardtabs">' +
+      '<button data-ct="passport" class="active">Паспорт</button>' +
+      '<button data-ct="variants">Исполнения</button>' +
+      '<button data-ct="occurrences">Вхождения</button>' +
+      '<button data-ct="revisions">История ревизий</button></div>' +
+      '<div id="ct-body"></div>' +
+      '<div class="btnrow"><button class="btn primary" id="c-tree">Дерево вниз</button>' +
+      '<button class="btn" id="c-where">Где применяется</button>' +
+      '<button class="btn" id="c-bom">Сводный BOM</button>' +
+      '<button class="btn" id="c-docx">Отчёт .docx</button>' +
+      '<select id="c-export-fmt" style="background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:12px">' +
+      '<option value="canonical_json">Canonical JSON</option><option value="canonical_xml">Canonical XML</option>' +
+      '<option value="canonical_csv">BOM CSV</option><option value="3dxml">3DXML</option></select>' +
+      '<button class="btn" id="c-export">Экспорт пакета</button>' +
+      '<button class="btn" id="c-chat">В чат Агенту</button></div>';
+    observePreviews(c);
+    function passport() {
+      return '<dl class="kv">' +
+        '<dt>Наименование</dt><dd>' + esc(i.name || '—') + '</dd>' +
+        '<dt>Тип / роль</dt><dd>' + esc(i.kind || '—') + ' · ' + esc(i.role || '—') + '</dd>' +
+        '<dt>Ревизия</dt><dd>' + esc(i.rev || '—') + '</dd>' +
+        '<dt>Материал</dt><dd>' + esc(i.material || '—') + '</dd>' +
+        '<dt>Объём</dt><dd>' + esc(i.volume || 0) + '</dd>' +
+        '<dt>Чертёж</dt><dd>' + (i.has_drawing ? esc(i.sheet_size || 'есть') : 'нет') + '</dd>' +
+        '<dt>Папка</dt><dd class="mono" style="font-size:11px;word-break:break-all">' + esc(i.folder || i.path || '—') + '</dd></dl>' +
+        '<div class="rel"><div class="relbox"><b>' + (i.n_down || 0) + '</b><span>детей вниз</span></div>' +
+        '<div class="relbox"><b>' + (i.n_up || 0) + '</b><span>родителей вверх</span></div></div>';
+    }
+    function table(head, rows) {
+      return '<div class="tablewrap" style="max-height:220px"><table><thead><tr>' +
+        head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + esc(v == null ? '—' : v) + '</td>'; }).join('') + '</tr>'; }).join('') :
+          '<tr><td colspan="' + head.length + '" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>';
+    }
+    function showTab(which) {
+      var body = $('ct-body');
+      document.querySelectorAll('#cardtabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.ct === which); });
+      if (which === 'passport') { body.innerHTML = passport(); return; }
+      body.innerHTML = '<div class="empty">Читаю…</div>';
+      if (which === 'variants') {
+        api('/api/plm/variants?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Generic', 'Instance', 'Параметры', 'Источник'], (d.items || []).map(function (x) {
+            return [x.generic, x.instance, x.params, x.source || x.via];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      } else if (which === 'occurrences') {
+        api('/api/plm/occurrences?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Родитель', 'Ребёнок', 'Instance path', 'RefSet', 'Load state', 'Qty'], (d.items || []).map(function (x) {
+            return [x.parent, x.child, x.instance_path, x.refset, x.load_state, x.qty];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      } else if (which === 'revisions') {
+        api('/api/plm/revisions?model=' + encodeURIComponent(m)).then(function (d) {
+          body.innerHTML = table(['Дата', 'Тип', 'Кто', 'Ревизия', 'Что'], (d.items || []).map(function (x) {
+            return [x.date, x.kind, x.who, x.rev, x.detail];
+          }));
+        }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      }
+    }
+    $('cardtabs').querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { showTab(b.dataset.ct); };
+    });
+    showTab('passport');
+    $('c-tree').onclick = function () { setMode('tree'); };
+    $('c-where').onclick = function () { setMode('where'); };
+    $('c-bom').onclick = function () { setMode('bom'); };
+    $('c-docx').onclick = function () {
+      fetch('/api/plm/export?model=' + encodeURIComponent(m) + '&format=docx', { headers: { 'X-Token': TK } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+        .then(function (b) {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(b);
+          a.download = 'PLM_' + m + '.docx'; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+          toast('отчёт .docx готов');
+        }).catch(function (e) { toast('docx: ' + e.message); });
+    };
+    $('c-export').onclick = function () { downloadPackage(m, $('c-export-fmt').value); };
+    $('c-chat').onclick = function () {
+      var ctx = { type: 'plm', model: m, designation: i.designation || '', name: i.name || '',
+        rev: i.rev || '', material: i.material || '', kind: i.kind || '', n_down: i.n_down || 0,
+        n_up: i.n_up || 0, path: i.path || '' };
+      try { localStorage.setItem('plm_chat_context', JSON.stringify(ctx)); } catch (e) {}
+      toast('структурированный контекст передан в Агент');
+      window.open('/?plm_context=1', '_blank');
+    };
+  }
+
+  function loadTops() {
+    crumb('Топ-сборки · локальная база PLM');
+    var f = filters({ limit: 60 });
+    api('/api/plm/tops?' + qs(f)).then(function (d) {
+      S.roots = d.items || [];
+      showCards(d.items, 'Верхних сборок нет: локальная база пуста или фильтры слишком строгие');
+      setState('топов: <b>' + (d.total || 0) + '</b> · показано ' + (d.shown || 0));
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadSearch(q) {
+    if (!q) return;
+    crumb('Поиск: ' + q);
+    api('/api/plm/search?q=' + encodeURIComponent(q) + '&limit=60').then(function (d) {
+      showCards(d.items, 'Ничего не найдено');
+      setState('найдено: <b>' + (d.total || 0) + '</b>');
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadTree() {
+    var model = S.selected || (S.roots[0] && S.roots[0].model);
+    if (!model) { $('content').innerHTML = '<div class="empty">Сначала выберите верхнюю сборку</div>'; return; }
+    S.selected = model;
+    crumb('Дерево · ' + model);
+    var f = filters({ model: model, direction: 'down' });
+    api('/api/plm/children?' + qs(f)).then(function (d) {
+      renderTree(d, model);
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderTree(d, rootModel) {
+    var nodes = {}; (d.items || []).forEach(function (n) { nodes[n.model.toUpperCase()] = n; });
+    var adj = {};
+    (d.edges || []).forEach(function (e) {
+      var a = (e.from || '').toUpperCase(), b = (e.to || '').toUpperCase();
+      if (!a || !b) return;
+      (adj[a] = adj[a] || []).push({ key: b, e: e });
+    });
+    var html = [];
+    function walk(key, level, seen) {
+      if (level > 6 || seen.indexOf(key) >= 0) return;
+      seen = seen.concat([key]);
+      var n = nodes[key] || { model: key, designation: '', name: '', kind: '', n_down: 0, n_up: 0 };
+      var kids = (adj[key] || []).filter(function (x) { return !seen.includes(x.key); });
+      html.push('<div class="tnode' + (key === rootModel.toUpperCase() ? ' sel' : '') + '" data-model="' + esc(n.model) + '" style="margin-left:' + (level * 18) + 'px">' +
+        '<span class="tw">' + (kids.length ? '▸' : '·') + '</span>' +
+        '<span class="tv">' + esc(n.designation || n.model) + '</span>' +
+        '<span class="tm">' + esc((n.name || '').slice(0, 60)) + '</span>' +
+        '<span class="badge">' + esc(n.kind || '') + '</span>' +
+        '<span class="badge">×' + (kids.length || 0) + '</span></div>');
+      kids.forEach(function (x) { walk(x.key, level + 1, seen); });
+    }
+    walk(rootModel.toUpperCase(), 0, []);
+    var c = $('content');
+    c.innerHTML = '<div class="tree">' + (html.join('') || '<div class="empty">Состав пуст</div>') + '</div>';
+    c.querySelectorAll('.tnode').forEach(function (el) {
+      el.onclick = function () { select(el.dataset.model); };
+    });
+  }
+
+  function loadWhere() {
+    var model = S.selected || (S.roots[0] && S.roots[0].model);
+    if (!model) { $('content').innerHTML = '<div class="empty">Выберите объект</div>'; return; }
+    crumb('Где применяется · ' + model);
+    var f = filters({ model: model, direction: 'up' });
+    api('/api/plm/parents?' + qs(f)).then(function (d) {
+      var items = d.items || [];
+      if (!items.length) { $('content').innerHTML = '<div class="empty">Вверх связей нет</div>'; return; }
+      $('content').innerHTML = '<div class="tree">' + items.map(function (n) {
+        return '<div class="tnode" data-model="' + esc(n.model) + '"><span class="tw">↑</span>' +
+          '<span class="tv">' + esc(n.designation || n.model) + '</span>' +
+          '<span class="tm">' + esc(n.name || '') + '</span><span class="badge">' + esc(n.kind || '') + '</span></div>';
+      }).join('') + '</div>';
+      $('content').querySelectorAll('.tnode').forEach(function (el) { el.onclick = function () { select(el.dataset.model); }; });
+      setState('родителей: <b>' + items.length + '</b>');
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadBom() {
+    var model = S.selected || (S.roots[0] && S.roots[0].model);
+    if (!model) { $('content').innerHTML = '<div class="empty">Выберите верхнюю сборку</div>'; return; }
+    S.selected = model;
+    crumb('Сводный BOM · ' + model);
+    var f = filters({ model: model, depth: parseInt($('f-depth').value, 10) });
+    api('/api/plm/bom/consolidated?' + qs(f)).then(function (d) {
+      if (!d.items || !d.items.length) { $('content').innerHTML = '<div class="empty">Состав пуст</div>'; return; }
+      var rows = d.items.map(function (i) {
+        return '<tr><td>' + esc(i.designation || i.model) + '</td><td>' + esc(i.name || '') + '</td>' +
+          '<td>' + esc(i.rev || '') + '</td><td>' + esc(i.material || '') + '</td>' +
+          '<td>' + (i.qty || 0) + '</td><td>' + (i.lvl || 0) + '</td><td>' + esc(i.kind || '') + '</td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="btnrow" style="margin:0 0 10px"><button class="btn primary" id="bom-csv">Экспорт CSV</button>' +
+        '<button class="btn" id="bom-html">Экспорт HTML</button>' +
+        '<select id="bom-export-fmt" style="background:var(--bg3);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:5px;font-size:12px">' +
+        '<option value="canonical_json">Canonical JSON</option><option value="canonical_xml">Canonical XML</option>' +
+        '<option value="canonical_csv">BOM CSV</option><option value="3dxml">3DXML</option></select>' +
+        '<button class="btn" id="bom-export">Экспорт пакета</button>' +
+        '<span class="badge">позиций ' + d.total + ' · qty ' + d.qty_sum + '</span></div>' +
+        '<div class="tablewrap"><table><thead><tr><th>Обозначение</th><th>Наименование</th><th>Рев</th><th>Материал</th><th>Кол-во</th><th>Ур.</th><th>Тип</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      $('bom-csv').onclick = function () { downloadBom(model, 'csv'); };
+      $('bom-html').onclick = function () { downloadBom(model, 'html'); };
+      $('bom-export').onclick = function () { downloadPackage(model, $('bom-export-fmt').value); };
+      setState('BOM: <b>' + d.total + '</b> позиций');
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function downloadBom(model, fmt) {
+    var f = filters({ model: model, depth: parseInt($('f-depth').value, 10), format: fmt });
+    fetch('/api/plm/bom/consolidated?' + qs(f), { headers: { 'X-Token': TK } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (b) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = 'bom_' + model + '.' + (fmt === 'csv' ? 'csv' : 'html');
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      }).catch(function (e) { toast('экспорт: ' + e.message); });
+  }
+
+  function downloadPackage(model, fmt) {
+    var url = '/api/plm/exchange/export?model=' + encodeURIComponent(model) + '&format=' + encodeURIComponent(fmt);
+    fetch(url, { headers: { 'X-Token': TK } })
+      .then(function (r) {
+        if (!r.ok) return r.text().then(function (t) { throw new Error(t || ('HTTP ' + r.status)); });
+        var cd = r.headers.get('Content-Disposition') || '';
+        var m = /filename="([^"]+)"/.exec(cd);
+        return r.blob().then(function (b) { return { b: b, name: m ? m[1] : ('PLM_' + model + '_' + fmt) }; });
+      })
+      .then(function (x) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(x.b); a.download = x.name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+        toast('пакет ' + fmt + ' скачан');
+      }).catch(function (e) { toast('экспорт пакета: ' + e.message); });
+  }
+
+  function loadGraph() {
+    var model = S.selected || (S.roots[0] && S.roots[0].model);
+    if (!model) { $('content').innerHTML = '<div class="empty">Выберите верхнюю сборку</div>'; return; }
+    S.selected = model;
+    crumb('Граф · ' + model);
+    $('legend').classList.remove('hidden');
+    $('legend').innerHTML = '<span><i style="border-color:#4da3ff"></i>structure</span>' +
+      '<span><i style="border-color:#a78bfa"></i>inherit</span>' +
+      '<span><i style="border-color:#d29922"></i>dwg</span>' +
+      '<span><i style="border-color:#f0883e"></i>mfg</span>' +
+      '<span><i style="border-color:#3fb950"></i>family</span>' +
+      '<span><i style="border-color:#6e7681;border-top-style:dashed"></i>built/прочее</span>' +
+      '<span><i style="border-color:#3fb950"></i>sync</span>' +
+      '<span><i style="border-color:#d29922"></i>desync</span>' +
+      '<span><i style="border-color:#f85149"></i>broken</span>';
+    var f = filters({ model: model, direction: 'down' });
+    api('/api/plm/children?' + qs(f)).then(function (d) {
+      renderGraph(d, model);
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderGraph(d, rootModel) {
+    var nodes = {}; (d.items || []).forEach(function (n) { nodes[n.model.toUpperCase()] = n; });
+    var rk = rootModel.toUpperCase();
+    if (!nodes[rk]) nodes[rk] = { model: rootModel, designation: rootModel, name: '', kind: 'ASM', n_down: (d.edges || []).length, n_up: 0, has_media: false };
+    var edges = d.edges || [];
+    var levels = {}; levels[rootModel.toUpperCase()] = 0;
+    var adj = {};
+    edges.forEach(function (e) {
+      var a = (e.from || '').toUpperCase(), b = (e.to || '').toUpperCase();
+      if (!a || !b) return;
+      (adj[a] = adj[a] || []).push({ b: b, e: e });
+    });
+    var q = [rootModel.toUpperCase()], seen = {};
+    while (q.length) {
+      var cur = q.shift(); if (seen[cur]) continue; seen[cur] = 1;
+      (adj[cur] || []).forEach(function (x) { if (!(x.b in levels)) levels[x.b] = (levels[cur] || 0) + 1; q.push(x.b); });
+    }
+    var byLevel = {};
+    Object.keys(nodes).forEach(function (k) { var l = levels[k] || 0; (byLevel[l] = byLevel[l] || []).push(k); });
+    var W = 1200, H = Math.max(460, (Object.keys(nodes).length > 12 ? 700 : 500));
+    var pos = {};
+    Object.keys(byLevel).forEach(function (l) {
+      byLevel[l].forEach(function (k, i) {
+        pos[k] = { x: 90 + (+l * 210), y: 60 + i * 54 };
+      });
+    });
+    var svg = '<svg class="graph" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMin meet">' +
+      '<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6e7681"/></marker></defs>';
+    edges.forEach(function (e) {
+      var a = pos[(e.from || '').toUpperCase()], b = pos[(e.to || '').toUpperCase()];
+      if (!a || !b) return;
+      var col = e.channel === 'inherit' || e.kind === 'inherit' ? '#a78bfa' :
+        e.channel === 'dwg' ? '#d29922' : e.channel === 'mfg' ? '#f0883e' :
+        e.kind === 'variant' ? '#3fb950' : e.origin === 'built' ? '#6e7681' : '#4da3ff';
+      if (e.status === 'sync') col = '#3fb950';
+      else if (e.status === 'desync') col = '#d29922';
+      else if (e.status === 'broken') col = '#f85149';
+      else if (e.status === 'built') col = '#6e7681';
+      else if (e.status === 'unverified') col = '#4da3ff';
+      var dash = e.origin === 'built' ? ' stroke-dasharray="4 3"' : '';
+      svg += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + col + '" stroke-width="' + Math.min(4, 1 + Math.log((e.qty || 1) + 1)) + '"' + dash + ' marker-end="url(#ar)" opacity=".85"/>';
+    });
+    Object.keys(nodes).forEach(function (k) {
+      var n = nodes[k], p = pos[k] || { x: 80, y: 60 };
+      svg += '<g><rect x="' + (p.x - 80) + '" y="' + (p.y - 18) + '" width="176" height="36" rx="7" fill="#1b2430" stroke="' + (k === rootModel.toUpperCase() ? '#4da3ff' : '#263041') + '"/>' +
+        '<text x="' + (p.x - 72) + '" y="' + (p.y - 3) + '" fill="#e6edf3" font-size="11">' + esc((n.designation || n.model || '').slice(0, 26)) + '</text>' +
+        '<text x="' + (p.x - 72) + '" y="' + (p.y + 10) + '" fill="#8b98a9" font-size="9.5">' + esc((n.kind || '') + ' · детей ' + (n.n_down || 0)) + '</text></g>';
+    });
+    svg += '</svg>';
+    $('content').innerHTML = svg;
+    $('content').querySelectorAll('text').forEach(function () { });
+  }
+
+  function loadAdmin() {
+    crumb('Админ · локальная база PLM');
+    api('/api/plm/scan/status').then(function (d) {
+      var c = d.counts || {};
+      $('content').innerHTML = '<div class="admin"><div class="panel"><h3>Состояние базы</h3>' +
+        '<dl class="kv"><dt>База</dt><dd class="mono" style="font-size:11px">' + esc(d.db) + '</dd>' +
+        '<dt>Файл</dt><dd>' + (d.db_exists ? 'есть' : 'нет') + ' · ' + (d.db_size || 0) + ' Б</dd>' +
+        '<dt>Скан</dt><dd>' + (d.scan_running ? 'идёт' : 'свободен') + '</dd>' +
+        '<dt>Worker</dt><dd>' + (d.worker_running ? 'идёт' : 'свободен') + '</dd>' +
+        '<dt>Snapshots</dt><dd>' + (c.snapshots || 0) + '</dd>' +
+        '<dt>Узлы / рёбра</dt><dd>' + (c.graph_nodes || 0) + ' / ' + (c.graph_edges || 0) + '</dd>' +
+        '<dt>Media BLOB</dt><dd>' + (c.media_blob || 0) + '</dd></dl>' +
+        '<div class="btnrow"><button class="btn" id="adm-diag">Диагностика worker</button>' +
+        '<button class="btn" id="adm-worker">Worker (A1/A2/B, apply)</button>' +
+        '<button class="btn" id="adm-scan">Скан локальной папки…</button></div>' +
+        '<pre id="adm-out">—</pre></div>' +
+        '<div class="panel"><h3>Правила безопасности</h3><p class="badge warn">Z:\\ и UNC запрещены</p>' +
+        '<p style="color:var(--muted);font-size:12px">Чтение — mode=ro. Запись — только worker/scan с apply=true и только в локальную базу.</p>' +
+        '<pre>' + esc(JSON.stringify(d.scan || {}, null, 2)) + '</pre></div></div>';
+      $('adm-diag').onclick = function () {
+        api('/api/plm/worker/diagnose').then(function (x) { $('adm-out').textContent = JSON.stringify(x.data, null, 2); })
+          .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
+      };
+      $('adm-worker').onclick = function () {
+        if (!confirm('Запустить db_worker с apply=true на локальной базе?')) return;
+        api('/api/plm/worker/run', { method: 'POST', body: { apply: true } })
+          .then(function (x) { $('adm-out').textContent = x.msg || 'запущено'; })
+          .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
+      };
+      $('adm-scan').onclick = function () {
+        var roots = prompt('Локальные корни D:\\... (через ;)', 'D:\\AI\\tools\\agent\\plm_reader\\db');
+        if (!roots) return;
+        api('/api/plm/scan/start', { method: 'POST', body: { apply: true, roots: roots.split(';') } })
+          .then(function (x) { $('adm-out').textContent = x.msg || 'запущено'; })
+          .catch(function (e) { $('adm-out').textContent = 'ошибка: ' + e.message; });
+      };
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadPackages() {
+    crumb('Пакеты обмена · exchange.db (L0–L1)');
+    api('/api/plm/exchange/packages').then(function (d) {
+      var rows = (d.items || []).map(function (p) {
+        return '<tr data-pkg="' + p.id + '" style="cursor:pointer"><td>' + p.id + '</td><td>' + esc(p.format) + '</td>' +
+          '<td class="mono" style="font-size:11px;max-width:280px;overflow:hidden;text-overflow:ellipsis">' + esc(p.file) + '</td>' +
+          '<td>' + p.item_count + '</td><td>' + esc(p.sha_status) + '</td><td>' + esc(p.status) + '</td><td>' + esc(p.created) + '</td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel" style="margin-bottom:12px"><h3>Импорт пакета</h3>' +
+        '<div class="cmp-controls"><input id="pkg-file" placeholder="D:\\...\\PLM_00080-00_canonical_json.json" style="flex:1;min-width:360px">' +
+        '<select id="pkg-format"><option value="auto">auto</option><option value="canonical_json">canonical_json</option>' +
+        '<option value="canonical_xml">canonical_xml</option><option value="3dxml">3dxml</option></select>' +
+        '<button class="btn" id="pkg-dry">Пробный импорт</button>' +
+        '<button class="btn primary" id="pkg-apply">Импорт (apply)</button></div>' +
+        '<div id="pkg-report" class="empty" style="text-align:left">Отчёт появится здесь</div></div>' +
+        '<h3>Пакеты в exchange.db (' + (d.total || 0) + ')</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>ID</th><th>Формат</th><th>Файл</th><th>Позиций</th><th>SHA</th><th>Статус</th><th>Создан</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="7" class="empty">пакетов нет</td></tr>') + '</tbody></table></div>';
+      $('pkg-dry').onclick = function () { pkgImport(false); };
+      $('pkg-apply').onclick = function () {
+        if (!confirm('Записать пакет в exchange.db (ядро plm_reader не меняется)?')) return;
+        pkgImport(true);
+      };
+      document.querySelectorAll('[data-pkg]').forEach(function (tr) {
+        tr.onclick = function () { pkgShow(tr.dataset.pkg); };
+      });
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function pkgImport(apply) {
+    var body = { file: $('pkg-file').value.trim(), format: $('pkg-format').value, apply: apply };
+    if (!body.file) { toast('укажите путь к файлу'); return; }
+    $('pkg-report').textContent = 'импорт…';
+    api('/api/plm/exchange/import', { method: 'POST', body: body }).then(function (d) {
+      $('pkg-report').innerHTML = '<pre style="white-space:pre-wrap;font-size:11.5px">' + esc(JSON.stringify(d, null, 2)) + '</pre>';
+      if (apply) loadPackages();
+      else toast('dry-run готов: matched ' + d.matched + ' / ' + d.items);
+    }).catch(function (e) { $('pkg-report').textContent = 'ошибка: ' + e.message; });
+  }
+  function pkgShow(id) {
+    api('/api/plm/exchange/package/' + id).then(function (d) {
+      var items = (d.items || []).map(function (i) {
+        return '<tr><td>' + esc(i.external_id) + '</td><td>' + esc(i.designation) + '</td><td>' + (i.qty || 0) + '</td><td>' + (i.level || 0) + '</td></tr>';
+      }).join('');
+      var maps = (d.map || []).map(function (m) {
+        return '<tr><td>' + esc(m.external_id) + '</td><td>' + esc(m.core_model || '—') + '</td><td>' + esc(m.confidence) + '</td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel"><h3>Пакет #' + id + ' · ' + esc(d.package.format) + '</h3>' +
+        '<p class="mono" style="font-size:11px">' + esc(d.package.file) + '</p>' +
+        '<p>items ' + (d.items || []).length + ' · occurrences ' + (d.occurrences || []).length + ' · ' + esc(d.package.status) + '</p>' +
+        '<div class="tablewrap"><table><thead><tr><th>External</th><th>Designation</th><th>Qty</th><th>Lvl</th></tr></thead><tbody>' + items + '</tbody></table></div>' +
+        '<h3 style="margin-top:10px">Маппинг</h3><div class="tablewrap"><table><thead><tr><th>External</th><th>Core model</th><th>Confidence</th></tr></thead><tbody>' + maps + '</tbody></table></div></div>';
+    }).catch(function (e) { toast('пакет: ' + e.message); });
+  }
+
+  function loadSchedule() {
+    crumb('Планировщик PLM · суточное расписание');
+    api('/api/plm/schedule').then(function (d) {
+      var tasks = d.tasks || [];
+      var checks = tasks.map(function (t) {
+        return '<label style="display:inline-flex;gap:4px;margin-right:10px;font-size:12px"><input type="checkbox" class="sch-task" value="' + esc(t) + '">' + esc(t) + '</label>';
+      }).join('');
+      var rows = (d.items || []).map(function (it) {
+        return '<tr><td>' + esc(it.id) + '</td><td>' + esc(it.time) + '</td><td>' + esc((it.tasks || []).join(', ')) + '</td>' +
+          '<td>' + esc(it.last_run || '—') + '</td><td>' + esc(it.last_status || '—') + '</td>' +
+          '<td><button class="btn sm" data-sch-run="' + esc(it.id) + '">Запустить</button> ' +
+          '<button class="btn sm ghost" data-sch-del="' + esc(it.id) + '">Удалить</button></td></tr>';
+      }).join('');
+      $('content').innerHTML = '<div class="panel" style="margin-bottom:12px"><h3>Добавить действие</h3>' +
+        '<div class="cmp-controls"><input id="sch-time" type="time" value="03:00">' + checks +
+        '<button class="btn primary" id="sch-save">Сохранить</button></div>' +
+        '<div class="sub">Только локальная БД; Z:/UNC не адресуется. Задания выполняются один раз в сутки.</div></div>' +
+        '<h3>Расписание на сутки (' + (d.items || []).length + ')</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>ID</th><th>Время</th><th>Задачи</th><th>Последний запуск</th><th>Статус</th><th></th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="6" class="empty">расписание пусто</td></tr>') + '</tbody></table></div>';
+      $('sch-save').onclick = function () {
+        var ts = Array.prototype.slice.call(document.querySelectorAll('.sch-task:checked')).map(function (x) { return x.value; });
+        if (!ts.length) { toast('выберите задачи'); return; }
+        api('/api/plm/schedule', { method: 'POST', body: { time: $('sch-time').value, tasks: ts } })
+          .then(function () { loadSchedule(); toast('действие добавлено'); })
+          .catch(function (e) { toast('расписание: ' + e.message); });
+      };
+      document.querySelectorAll('[data-sch-run]').forEach(function (b) {
+        b.onclick = function () {
+          if (!confirm('Запустить задание ' + b.dataset.schRun + ' сейчас?')) return;
+          api('/api/plm/schedule/' + encodeURIComponent(b.dataset.schRun) + '/run',
+            { method: 'POST', body: { apply: true } })
+            .then(function (x) { toast('запущено: ' + (x.status || '')); loadSchedule(); })
+            .catch(function (e) { toast('запуск: ' + e.message); });
+        };
+      });
+      document.querySelectorAll('[data-sch-del]').forEach(function (b) {
+        b.onclick = function () {
+          api('/api/plm/schedule/' + encodeURIComponent(b.dataset.schDel), { method: 'DELETE' })
+            .then(function () { loadSchedule(); toast('удалено'); })
+            .catch(function (e) { toast('удаление: ' + e.message); });
+        };
+      });
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function setMode(m) {
+    S.mode = m;
+    document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
+    $('legend').classList.add('hidden');
+    if (m === 'tops') loadTops();
+    else if (m === 'tree') loadTree();
+    else if (m === 'graph') loadGraph();
+    else if (m === 'bom') loadBom();
+    else if (m === 'compare') loadCompare();
+    else if (m === 'where') loadWhere();
+    else if (m === 'admin') loadAdmin();
+    else if (m === 'packages') loadPackages();
+    else if (m === 'schedule') loadSchedule();
+  }
+
+  function preset(name) {
+    if (name === 'composition') {
+      setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      $('f-depth').value = 3; setMode('tree');
+    } else if (name === 'technology') {
+      setChecks({ db: true, inherit: true, mfg: true, dwg: false, family: false, mentions: false });
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      $('f-depth').value = 5; setMode('tree');
+    } else if (name === 'where') {
+      setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      $('f-depth').value = 4; setMode('where');
+    } else if (name === 'bom') {
+      setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      $('f-depth').value = 8; setMode('bom');
+    } else if (name === 'changes') {
+      setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+      setMode('compare');
+      toast('Изменения: выберите две структуры и сравните ADD/DEL/MOD');
+    } else if (name === 'noise') {
+      setNoise({ service: true, mentions: true, built: true, fasteners: true, singles: true });
+      $('f-hide_duplicates').checked = true;
+      setMode(S.mode === 'admin' ? 'tops' : S.mode);
+    }
+    updateDepth();
+  }
+  function setChecks(map) {
+    document.querySelectorAll('.ch').forEach(function (c) { c.checked = !!map[c.value]; });
+    document.querySelectorAll('.kd').forEach(function (c) { c.checked = !!map[c.value]; });
+    if (!document.querySelector('.kd:checked')) document.querySelectorAll('.kd').forEach(function (c) { c.checked = true; });
+  }
+  function setNoise(o) {
+    $('f-hide_service').checked = !!o.service; $('f-hide_mentions').checked = !!o.mentions;
+    $('f-hide_built').checked = !!o.built; $('f-hide_fasteners').checked = !!o.fasteners;
+    $('f-hide_singles').checked = !!o.singles;
+  }
+  function updateDepth() { $('f-depth-v').textContent = $('f-depth').value; }
+
+  function loadFacets() {
+    api('/api/plm/facets?' + qs(filters())).then(function (d) {
+      document.querySelectorAll('[data-f]').forEach(function (el) {
+        var k = el.dataset.f, group = k.split(':')[0], val = k.slice(group.length + 1);
+        var n = 0;
+        if (group === 'ch') n = (d.channels || {})[val] || 0;
+        else if (group === 'kd') n = (d.kinds || {})[val] || 0;
+        else if (group === 'st') n = (d.statuses || {})[val] || 0;
+        el.textContent = n ? String(n) : '';
+      });
+    }).catch(function () {});
+  }
+
+  function loadViews() {
+    api('/api/plm/views').then(function (d) {
+      var box = $('views-list'); if (!box) return;
+      var vs = d.views || [];
+      box.innerHTML = vs.length ? vs.map(function (v) {
+        return '<div style="display:flex;gap:4px"><button data-view="' + esc(v.name) + '" title="загрузить срез" style="flex:1">' + esc(v.name) + '</button>' +
+          '<button data-delview="' + esc(v.name) + '" title="удалить срез" style="width:24px">×</button></div>';
+      }).join('') : '<span style="color:var(--muted);font-size:11px">срезов нет</span>';
+      box.querySelectorAll('[data-view]').forEach(function (b) {
+        b.onclick = function () {
+          var v = vs.filter(function (x) { return x.name === b.dataset.view; })[0];
+          applyFilters((v && v.filters) || {});
+          toast('срез: ' + b.dataset.view);
+        };
+      });
+      box.querySelectorAll('[data-delview]').forEach(function (b) {
+        b.onclick = function () {
+          api('/api/plm/views', { method: 'DELETE', body: { name: b.dataset.delview } })
+            .then(function () { loadViews(); toast('срез удалён'); })
+            .catch(function (e) { toast('срез: ' + e.message); });
+        };
+      });
+    }).catch(function () {});
+  }
+
+  function applyFilters(f) {
+    if (!f) return;
+    if (f.hide_service !== undefined) $('f-hide_service').checked = !!+f.hide_service || f.hide_service === true;
+    if (f.hide_mentions !== undefined) $('f-hide_mentions').checked = !!+f.hide_mentions || f.hide_mentions === true;
+    if (f.hide_built !== undefined) $('f-hide_built').checked = !!+f.hide_built || f.hide_built === true;
+    if (f.hide_fasteners !== undefined) $('f-hide_fasteners').checked = !!+f.hide_fasteners || f.hide_fasteners === true;
+    if (f.hide_singles !== undefined) $('f-hide_singles').checked = !!+f.hide_singles || f.hide_singles === true;
+    if (f.hide_duplicates !== undefined) $('f-hide_duplicates').checked = !!+f.hide_duplicates || f.hide_duplicates === true;
+    if (f.depth) { $('f-depth').value = f.depth; updateDepth(); }
+    if (f.sort) $('f-sort').value = f.sort;
+    var ch = String(f.channels || '').split(',');
+    document.querySelectorAll('.ch').forEach(function (x) { x.checked = ch.indexOf(x.value) >= 0; });
+    var kd = String(f.kinds || '').split(',');
+    document.querySelectorAll('.kd').forEach(function (x) { x.checked = kd.indexOf(x.value) >= 0; });
+    var st = String(f.statuses || '').split(',');
+    document.querySelectorAll('.st').forEach(function (x) { x.checked = st.indexOf(x.value) >= 0; });
+    setMode(S.mode === 'admin' ? 'tops' : S.mode);
+  }
+
+  function loadCompare() {
+    crumb('Сравнение структур · ADD / DEL / MOD');
+    api('/api/plm/tops?limit=200').then(function (d) {
+      S.roots = d.items || [];
+      return api('/api/plm/query', { method: 'POST', body: { filters: { limit: 300 } } });
+    }).then(function (q) {
+      var by = {};
+      (S.roots || []).concat((q && q.items) || []).forEach(function (x) { if (x && x.model) by[x.model] = x; });
+      S.compareItems = Object.keys(by).map(function (k) { return by[k]; });
+      renderCompare();
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderCompare() {
+    var items = S.compareItems || S.roots;
+    var opts = items.map(function (r) {
+      return '<option value="' + esc(r.model) + '">' + esc((r.designation || r.model) + ' — ' + (r.name || '')) + '</option>';
+    }).join('');
+    var left = S.selected || (S.roots[0] && S.roots[0].model) || '';
+    var right = (S.roots[1] && S.roots[1].model) || left;
+    $('content').innerHTML = '<div class="cmp-controls">' +
+      '<b>Левая:</b><select id="cmp-left">' + opts + '</select>' +
+      '<b>Правая:</b><select id="cmp-right">' + opts + '</select>' +
+      '<select id="cmp-basis"><option value="designation">Match: обозначение</option>' +
+      '<option value="designation_rev">обозначение + ревизия</option><option value="model">модель</option></select>' +
+      '<select id="cmp-format"><option value="structured">Structured</option><option value="consolidated">Consolidated</option></select>' +
+      '<input id="cmp-depth" type="number" value="6" min="1" max="10" style="width:60px">' +
+      '<button class="btn primary" id="cmp-run">Сравнить</button></div>' +
+      '<div id="cmp-out"><div class="empty">Выберите две структуры и нажмите «Сравнить»</div></div>';
+    if (left) $('cmp-left').value = left;
+    if (right) $('cmp-right').value = right;
+    $('cmp-run').onclick = runCompare;
+  }
+  function runCompare() {
+    var body = { left: $('cmp-left').value, right: $('cmp-right').value,
+      basis: $('cmp-basis').value, format: $('cmp-format').value,
+      depth: parseInt($('cmp-depth').value || '6', 10) };
+    api('/api/plm/compare', { method: 'POST', body: body }).then(renderCompareResult)
+      .catch(function (e) { $('cmp-out').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function renderCompareResult(d) {
+    var c = d.counts || {};
+    var tabs = [['differences', 'Differences Only'], ['complete', 'Complete Summary'],
+      ['common', 'Common'], ['unique_left', 'Unique Left'], ['unique_right', 'Unique Right']];
+    var out = '<div class="cmp-summary"><span class="op-ADD">ADD ' + (c.ADD || 0) + '</span>' +
+      '<span class="op-DEL">DEL ' + (c.DEL || 0) + '</span><span class="op-MOD">MOD ' + (c.MOD || 0) + '</span>' +
+      '<span class="op-SAME">SAME ' + (c.SAME || 0) + '</span>' +
+      '<span>' + esc(d.basis) + ' · ' + esc(d.format) + '</span></div>' +
+      '<div class="btnrow" style="margin-bottom:8px"><button class="btn" id="cmp-csv">Экспорт различий CSV</button></div>' +
+      '<div class="tabs" id="cmp-tabs">' + tabs.map(function (t, i) {
+        return '<button data-sec="' + t[0] + '"' + (i === 0 ? ' class="active"' : '') + '>' + t[1] + '</button>';
+      }).join('') + '</div><div id="cmp-section"></div>';
+    $('cmp-out').innerHTML = out;
+    $('cmp-csv').onclick = function () {
+      var rows = [['op', 'key', 'left_model', 'left_qty', 'right_model', 'right_qty', 'fields']];
+      (d.sections.differences || []).forEach(function (r) {
+        rows.push([r.op, r.key, r.left ? r.left.model : '', r.left ? r.left.qty : '',
+          r.right ? r.right.model : '', r.right ? r.right.qty : '', (r.fields || []).join('|')]);
+      });
+      var csv = rows.map(function (x) { return x.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n');
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      a.download = 'compare_' + d.left + '_' + d.right + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    };
+    function show(sec) {
+      var rows = (d.sections || {})[sec] || [];
+      $('cmp-section').innerHTML = '<div class="tablewrap"><table><thead><tr><th>Операция</th><th>Ключ</th><th>Левая: имя / qty</th><th>Правая: имя / qty</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (r) {
+          return '<tr class="row-' + r.op + '"><td class="op-' + r.op + '">' + r.op + '</td><td>' + esc(r.key) + '</td>' +
+            '<td>' + (r.left ? esc((r.left.name || r.left.model) + ' / ' + r.left.qty) : '—') + '</td>' +
+            '<td>' + (r.right ? esc((r.right.name || r.right.model) + ' / ' + r.right.qty) : '—') + '</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="empty">нет строк</td></tr>') + '</tbody></table></div>';
+    }
+    $('cmp-tabs').querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () {
+        $('cmp-tabs').querySelectorAll('button').forEach(function (x) { x.classList.remove('active'); });
+        b.classList.add('active'); show(b.dataset.sec);
+      };
+    });
+    show('differences');
+  }
+
+  function resetFilters() {
+    setNoise({ service: true, mentions: true, built: true, fasteners: false, singles: false });
+    $('f-hide_duplicates').checked = false;
+    setChecks({ db: true, inherit: false, mfg: false, dwg: false, family: false, mentions: false });
+    document.querySelectorAll('.kd').forEach(function (c) { c.checked = true; });
+    $('f-depth').value = 3; updateDepth(); setMode(S.mode === 'admin' ? 'tops' : S.mode); loadFacets();
+  }
+
+  function processStart() {
+    var status = 'запуск конвейера…';
+    if (window.S && S.selected) status += ' · ' + S.selected;
+    setState(status);
+    api('/api/plm/process/start', { method: 'POST', body: { apply: true } }).then(function (d) {
+      toast(d.ok ? 'конвейер запущен' : (d.error || 'не удалось'));
+      if (!d.ok) setState('<b style="color:var(--warn)">' + esc(d.error || '') + '</b>');
+    }).catch(function (e) { toast('старт: ' + e.message); });
+  }
+  function processStop() {
+    api('/api/plm/process/stop', { method: 'POST', body: {} })
+      .then(function () { toast('остановлено'); }).catch(function (e) { toast(e.message); });
+  }
+  function openTk() {
+    api('/api/plm/tk', { method: 'POST', body: {} })
+      .then(function (d) { toast(d.ok ? 'Tk-окно запущено' : (d.error || 'нет')); })
+      .catch(function (e) { toast('Tk: ' + e.message); });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!TK && !STANDALONE) { authneeded(); return; }
+    document.querySelectorAll('.mode').forEach(function (b) {
+      b.onclick = function () { setMode(b.dataset.mode); };
+    });
+    var psb = $('plm-start'); if (psb) psb.onclick = processStart;
+    var pst = $('plm-stop'); if (pst) pst.onclick = processStop;
+    var ptk = $('plm-tk'); if (ptk) ptk.onclick = openTk;
+    var pfd = $('plm-folders'); if (pfd) pfd.onclick = function () { toast('Папки скана: см. настройки Tk-Админа'); };
+    document.querySelectorAll('[data-preset]').forEach(function (b) {
+      b.onclick = function () { preset(b.dataset.preset); };
+    });
+    $('filters-reset').onclick = resetFilters;
+    $('f-depth').oninput = updateDepth;
+    document.querySelectorAll('#filters input[type=checkbox], #f-sort').forEach(function (el) {
+      el.addEventListener('change', function () {
+        loadFacets();
+        if (el.id === 'f-sort' && S.mode === 'tops') loadTops();
+      });
+    });
+    var timer = null;
+    $('search').addEventListener('input', function () {
+      clearTimeout(timer);
+      var q = this.value.trim();
+      $('search-hint').style.display = q ? 'block' : 'none';
+      $('search-hint').textContent = q ? 'ищу…' : '';
+      timer = setTimeout(function () {
+        if (q.length >= 2) loadSearch(q); else if (S.mode === 'tops') loadTops();
+      }, 200);
+    });
+    updateDepth();
+    $('view-save').onclick = function () {
+      var name = ($('view-name').value || '').trim();
+      if (!name) { toast('введите имя среза'); return; }
+      api('/api/plm/views', { method: 'POST', body: { name: name, filters: filters() } })
+        .then(function () { $('view-name').value = ''; loadViews(); toast('срез сохранён'); })
+        .catch(function (e) { toast('срез: ' + e.message); });
+    };
+    loadFacets();
+    loadViews();
+    api('/api/plm/scan/status').then(function (d) {
+      setState('БД: <b>' + (d.db_exists ? 'локальная' : 'нет') + '</b> · узлов ' + ((d.counts || {}).graph_nodes || 0) +
+        ' · media ' + ((d.counts || {}).media_blob || 0));
+    }).catch(function () { setState('БД: проверка не удалась'); });
+    setMode('tops');
+  });
+})();

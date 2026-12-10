@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """plm_http.py — V225: быстрый HTTP-отдатчик превью из БД (`/preview/<id>`) для веб-витрины.
 
 Работает только внутри папки plm_reader. Порт 8765 и витрину (ui\\*, web\\*) НЕ трогает:
@@ -8,12 +8,17 @@
 import json
 import os
 import sqlite3
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+WEB_UI = os.path.join(HERE, "web_ui")
 DEFAULT_PORT = 8767
 FTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
-         "webp": "image/webp", "gif": "image/gif", "bmp": "image/bmp"}
+         "webp": "image/webp", "gif": "image/gif", "bmp": "image/bmp",
+         "html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8",
+         "css": "text/css; charset=utf-8"}
 
 
 def _settings():
@@ -68,7 +73,42 @@ class Handler(BaseHTTPRequestHandler):
     def _dbw_path(self):
         return os.path.join(_db_dir(), "plm_reader.db")
 
+    def _static(self, rel):
+        rel = (rel or "index.html").replace("\\", "/").lstrip("/")
+        ext = rel.rsplit(".", 1)[-1].lower() if "." in rel else ""
+        if ".." in rel or ext not in ("html", "js", "css"):
+            self.send_error(404, "bad static")
+            return
+        path = os.path.join(WEB_UI, rel.replace("/", os.sep))
+        if not os.path.isfile(path):
+            self.send_error(404, "no static: %s" % rel)
+            return
+        b = open(path, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", FTYPES.get(ext, "application/octet-stream"))
+        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_GET(self):
+        parsed = urlparse(self.path)
+        p = parsed.path
+        qs = parse_qs(parsed.query)
+        if p in ("/plm", "/plm/"):
+            return self._static("index.html")
+        if p.startswith("/plm/"):
+            return self._static(p[len("/plm/"):])
+        if p.startswith("/api/plm/"):
+            try:
+                import plm_web_api as _api
+                if _api.handle_get(self, p, qs):
+                    return
+            except Exception as e:               # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+                return
+            self.send_error(404, "no plm api")
+            return
         if self.path == "/api/db_worker/diagnose":
             try:
                 import plm_db_worker as _W
@@ -104,15 +144,25 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(blob)
 
     def do_POST(self):
-        if self.path != "/api/db_worker/run":
-            self.send_error(404, "only POST /api/db_worker/run")
-            return
         try:
             ln = int(self.headers.get("Content-Length") or 0)
             raw = self.rfile.read(ln) if ln else b"{}"
             req = json.loads(raw.decode("utf-8") or "{}")
         except Exception as e:                    # noqa: BLE001
             self._json(400, {"ok": False, "error": "bad json: %s" % e})
+            return
+        if self.path.startswith("/api/plm/"):
+            try:
+                import plm_web_api as _api
+                if _api.handle_post(self, self.path, req):
+                    return
+            except Exception as e:               # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+                return
+            self.send_error(404, "no plm api")
+            return
+        if self.path != "/api/db_worker/run":
+            self.send_error(404, "only POST /api/db_worker/run")
             return
         apply = bool(req.get("apply"))
         phases = req.get("phases") or ["A1", "A2", "B"]
@@ -135,10 +185,27 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:                    # noqa: BLE001
             self._json(500, {"ok": False, "error": str(e)})
 
+    def do_DELETE(self):
+        try:
+            ln = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(ln) if ln else b"{}"
+            req = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            req = {}
+        if self.path.startswith("/api/plm/"):
+            try:
+                import plm_web_api as _api
+                if _api.handle_delete(self, self.path, req):
+                    return
+            except Exception as e:               # noqa: BLE001
+                self._json(500, {"ok": False, "error": str(e)})
+                return
+        self.send_error(404, "no plm api")
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.end_headers()
 
@@ -146,13 +213,25 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def serve(port=None, open_browser=True):
+    port = int(port or os.environ.get("PLM_PREVIEW_PORT", DEFAULT_PORT))
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = "http://127.0.0.1:%d/plm/" % port
+    print("plm_http: /plm/ на %s (база: %s)" % (url, _db_dir()))
+    if open_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    srv.serve_forever()
+
+
 def main():
     port = int(os.environ.get("PLM_PREVIEW_PORT", DEFAULT_PORT))
     for a in os.sys.argv[1:]:
         if a.isdigit():
             port = int(a)
-    print("plm_http: /preview/<id> на 127.0.0.1:%d (база: %s)" % (port, _db_dir()))
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    serve(port, open_browser=True)
 
 
 if __name__ == "__main__":
