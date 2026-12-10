@@ -341,6 +341,29 @@ def stats():
             "cap_mb": _retention()[1], "days": _retention()[0]}
 
 
+def gate(since, program, layer=None):
+    """Машинный гейт живой приёмки: считает ERROR/WARN/Traceback строго за окно теста
+    и только по программе. ok=False -> exit 1."""
+    rows = tail(20000, layer=layer, program=program, since=since)
+    out = {"gate": "home_log", "since": str(since), "program": str(program),
+           "layer": str(layer or ""), "total": len(rows),
+           "errors": 0, "warns": 0, "traceback": 0, "samples": []}
+    for o in rows:
+        lvl = str(o.get("level", "")).upper()
+        if lvl == "ERROR":
+            out["errors"] += 1
+            out["samples"].append({"ts": o.get("ts"), "event": o.get("event"),
+                                   "msg": str(o.get("msg", ""))[:200],
+                                   "err_kind": o.get("err_kind")})
+        elif lvl == "WARN":
+            out["warns"] += 1
+        if "traceback (most recent call last)" in str(o.get("msg", "")).lower():
+            out["traceback"] += 1
+    out["ok"] = out["errors"] == 0 and out["traceback"] == 0
+    out["samples"] = out["samples"][:10]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description="home_log CLI")
     ap.add_argument("--emit", nargs=4, metavar=("LAYER", "LEVEL", "PROGRAM", "EVENT"))
