@@ -1,7 +1,14 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
-> **Обновлено:** 09.12.2026 · **V225-Э2 (работает)** · ТЕМА: зачистка костылей + вывод + превью в БД
+> **Обновлено:** 10.12.2026 · **V232 (готовится)** · ТЕМА: локальный веб-СТАРТ (scan → links → graph → db_worker)
+
+## ✅ V232 (10.12.2026): локальный web-конвейер START + прогресс + Стоп
+- `plm_web_api.py`: `process_start/process_status/process_stop` (поток `plm-nav-process`); `_PROC` со стадиями/индексом/прогрессом; скан через `scan_to_base(progress_cb, stop_cb, walk_cb)` с отключёнными авто-links/graph (явные этапы), затем `plm_build_links.build()`, `plm_graph_build.build()`, `plm_db_worker.run(apply=True)`.
+- Корни: явные → `settings.folders` (только `D:\`) → `meta.roots`; `Z:`/UNC отклоняются. Активная база на `Z:` — старт запрещён (только просмотр).
+- `web_ui\plm.js`: СТАРТ опрашивает `/api/plm/process/status`, строка состояния показывает стадию/прогресс; Стоп шлёт `/process/stop`; при локальном запрете корней — запрос `D:\`-корней (localStorage `plm_scan_roots`).
+- `engine.log`: ложный ERROR «ОШИБОК 0» больше не поднимает уровень (гейт `home_log` был красным на нормальном скане).
+- Приёмка на temp-БД: pipeline 4 стадии `done`, Стоп → `stopped` (база цела 4/9/16), smoke_plm_reader `SMOKE OK`, smoke_plm_nav `SMOKE OK`, bridge_check OK, home_log --gate OK, Playwright `/plm/` СТАРТ→«готово», console.error=0.
 
 ## ✅ V225-Э2 (09.12.2026): костыли, вывод, preview-БД — без коммита (git чист до Этапа 3)
 - Журнал единый: WAL + busy_timeout=5000 (plm_database.py:205-206; engine.py:1258-1262); `ensure_indexes` — однократно при инициализации схемы (engine.py:1284).

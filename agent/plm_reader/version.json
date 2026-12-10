@@ -1,8 +1,8 @@
 {
- "version": "V231",
- "version_num": 231,
+ "version": "V232",
+ "version_num": 232,
  "date": "10.12.2026",
- "notes": "V231: drop ignored fix_* from manifest (Z update 404 fix)",
+ "notes": "V232: local web START pipeline (progress/stop), tool.json V232",
  "schema_version": 7,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -13,12 +13,12 @@
  ],
  "files": {
   "plm_facade.py": "f774c603b236e038a26ad78d5d523c0fdbf1f85ed2f099a072a02a09b7980b15",
-  "PLM_OPERATIONS.md": "c8146472a1627cc62f593cd17601efbd29dac8be308fa25af476a3bb66893bc0",
+  "PLM_OPERATIONS.md": "bb4e00968e281485a77f792949466446ca0a0b65f48b1c22de2d32b6ded703e5",
   "plm_creo_parse.py": "2b5003b2e6dbcc1fcbf1da2985a14ea204ac72b9dd82e50938798ca727015039",
   "plm_schema.py": "a8f324f37b2b990540305860f839f5aeb9a7e461c4f01fcb87433765b0464ffc",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
-  "engine.py": "76c66ab1941f3db088b52798792172b6ab494071b100828dac622fc172d4d2a4",
-  "plm_reader.py": "1660a1f0af675d7a317387260786fa0d0ee6e978efada3caa1eff8c8a7e33102",
+  "engine.py": "c9937fa43b32d646ec4412295d7b415fd413d9313945fa4dbbc91a821b12eeeb",
+  "plm_reader.py": "a5f75085db03133fba6977035e4057fc26fd6b3235141f685d2a6cc487731932",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -37,13 +37,13 @@
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "e739db8ce9120c91db60b0bb4dabb02d3202f7e17815f32ad57f31a05c4378e7",
-  "plm_web_api.py": "ee5fa0f95c3624089183c7ed75c61ecf81dfd812988c66393ae46ba61817930e",
-  "tool.json": "fb876932361ac1eeb540da960c4f9c0a5815d542461b7e7d24252ccf5f24a1be",
+  "plm_web_api.py": "3e0c53b062c93e76a8cf1a914380efd976a1265aa3c57a40c1bd748372cf8ccf",
+  "tool.json": "b27c3de621fe96d080fa63cb9711e92d2089418967733ce9a4fb1107ef59cb9b",
   "smoke_plm_reader.py": "e89aa02a17da580b986fd7dd5dc94a0030e2c2de5cafb216e85da61141b6e081",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
   "STRATEGY_PLM.md": "046ac18a556e2714185b0bac0b3066c5e2ac53ea9187a3bf15a46e2bd2098a90",
   "web_ui/index.html": "6dc8ce909976aea7c05c8adbdec839f759eed120623376ba49bb7d28dd6e9808",
-  "web_ui/plm.js": "4b9a2f1e0a22c99a4e1c669ba5047c658171dbccedc44c232fe261bd86bb956a",
+  "web_ui/plm.js": "6cc6c7aa89e8cfa3cee912c58c8a3ef1ce9136f4ac70a468704c7fcb829be64f",
   "web_ui/plm.css": "b88d3e0700c9a9f31b30cde6feb968a8ece39f7c7a501890cac055ef17469573",
   "plm_queries.py": "867a14f6845340ebc786cbdb5634c3b336b3b6ebf76ba9ec40ffeb11ae8e31aa",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
@@ -56,7 +56,7 @@
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "41d955d2ca8953aac38bb3511ee580a6487e4e96c641fb2dd5ece95b7b52c7ad",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "5ea290d7a7f0ee80d8e91b8f043896487f2f50f5c5f716b311e949eb2dd7fcab",
+  "STATE.md": "1d2868d8022bd8240f39abc7fe5ebd38cae3582266ab7116027cddbd747c7d50",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

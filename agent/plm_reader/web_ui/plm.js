@@ -762,21 +762,57 @@
     $('f-depth').value = 3; updateDepth(); setMode(S.mode === 'admin' ? 'tops' : S.mode); loadFacets();
   }
 
-  function processStart() {
-    var status = 'запуск конвейера…';
-    if (window.S && S.selected) status += ' · ' + S.selected;
-    setState(status);
-    api('/api/plm/process/start', { method: 'POST', body: { apply: true } }).then(function (d) {
-      toast(d.ok ? 'конвейер запущен' : (d.error || 'не удалось'));
-      if (!d.ok) setState('<b style="color:var(--warn)">' + esc(d.error || '') + '</b>');
+  var procTimer = null;
+  function procPoll() {
+    if (procTimer) { clearTimeout(procTimer); procTimer = null; }
+    api('/api/plm/process/status').then(function (d) {
+      var badge = { running: 'идёт', stopping: 'остановка', done: 'готово',
+                    stopped: 'остановлено', error: 'ошибка', idle: 'свободно' }[d.status] || d.status;
+      var stage = d.stage ? ' · ' + esc(d.stage) : '';
+      var pr = d.progress ? ' · ' + esc(d.progress) : '';
+      if (d.status === 'error' && d.error) {
+        setState('<b style="color:var(--warn)">ошибка: ' + esc(d.error) + '</b>');
+      } else {
+        setState('<b>' + esc(badge) + '</b>' + stage + pr);
+      }
+      if (d.running || d.status === 'running' || d.status === 'stopping') {
+        procTimer = setTimeout(procPoll, 1200);
+      }
     }).catch(function (e) {
-      setState('<b style="color:var(--warn)">' + esc(e.message || 'старт не выполнен') + '</b>');
-      toast(e.message || 'старт не выполнен');
+      setState('<b style="color:var(--warn)">' + esc(e.message || 'статус недоступен') + '</b>');
+    });
+  }
+  function processStart(roots) {
+    setState('запуск конвейера…');
+    var body = { apply: true };
+    if (roots && roots.length) body.roots = roots;
+    api('/api/plm/process/start', { method: 'POST', body: body }).then(function (d) {
+      toast(d.ok ? 'конвейер запущен' : (d.error || 'не удалось'));
+      if (!d.ok) { setState('<b style="color:var(--warn)">' + esc(d.error || '') + '</b>'); return; }
+      procPoll();
+    }).catch(function (e) {
+      var m = e.message || '';
+      if (!roots && /локальн/i.test(m)) {
+        var inp = prompt('Корни локального скана D:\\... (через ;)',
+                         localStorage.getItem('plm_scan_roots') || 'D:\\AI\\PROBA\\models');
+        if (inp) {
+          localStorage.setItem('plm_scan_roots', inp);
+          return processStart(inp.split(';').map(function (s) { return s.trim(); }).filter(Boolean));
+        }
+      }
+      setState('<b style="color:var(--warn)">' + esc(m || 'старт не выполнен') + '</b>');
+      toast(m || 'старт не выполнен');
     });
   }
   function processStop() {
     api('/api/plm/process/stop', { method: 'POST', body: {} })
-      .then(function () { toast('остановлено'); }).catch(function (e) { toast(e.message); });
+      .then(function () { toast('остановка запрошена'); procPoll(); })
+      .catch(function (e) { toast(e.message); });
+  }
+  function procResume() {
+    api('/api/plm/process/status').then(function (d) {
+      if (d.running || d.status === 'running' || d.status === 'stopping') procPoll();
+    }).catch(function () {});
   }
   function openTk() {
     api('/api/plm/tk', { method: 'POST', body: {} })
@@ -789,8 +825,9 @@
     document.querySelectorAll('.mode').forEach(function (b) {
       b.onclick = function () { setMode(b.dataset.mode); };
     });
-    var psb = $('plm-start'); if (psb) psb.onclick = processStart;
+    var psb = $('plm-start'); if (psb) psb.onclick = function () { processStart(); };
     var pst = $('plm-stop'); if (pst) pst.onclick = processStop;
+    procResume();
     var ptk = $('plm-tk'); if (ptk) ptk.onclick = openTk;
     var pfd = $('plm-folders'); if (pfd) pfd.onclick = function () { toast('Папки скана: см. настройки Tk-Админа'); };
     document.querySelectorAll('[data-preset]').forEach(function (b) {

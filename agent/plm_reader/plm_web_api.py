@@ -49,11 +49,14 @@ PREVIEW_HTTP = "http://127.0.0.1:8767"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FASTENER = re.compile(r"(DIN|ISO|ГОСТ|BOLT|SCREW|NUT|WASHER|БОЛТ|ГАЙК|ШАЙБ|ШПИЛЬК|ШАЙБА)", re.I)
 _SERVICE = re.compile(r"(SBORKA_MM|SBORKA_MFG|MFG_NC|MM_PART|TEMPLATE|REGEN_BACKUP|^NONE$)", re.I)
-_RUN = {"scan": None, "worker": None}
+_RUN = {"scan": None, "worker": None, "proc": None, "stop": threading.Event()}
 _FACET_CACHE = {}
 _VIEWS_LOCK = threading.Lock()
 VIEWS_FILE = PLM_DIR / "data" / "plm_views.json"
-_PROC = {"status": "idle", "stage": "", "progress": ""}
+_PROC = {"status": "idle", "stage": "", "stage_key": "", "stage_index": 0,
+         "stage_total": 4, "progress": "", "started": "", "finished": "",
+         "error": "", "roots": [], "worker": True}
+_PROC_LOCK = threading.Lock()
 _CACHE = {}
 
 
@@ -938,6 +941,161 @@ def scan_start(roots=None, full=False, max_mb=8):
     return {"ok": True, "msg": "скан запущен (локальная база)", "roots": good}
 
 
+_PROC_STAGES = ("scan", "links", "graph", "worker")
+_PROC_LABELS = {"scan": "скан", "links": "связи", "graph": "граф", "worker": "db_worker"}
+
+
+def _proc_update(**kw):
+    with _PROC_LOCK:
+        _PROC.update(kw)
+
+
+def _proc_stage(name, progress=""):
+    label = _PROC_LABELS.get(name, name)
+    idx = _PROC_STAGES.index(name) + 1 if name in _PROC_STAGES else 0
+    _proc_update(status="running", stage=label, stage_key=name, stage_index=idx,
+                 progress=progress, error="")
+    _home("PLM", "ACTION", "process", "%s: %s" % (label, progress))
+
+
+def _proc_finish(status, error="", progress=""):
+    _proc_update(status=status, error=error, progress=progress,
+                 finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
+
+
+def process_status():
+    out = dict(_PROC)
+    out["running"] = bool(_RUN["proc"] and _RUN["proc"].is_alive())
+    out["scan_running"] = bool(_RUN["scan"] and _RUN["scan"].is_alive())
+    out["worker_running"] = bool(_RUN["worker"] and _RUN["worker"].is_alive())
+    return out
+
+
+def _db_roots():
+    try:
+        row = _one("SELECT v FROM meta WHERE k='roots'")
+        return json.loads(row["v"]) if row and row.get("v") else []
+    except Exception:
+        return []
+
+
+def process_start(roots=None, full=False, max_mb=8, worker=True, phases=None, batch=200):
+    if _network_db():
+        return {"ok": False, "error": "База на сетевом диске Z: (только просмотр)"}
+    if _RUN["proc"] and _RUN["proc"].is_alive():
+        return {"ok": False, "error": "конвейер уже идёт"}
+    sys.path.insert(0, str(PLM_DIR))
+    try:
+        import engine as eng
+        want = list(roots or [])
+        src = "explicit"
+        if not want:
+            want = list(eng.scan_config()[0] or [])
+            src = "settings"
+            if not _safe_roots(want)[0]:
+                want = _db_roots()
+                src = "db"
+    except Exception as e:
+        return {"ok": False, "error": "корни скана: %s" % e}
+    good, bad = _safe_roots(want)
+    if bad or not good:
+        return {"ok": False, "error": "старт запрещён: только локальные D:\\ пути; Z:/UNC не трогаем",
+                "bad": bad, "allowed": good}
+    stop = threading.Event()
+    _RUN["stop"] = stop
+    n_stages = 4 if worker else 3
+
+    def _run():
+        rid = _home_run_id()
+        _set_run_id(rid)
+        try:
+            os.environ["PLM_DATA_DIR"] = str(LOCAL_DB.parent)
+            os.environ["PLM_DB"] = str(LOCAL_DB)
+            spec = importlib.util.spec_from_file_location("plm_nav_engine", str(PLM_DIR / "engine.py"))
+            eng = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(eng)
+            eng.set_base_dir(str(LOCAL_DB.parent))
+            _proc_stage("scan", "обход склада…")
+            orig_cfg = eng._settings_json
+
+            def _cfg_local():
+                d = dict(orig_cfg() or {})
+                d["post_scan_build_links"] = False
+                d["post_scan_build_graph"] = False
+                return d
+
+            def _walk(n, dp):
+                _proc_update(progress="найдено файлов: %d" % n)
+
+            def _prog(n, total, added, skipped):
+                pct = int(n * 100 / total) if total else 0
+                _proc_update(progress="моделей %d/%d (%d%%)" % (n, total, pct))
+
+            eng._settings_json = _cfg_local
+            try:
+                res = eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
+                                       exclude=[], recurse=True, latest_only=True,
+                                       progress_cb=_prog, stop_cb=stop.is_set, walk_cb=_walk)
+            finally:
+                eng._settings_json = orig_cfg
+            if res.get("error"):
+                raise RuntimeError("scan: %s" % res["error"])
+            if stop.is_set():
+                return _proc_finish("stopped", progress="остановлено на этапе скана")
+            _proc_stage("links", "достройка связей…")
+            import plm_build_links as BL
+            BL.build()
+            if stop.is_set():
+                return _proc_finish("stopped", progress="остановлено на этапе связей")
+            _proc_stage("graph", "построение графа…")
+            import plm_graph_build as GB
+            GB.build()
+            if stop.is_set():
+                return _proc_finish("stopped", progress="остановлено на этапе графа")
+            if worker:
+                _proc_stage("worker", "резервная копия + A1/A2/B…")
+                import plm_db_worker as W
+                W.run(str(LOCAL_DB), phases=tuple(phases or ("A1", "A2", "B")),
+                      apply=True, batch=int(batch))
+            _proc_finish("done", progress="готово")
+            _home("PLM", "ACTION", "process_done",
+                  "roots=%s worker=%s" % (",".join(good), worker), run_id=rid)
+        except BaseException as e:
+            import traceback
+            try:
+                (LOCAL_DB.parent / "nav_process_error.log").write_text(
+                    traceback.format_exc(), encoding="utf-8")
+            except Exception:
+                pass
+            _proc_update(status="error", error=str(e), progress="")
+            _home("PLM", "ERROR", "process_error", str(e), run_id=rid)
+
+    _proc_update(status="running", stage="скан", stage_key="scan", stage_index=1,
+                 stage_total=n_stages, progress="подготовка…",
+                 started=time.strftime("%Y-%m-%dT%H:%M:%S"), finished="", error="",
+                 roots=good, roots_src=src, worker=bool(worker))
+    _home("PLM", "ACTION", "process_start",
+          "roots=%s full=%s worker=%s" % (",".join(good), full, worker))
+    t = threading.Thread(target=_run, daemon=True, name="plm-nav-process")
+    _RUN["proc"] = t
+    t.start()
+    return {"ok": True, "msg": "конвейер запущен (локальная база)", "roots": good,
+            "roots_src": src, "stages": list(_PROC_STAGES[:n_stages])}
+
+
+def process_stop():
+    stop = _RUN.get("stop")
+    alive = bool(_RUN["proc"] and _RUN["proc"].is_alive())
+    if stop is not None:
+        stop.set()
+    if alive:
+        _proc_update(status="stopping", progress="останавливаю…")
+        _home("PLM", "ACTION", "process_stop", "запрошен стоп")
+        return {"ok": True, "status": "stopping"}
+    _proc_update(status="idle", stage="", stage_key="", progress="")
+    return {"ok": True, "status": "idle"}
+
+
 def worker_run(apply=False, phases=None, batch=200):
     if _network_db():
         return {"ok": False, "error": "База на сетевом диске Z: (только просмотр)"}
@@ -956,7 +1114,7 @@ def worker_run(apply=False, phases=None, batch=200):
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-worker")
     _RUN["worker"] = t
     t.start()
-    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases), run_id=rid)
+    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases), run_id=_home_run_id())
     return {"ok": True, "msg": "db_worker запущен", "apply": bool(apply)}
 
 
@@ -1110,7 +1268,7 @@ def handle_get(handler, p, qs):
             import plm_exchange_import as XI
             return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
         if p == "/api/plm/process/status":
-            return auth.json_response(handler, dict(_PROC))
+            return auth.json_response(handler, process_status())
         if p == "/api/plm/schedule":
             import plm_scheduler as PS
             return auth.json_response(handler, PS.list_schedule())
@@ -1135,16 +1293,14 @@ def handle_post(handler, p, body):
     except Exception as e:
         return auth.json_response(handler, {"ok": False, "error": "JSON: %s" % e}, 400)
     if p == "/api/plm/process/start":
-        if _network_db():
-            return auth.json_response(handler, {"ok": False,
-                "error": "База на сетевом диске Z: (только просмотр)"})
-        return auth.json_response(handler, {"ok": False,
-            "error": "Локальный конвейер V230: используйте Tk-окно (Админ) — web-скан пока не включён"})
+        return auth.json_response(handler, process_start(
+            roots=data.get("roots"), full=bool(data.get("full")),
+            max_mb=data.get("max_mb") or 8, worker=bool(data.get("worker", True)),
+            phases=data.get("phases"), batch=data.get("batch") or 200))
     if p == "/api/plm/process/status":
-        return auth.json_response(handler, dict(_PROC))
+        return auth.json_response(handler, process_status())
     if p == "/api/plm/process/stop":
-        _PROC.update({"status": "idle", "stage": "остановлено", "progress": ""})
-        return auth.json_response(handler, {"ok": True, "status": "idle"})
+        return auth.json_response(handler, process_stop())
     if p == "/api/plm/query":
         return auth.json_response(handler, query(data.get("filters") or data))
     if p == "/api/plm/compare":

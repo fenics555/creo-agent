@@ -730,6 +730,8 @@ def log(msg):
     try:
         if _HLOG is not None:
             s = str(msg or "").lower()
+            s = re.sub(r"ошиб\w*\s+(?:чтения\s+)?0", "", s)
+            s = re.sub(r"\berrors?\s+0", "", s)
             lvl = "ERROR" if any(x in s for x in ("error", "fail", "отказ", "ошиб", "упал")) else (
                 "WARN" if any(x in s for x in ("warn", "предупр", "не удалось", "timeout")) else "INFO")
             _HLOG.emit("PLM", lvl, "plm_reader", "engine.log", msg)
