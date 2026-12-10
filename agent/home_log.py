@@ -4,6 +4,8 @@
 JSONL: D:/AI/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,
 run_id, ротация daily/50 МБ, retention home=5 и общий cap 500 МБ.
 Импорт мягкий: если модуль не нужен/недоступен, подпрограммы работают без него.
+Машинный гейт живой приёмки: --gate --since <ts> --program <name> -> JSON со счётчиками
+(errors/warns/traceback/total), exit 1 при >=1 ERROR или Traceback.
 """
 import argparse
 import atexit
@@ -377,8 +379,17 @@ def main():
     ap.add_argument("--err-kind")
     ap.add_argument("--run-id")
     ap.add_argument("--stats", action="store_true")
+    ap.add_argument("--gate", action="store_true")
     ap.add_argument("--set-keep-days", type=int)
     a = ap.parse_args()
+    if a.gate:
+        if not a.since or not a.program:
+            print(json.dumps({"gate": "home_log", "error": "--gate требует --since и --program"},
+                             ensure_ascii=False))
+            return 2
+        res = gate(a.since, a.program, a.layer)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["ok"] else 1
     if a.set_keep_days is not None:
         print(json.dumps(set_keep_days(a.set_keep_days), ensure_ascii=False, indent=2))
         return 0
@@ -395,7 +406,7 @@ def main():
                               err_kind=a.err_kind, run_id=a.run_id),
                          ensure_ascii=False, indent=2))
         return 0
-    print("укажите --emit/--tail/--stats/--set-keep-days")
+    print("укажите --emit/--tail/--stats/--gate/--set-keep-days")
     return 2
 
 
