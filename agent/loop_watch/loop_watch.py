@@ -1,4 +1,4 @@
-﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil
+﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil, unicodedata
 
 SESS = os.path.join(os.path.expanduser("~"), ".cline", "data", "sessions")
 ALERT = r"D:\AI\log\urn\cline\LOOP_ALERT.txt"
@@ -141,15 +141,31 @@ HANDOVER_DIR = arg("--estafeta-dir", r"D:\AI\ЭСТАФЕТЫ")
 HANDOVER_LOG = r"D:\AI\log\urn\cline\loop_watch_handover.json"
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # SKILL_python_hidden_run.md §3
 PROBE_TIMEOUT = float(arg("--probe-timeout", PROBE_TIMEOUT))
+# 10.12.2026 (консилиум 25 раундов, слово владельца §4.10/§4.1): сторож — единственный писатель
+# реестра и персональных inbox; key_rule.json — дом канонизации и зон bands(limit).
+KEY_RULE_FILE = arg("--key-rule", r"D:\AI\tools\agent\loop_watch\key_rule.json")
+REGISTRY = arg("--registry", r"D:\AI\log\urn\cline\sessions_registry.json")
+INBOX_DIR = arg("--inbox-dir", os.path.dirname(ALERT))
+INBOX_TOMB = os.path.join(INBOX_DIR, "inbox_archive")
+INBOX_VIEW_RARE_SEC = int(arg("--inbox-view-sec", "600"))
+VIEW_STATE = {}
+NEWEST_APPROX = False
 
 
 def newest():
+    global NEWEST_APPROX
+    NEWEST_APPROX = False
     if SESSION_ID:
         d = os.path.join(SESS, SESSION_ID)
         return d if os.path.isdir(d) else None
+    # 10.12.2026 (консилиум): max(getmtime) — только fallback наблюдения сторожа, с пометкой approx;
+    # самоидентификация ноги по getmtime запрещена (сам идентифицирует себя на первом ходу).
     ds = [d for d in glob.glob(os.path.join(SESS, "*"))
           if os.path.isdir(d) and "__agent_" not in os.path.basename(d)]
-    return max(ds, key=os.path.getmtime) if ds else None
+    if not ds:
+        return None
+    NEWEST_APPROX = True
+    return max(ds, key=os.path.getmtime)
 
 
 def calls_with_results(msgs):
@@ -516,7 +532,7 @@ def launch_handover(key, prompt, pfile):
         if key in logj:
             return
         exe, ws = find_launcher()
-        inbox_write("[ЭСТАФЕТА] dir: %s | файл: %s\n" % (ws, pfile))
+        inbox_write("[ЭСТАФЕТА] dir: %s | файл: %s\n" % (ws, pfile), key)
         if DRY_RUN:
             print("DRY-RUN handover:", key, "|", prompt[:80])
         elif exe:
@@ -525,26 +541,31 @@ def launch_handover(key, prompt, pfile):
             else:
                 subprocess.Popen([exe, "run", prompt], creationflags=CREATE)
         else:
-            inbox_write("[ЭСТАФЕТА] key: %s — launcher не найден, нужна новая нога вручную\n" % key)
+            inbox_write("[ЭСТАФЕТА] key: %s — launcher не найден, нужна новая нога вручную\n" % key, key)
         logj[key] = time.strftime("%Y-%m-%d %H:%M:%S")
         json.dump(logj, open(HANDOVER_LOG, "w", encoding="utf-8"))
     except Exception:
         pass
 
-def inbox_write(line):
-    # PLAN_LOOP_WATCH_UPGRADE Этап 3 (08.12.2026): общий append+retention INBOX для emit
-    # и Kilo-контура (тот же путь, что был в emit — без дублирования).
+def inbox_write(line, sid=None):
+    # 10.12.2026 (консилиум): первичный — персональный inbox_<ses_>.md; общий INBOX.md —
+    # только редкий производный view (не чаще раза в INBOX_VIEW_RARE_SEC на ключ).
+    if sid:
+        inbox_personal(sid, line)
     try:
         if _HL is not None:
             _HL.emit("SYS", "WARN", "loop_watch", "inbox", line)
     except Exception:  # noqa: BLE001
         pass
-    try:
-        if os.path.exists(INBOX) and os.path.getsize(INBOX) > 2048:
-            open(INBOX, "w", encoding="utf-8").write("")
-        open(INBOX, "a", encoding="utf-8").write(line)
-    except Exception:
-        pass
+    key = sid or "common"
+    if time.time() - VIEW_STATE.get(key, 0.0) >= INBOX_VIEW_RARE_SEC:
+        VIEW_STATE[key] = time.time()
+        try:
+            if os.path.exists(INBOX) and os.path.getsize(INBOX) > 2048:
+                open(INBOX, "w", encoding="utf-8").write("")
+            open(INBOX, "a", encoding="utf-8").write("[VIEW] " + line)
+        except Exception:
+            pass
 
 def emit(r):
     # 01.12.2026 (владелец): ДЕДУП ПЕРЕД записью — иначе неактивная сессия спамила INBOX/ALERT
@@ -559,8 +580,9 @@ def emit(r):
     except Exception:
         pass
     # 23.11.2026: в строку добавлена ДАТА (для автоудаления по времени), после записи — чистка старых.
-    line = "%s %s LOOP kind=%s session=%s repeats=%d call=%s\n" % (
-        time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), r[4], r[0], r[1], r[2])
+    apx = " (approx)" if NEWEST_APPROX else ""
+    line = "%s %s LOOP kind=%s session=%s%s repeats=%d call=%s\n" % (
+        time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), r[4], r[0], apx, r[1], r[2])
     try:
         open(ALERT, "a", encoding="utf-8").write(line)
         prune_alert(ALERT, KEEP_DAYS)
@@ -585,7 +607,7 @@ def emit(r):
     skill = SKILL_MAP.get(r[4], "SKILL_crash_handling")
     # 26.11.2026: было "w" (перезапись) — второй сигнал затирал первый. Теперь append,
     # но при размере > 2 КБ файл перезаписывается (защита от роста).
-    inbox_write("КРАХ — признак %s (повторов %d). Крах-скилл: %s\n" % (r[4], r[1], skill))
+    inbox_write("КРАХ — признак %s (повторов %d). Крах-скилл: %s\n" % (r[4], r[1], skill), r[0])
     # 26.11.2026: счётчик срабатываний по признаку. by_session — видно «одна петля или разные»;
     # ДЕДУП между запусками (seen) — иначе при рестарте старые сигналы снова попадают в hits.
     try:
@@ -701,6 +723,147 @@ def release_lock():
         pass
 
 
+def key_rule():
+    try:
+        return json.load(open(KEY_RULE_FILE, encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def canonize(text):
+    # Дом формулы — key_rule.json: NFKC -> casefold -> NFC, фильтр \p{L}\p{N},
+    # токены >= 2, первые 3, join '-', <= 64, маркер 'INSTANCE:'.
+    kr = key_rule().get("canonicalization") or {}
+    t = str(text or "")
+    for step in (kr.get("steps") or ["NFKC", "casefold", "NFC"]):
+        t = t.casefold() if step == "casefold" else unicodedata.normalize(step, t)
+    join = kr.get("join") or "-"
+    min_len = int(kr.get("token_min_len") or 2)
+    first_n = int(kr.get("first_tokens") or 3)
+    max_len = int(kr.get("max_len") or 64)
+    marker = kr.get("marker") or "INSTANCE:"
+    toks, cur = [], []
+    for ch in t:
+        if unicodedata.category(ch)[0] in ("L", "N"):
+            cur.append(ch)
+        elif cur:
+            toks.append("".join(cur))
+            cur = []
+    if cur:
+        toks.append("".join(cur))
+    toks = [x for x in toks if len(x) >= min_len]
+    norm_fragment = join.join(toks)
+    canon = join.join(toks[:first_n])[:max_len]
+    return norm_fragment, canon, marker + canon
+
+
+def bands_for_limit(limit):
+    bands = key_rule().get("bands") or {}
+    key = "ge_262144" if limit and limit >= 262144 else "le_131072"
+    return bands.get(key) or {"green_max": 45, "downshift": 70, "stop": 80}
+
+
+def ts_iso(ms):
+    try:
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(ms) / 1000.0))
+    except Exception:
+        return ""
+
+
+def inbox_personal(sid, line):
+    if not sid:
+        return
+    try:
+        p = os.path.join(INBOX_DIR, "inbox_%s.md" % sid)
+        open(p, "a", encoding="utf-8").write(line)
+    except Exception:
+        pass
+
+
+def inbox_ttl(sid):
+    # TTL-уборка (10.12.2026): после архивации сессии персональный inbox_*.md
+    # переносится в архив урны (свои папки), затем чистится по сроку KEEP_DAYS.
+    p = os.path.join(INBOX_DIR, "inbox_%s.md" % sid)
+    if not os.path.exists(p):
+        return
+    try:
+        os.makedirs(INBOX_TOMB, exist_ok=True)
+        if time.time() - os.path.getmtime(p) > KEEP_DAYS * 86400:
+            os.remove(p)
+            return
+        t = os.path.join(INBOX_TOMB, os.path.basename(p))
+        if os.path.exists(t):
+            os.remove(p)
+        else:
+            os.rename(p, t)
+        prune_alert(t, KEEP_DAYS)
+    except Exception:
+        pass
+
+
+def registry_save(entries):
+    # Монополия сторожа на реестр: tmp + os.replace (атомарно), единственный писатель.
+    try:
+        os.makedirs(os.path.dirname(REGISTRY), exist_ok=True)
+        doc = {"writer": "loop_watch (mono-writer)",
+               "written_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+               "key_rule": os.path.basename(KEY_RULE_FILE),
+               "entries": list(entries.values())}
+        tmp = REGISTRY + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, REGISTRY)
+    except Exception:
+        pass
+
+
+def first_prompt(con, sid):
+    for (raw,) in con.execute("SELECT data FROM part WHERE session_id=? ORDER BY rowid ASC LIMIT 5",
+                              (sid,)).fetchall():
+        s = raw if isinstance(raw, str) else raw.decode("utf-8", "replace")
+        try:
+            d = json.loads(s)
+        except Exception:
+            continue
+        if d.get("type") == "text" and (d.get("text") or "").strip():
+            return d.get("text")
+    return ""
+
+
+def check_ack(last):
+    # ACK (консилиум 25 раундов, 10.12.2026): строго по точному session=<ses_> в сданном ESTAFETA_*.md.
+    # Квитанция на чужой sid -> AMBIGUOUS_ACK, тревога не снимается. Нет session= -> KEY_ABSENT + NO_COMMAND.
+    state = last.setdefault("state", {})
+    for p in glob.glob(os.path.join(HANDOVER_DIR, "ESTAFETA_*.md")):
+        try:
+            text = open(p, encoding="utf-8").read()
+        except Exception:
+            continue
+        m = re.search(r"session=([\w]+)", text) or re.search(r"\bses_[\w]+\b", text)
+        sid = m.group(1) if m else None
+        fname = os.path.basename(p)
+        key = "ack|" + fname
+        sig = "KEY_ABSENT" if not sid else "session=" + sid
+        if state.get(key) == sig:
+            continue
+        state[key] = sig
+        if not sid:
+            inbox_write("[ACK] %s: KEY_ABSENT — NO_COMMAND (эстафета без точного session=)\n" % fname)
+            continue
+        own = "root|" + sid
+        if own in state:
+            del state[own]  # ACK по точному session= — тревога снята
+            state["acked|" + sid] = True
+            inbox_write("[ACK] %s: ACK по session=%s, тревога снята\n" % (fname, sid), sid)
+        else:
+            pending = [k for k in state if k.startswith("root|") or k.startswith("cline|")]
+            if pending:
+                inbox_write("[ACK] %s: AMBIGUOUS_ACK — квитанция session=%s не для тревоги %s, тревога НЕ снята\n"
+                            % (fname, sid, pending[0].split("|", 1)[1]), sid)
+            else:
+                inbox_write("[ЭСТАФЕТА] %s: session=%s, тревог нет\n" % (fname, sid), sid)
+
+
 def kilo_con():
     try:
         return sqlite3.connect("file:" + KILO_DB.replace("\\", "/") + "?mode=ro", uri=True, timeout=1.0)
@@ -718,6 +881,8 @@ def kilo_step(con, sid):
         except Exception:
             continue
         t = d.get("tokens") or {}
+        if not t:  # оборонительный guard (консилиум 10.12.2026): пропускать step-finish с пустыми tokens
+            continue
         cache = t.get("cache") or {}
         return t.get("input") or 0, cache.get("read") or 0, (d.get("limit") or {}).get("context") or KILO_LIMIT_DEFAULT
     return None
@@ -801,7 +966,7 @@ def kilo_loop(con, sid):
             return ("aborted", 0)
     return None
 
-def once(state, key, sig, line):
+def once(state, key, sig, line, sid=None):
     if state.get(key) == sig:
         return
     ts = state.get(key + "|ts", 0.0)
@@ -809,7 +974,7 @@ def once(state, key, sig, line):
         return
     state[key] = sig
     state[key + "|ts"] = time.time()
-    inbox_write("%s %s %s\n" % (time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), line))
+    inbox_write("%s %s %s\n" % (time.strftime("%Y-%m-%d"), time.strftime("%H:%M:%S"), line), sid)
 
 def kilo_pass(last):
     con = kilo_con()
@@ -818,10 +983,23 @@ def kilo_pass(last):
     try:
         now = int(time.time() * 1000)
         state = last.setdefault("state", {})
-
-        for sid, title, directory, upd in con.execute(
-                "SELECT id, title, directory, time_updated FROM session "
-                "WHERE parent_id IS NULL ORDER BY time_updated DESC LIMIT 8"):
+        # Реестр — по ВСЕМ активным сессиям (включая субагентные): без LIMIT 8, без parent_id IS NULL.
+        prev = last.get("registry", {})
+        reg = {}
+        for sid, title, directory, parent, upd, created in con.execute(
+                "SELECT id, title, directory, parent_id, time_updated, time_created FROM session "
+                "WHERE time_archived IS NULL ORDER BY time_updated DESC"):
+            nf, canon, inst = canonize(first_prompt(con, sid))
+            old = prev.get(canon, {})
+            reg[canon] = {
+                "norm_fragment": nf, "canon": canon, "instance": inst,
+                "kind": "root" if parent is None else "sub",
+                "sid": sid,
+                "status": "acked" if state.get("acked|" + sid) else ("active" if upd >= now - RECENT_SEC * 1000 else "idle"),
+                "created_at": ts_iso(created), "last_seen": ts_iso(upd),
+                "supersedes": old.get("sid") if old.get("sid") and old.get("sid") != sid else None,
+                "measured_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            }
             t = kilo_step(con, sid)
             if t is None:
                 continue
@@ -831,16 +1009,25 @@ def kilo_pass(last):
                 if lp:
                     kind, cnt = lp
                     once(state, "loop|" + sid, "%s|%s" % (kind, cnt),
-                         "[ПЕТЛЯ KILO | Задача: %s | dir: %s | kind=%s (повторов %d)]" % (title or sid, directory, kind, cnt))
+                         "[ПЕТЛЯ KILO | Задача: %s | dir: %s | kind=%s (повторов %d)]" % (title or sid, directory, kind, cnt), sid)
+            if not t[0] and not t[1]:
+                continue  # оборонительный guard: step-finish с пустыми tokens — % не считаем
+            b = bands_for_limit(t[2])
             pct = int((t[0] + t[1]) * 100 / t[2])
-            if pct < PCT_DOWNSHIFT:
+            if pct < b["downshift"]:
                 continue
-            zone = "СТОП" if pct > PCT_STOP else "downshift"
-            once(state, "root|" + sid, pct, "[ОКНО %d%% | Задача: %s | dir: %s | %s]" % (pct, title or sid, directory, zone))
+            zone = "СТОП" if pct > b["stop"] else "downshift"
+            once(state, "root|" + sid, pct, "[ОКНО %d%% | Задача: %s | dir: %s | %s]" % (pct, title or sid, directory, zone), sid)
             if zone == "СТОП" and handover_enabled():
                 pfile, prompt = estafeta_prompt()
                 if prompt:
                     launch_handover(sid, prompt, pfile)
+        last["registry"] = reg
+        # TTL-уборка: персональные inbox архивированных сессий -> архив урны.
+        for p in glob.glob(os.path.join(INBOX_DIR, "inbox_*.md")):
+            sid = os.path.basename(p)[len("inbox_"):].rsplit(".md", 1)[0]
+            if sid not in {e["sid"] for e in reg.values()}:
+                inbox_ttl(sid)
         for sid, title, ptitle in con.execute(
                 "SELECT s.id, s.title, p.title FROM session s JOIN session p ON p.id = s.parent_id "
                 "WHERE s.parent_id IS NOT NULL AND s.time_archived IS NULL "
@@ -849,7 +1036,9 @@ def kilo_pass(last):
             v = sub_verdict(con, sid)
             if v == "completed":
                 continue
-            once(state, "sub|" + sid, v, "[ПЕТЛЯ СУБАГЕНТА | Родитель: %s | Задача: %s | %s]" % (ptitle, title or sid, v))
+            once(state, "sub|" + sid, v, "[ПЕТЛЯ СУБАГЕНТА | Родитель: %s | Задача: %s | %s]" % (ptitle, title or sid, v), sid)
+        registry_save(reg)
+        check_ack(last)
     except Exception:
         pass
 
@@ -896,12 +1085,14 @@ def cline_window(last):
         ctx = cline_context()
         if not ctx:
             return
+        b = bands_for_limit(ctx)
         pct = int((lm.get("inputTokens") or 0) * 100 / ctx)
-        if pct < PCT_DOWNSHIFT:
+        if pct < b["downshift"]:
             return
-        zone = "СТОП" if pct > PCT_STOP else "downshift"
+        zone = "СТОП" if pct > b["stop"] else "downshift"
+        apx = " approx" if NEWEST_APPROX else ""  # max(getmtime) — только наблюдение сторожа, пометка approx
         once(last.setdefault("state", {}), "cline|" + name, pct,
-            "[ОКНО %d%% | Задача: %s | Cline | %s]" % (pct, cline_title(name), zone))
+            "[ОКНО %d%% | Задача: %s | Cline | %s%s]" % (pct, cline_title(name), zone, apx), name)
         if zone == "СТОП" and handover_enabled():
             pfile, prompt = estafeta_prompt()
             if prompt:
