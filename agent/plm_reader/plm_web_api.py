@@ -1315,6 +1315,8 @@ def _idx_counts():
                     "WHERE model IS NOT NULL AND model<>''").fetchone()[0],
                 "sig_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig").fetchone()[0],
                 "terms_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0],
+                "mass_rows": con.execute(
+                    "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0],
             }
         finally:
             con.close()
@@ -1425,6 +1427,10 @@ def _mass_sql(con, model):
     return None
 
 
+def _fmt_mass(v):
+    return "%.3f" % v if abs(v) >= 0.001 else "%.4g" % v
+
+
 def _score_parts(bF, bD, bM, bMat, bL, f, d, ms, mt, lk):
     parts, reasons = [], []
     if bF and f:
@@ -1441,7 +1447,7 @@ def _score_parts(bF, bD, bM, bMat, bL, f, d, ms, mt, lk):
         close = 1.0 - abs(float(bM) - float(ms)) / max(float(bM), float(ms))
         parts.append(_AW["mass"] * max(0.0, close))
         if close >= 0.9:
-            reasons.append("масса %.3f vs %.3f" % (float(bM), float(ms)))
+            reasons.append("масса %s vs %s" % (_fmt_mass(float(bM)), _fmt_mass(float(ms))))
     if bMat and mt and (bMat & mt):
         parts.append(_AW["materials"])
         reasons.append("материал: %s" % ", ".join(sorted(bMat & mt)[:3]))

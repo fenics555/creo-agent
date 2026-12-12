@@ -686,7 +686,8 @@
         var cnt = d.counts || {};
         var pr = (d.progress ? ' · ' + esc(d.progress) : '') +
                  ' · подписей ' + (cnt.sig_rows == null ? '—' : cnt.sig_rows) +
-                 ' из ' + (cnt.models_total == null ? '—' : cnt.models_total);
+                 ' из ' + (cnt.models_total == null ? '—' : cnt.models_total) +
+                 ' · масса ' + (cnt.mass_rows == null ? '—' : cnt.mass_rows);
         if (d.status === 'error' && d.error) {
           $('an-idxstatus').innerHTML = '<b style="color:var(--warn)">ошибка: ' + esc(d.error) + '</b>';
         } else {

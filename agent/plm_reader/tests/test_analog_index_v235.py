@@ -73,6 +73,12 @@ try:
     if W._mass_sql(con, "AAA") != 2.0 or W._mass_sql(con, "BBB") != 3.0:
         fails.append("фолбэк массы (bodies/params): AAA=%s BBB=%s" %
                      (W._mass_sql(con, "AAA"), W._mass_sql(con, "BBB")))
+    mass_rows = con.execute(
+        "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0]
+    if mass_rows != 2:
+        fails.append("покрытие массы в индексе: %s, ждали 2" % mass_rows)
+    if "mass_rows" not in W._idx_counts():
+        fails.append("API status не показывает покрытие массы")
     if not os.path.isfile(os.path.join(tmp, ".analog_worker.json")):
         fails.append("нет файла состояния .analog_worker.json")
     r2 = AI.run(db, batch=5)
