@@ -2,7 +2,7 @@
  "version": "V235",
  "version_num": 235,
  "date": "13.12.2026",
- "notes": "V235 fix: canon model key in worker/API; rebuild clears index; STATE note",
+ "notes": "V235: canon-first index lookup in Kontur1; test updated",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -37,7 +37,7 @@
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "e739db8ce9120c91db60b0bb4dabb02d3202f7e17815f32ad57f31a05c4378e7",
-  "plm_web_api.py": "b02b4d1731a299844cb4c83494d37e3e5de97938ad01ccbdfdd1decc9baebf78",
+  "plm_web_api.py": "7532e27f4a0e7fde1b70fe0731572aa796d71371e277822f6d1b90a053528d66",
   "tool.json": "c6f405eaa988af37633e38d9399299bf897633ce3eb9d88adb3e9bed36799f36",
   "smoke_plm_reader.py": "a1c46641afa3ce12ebea1b187891154f83bc0a9932b10a02dbdfbf6b23bf0658",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
@@ -57,7 +57,7 @@
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "d9c326811786669cdb4fd75dd1e623f13c838e97af89674ffede40d44109d52f",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "9d27a5b0b407c0c16abc453432b8647739bc9fa2a82c5ae985597d23e96fc397",
+  "STATE.md": "1e6b2733776dda966863f31ee68a29cb44537f960d79fe99fd464c29f29aaccc",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

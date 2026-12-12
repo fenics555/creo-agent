@@ -74,6 +74,15 @@ try:
     con.commit()
     if "EEE" not in AI._models(con):
         fails.append("_models() не приводит ключ к канону (EEE)")
+    orig_con = W._con
+    c2 = sqlite3.connect(db)
+    c2.row_factory = sqlite3.Row
+    W._con = lambda: c2
+    res, code = W.analog_structural("aaa", 5)
+    W._con = orig_con
+    c2.close()
+    if code != 200 or res.get("source") != "index":
+        fails.append("канон-первый поиск по индексу не работает: %s" % res)
 
     sig = con.execute("SELECT * FROM plm_analog_sig WHERE model='AAA'").fetchone()
     if not sig:
