@@ -30,6 +30,11 @@ def handle_get(handler, p, qs):
         rule = {}
     bands = rule.get("bands") or {}
     base = _band(bands, 262144) or {"downshift": 90, "stop": 95}
+    try:
+        n = int((qs.get("limit") or ["20"])[0] or 20)
+    except Exception:  # noqa: BLE001
+        n = 20
+    n = max(1, min(n, 100))
     items = []
     for e in doc.get("entries") or []:
         limit = int(e.get("limit") or 0)
@@ -54,10 +59,10 @@ def handle_get(handler, p, qs):
         })
     items.sort(key=lambda x: (-x["pct"], x["sid"]))
     return auth.json_response(handler, {"ok": True, "written_at": doc.get("written_at", ""),
-                                        "count": len(items),
+                                        "count": len(items), "shown": min(n, len(items)),
                                         "thresholds": {"downshift": int(base.get("downshift") or 90),
                                                        "stop": int(base.get("stop") or 95)},
-                                        "items": items})
+                                        "items": items[:n]})
 
 
 def handle_post(handler, p, b):

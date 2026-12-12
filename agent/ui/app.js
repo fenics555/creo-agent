@@ -749,14 +749,15 @@ function loadSessions() {
   api('/api/sessions', null, function (d) {
     var items = d.items || [];
     var cnt = $('ov-sessions-count');
-    if (cnt) cnt.textContent = 'окон: ' + items.length;
+    if (cnt) cnt.textContent = 'окон: ' + d.count + ' (показаны ' + (d.shown || items.length) + ')';
     box.innerHTML = items.map(function (s) {
       var cls = s.color === 'red' ? 'danger' : (s.color === 'yellow' ? 'warn' : '');
       var bc = s.color === 'red' ? 'err' : (s.color === 'yellow' ? 'warn' : 'ok');
-      var pr = (s.steps_to_downshift === null || s.steps_to_downshift === undefined) ? '—' : s.steps_to_downshift;
+      var pr = (s.steps_to_downshift === null || s.steps_to_downshift === undefined) ? '—'
+        : (s.steps_to_downshift < 0 ? 'порог пройден' : s.steps_to_downshift);
       return '<div class="item"><div class="grow"><div class="name">' + esc(s.sid) +
         '</div><div class="d">' + esc(s.instance || '—') + ' · ' + esc(s.status || '—') +
-        ' · до 90%: ' + pr + ' шагов</div></div>' +
+        ' · до 90%: ' + pr + '</div></div>' +
         '<span class="mini-ctx ' + cls + '"><i style="width:' + Math.min(100, s.pct) + '%"></i></span>' +
         '<span class="badge ' + bc + '">' + s.pct + '%</span>' +
         '<span class="badge">защита: ' + esc(s.protection || 'нет данных') + '</span></div>';
