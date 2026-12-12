@@ -94,6 +94,7 @@ function dispatch(el) {
   var a = el.getAttribute('data-act');
   if (a == 'fold') { el.textContent = el.textContent.replace(TRI, '\u25BE'); }
   else if(a=='details-toggle'){var k=el.getAttribute('data-val');J('/ask',{token:TK,q:'guide topic='+k})}
+else if(a=='sess-filter'){SESS_FILTER=el.getAttribute('data-val');loadSessions();}
 }
 
 function cleanAnswer(t) {
@@ -743,13 +744,18 @@ function loadPrograms(brief) {
     if (box) box.innerHTML = '<div class="empty">' + esc(e.error || 'программы не прочитаны') + '</div>';
   });
 }
+var SESS_FILTER = 'active24';
 function loadSessions() {
   var box = $('ov-sessions');
   if (!box) return;
-  api('/api/sessions', null, function (d) {
+  document.querySelectorAll('[data-act="sess-filter"]').forEach(function (b) {
+    b.classList.toggle('ghost', b.getAttribute('data-val') !== SESS_FILTER);
+  });
+  api('/api/sessions?f=' + encodeURIComponent(SESS_FILTER), null, function (d) {
     var items = d.items || [];
     var cnt = $('ov-sessions-count');
-    if (cnt) cnt.textContent = 'активных: ' + (d.active || 0) + ' из ' + d.count + ' (показаны ' + (d.shown || items.length) + ')';
+    if (cnt) cnt.textContent = 'активных: ' + (d.active || 0) + ' · показаны ' + (d.shown || items.length) +
+      ' из ' + (d.count || items.length) + ' (фильтр: ' + (d.filter || SESS_FILTER) + ')';
     box.innerHTML = items.map(function (s) {
       var cls = s.color === 'red' ? 'danger' : (s.color === 'yellow' ? 'warn' : '');
       var bc = s.color === 'red' ? 'err' : (s.color === 'yellow' ? 'warn' : 'ok');

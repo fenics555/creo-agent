@@ -4,12 +4,23 @@ r"""routes_sessions.py — читатель реестра живых окон �
 Только чтение: реестр пишет сторож (моно-писатель, CORE\\SKILL_core_watchdog_inbox.md §1.1);
 зоны берутся из key_rule.json (дом чисел). Витрина ничего не пишет и lock не трогает.
 """
+import datetime
 import json
 
 from web import auth
 
 REGISTRY = r"D:\AI\log\urn\cline\sessions_registry.json"
 KEY_RULE = r"D:\AI\tools\session_manager\config\key_rule.json"
+DEFAULT_FILTER = "active24"
+SCOPE_24H = 24
+
+
+def _recent(last_seen, now):
+    try:
+        dt = datetime.datetime.strptime(str(last_seen), "%Y-%m-%d %H:%M:%S")
+        return (now - dt) <= datetime.timedelta(hours=SCOPE_24H)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _band(bands, limit):
@@ -35,8 +46,18 @@ def handle_get(handler, p, qs):
     except Exception:  # noqa: BLE001
         n = 20
     n = max(1, min(n, 100))
+    scope = ((qs.get("f") or [DEFAULT_FILTER])[0] or DEFAULT_FILTER).strip().lower()
+    if scope not in ("active", "active24", "all"):
+        scope = DEFAULT_FILTER
+    now = datetime.datetime.now()
+    total = 0
     items = []
     for e in doc.get("entries") or []:
+        total += 1
+        if scope == "active" and e.get("status") != "active":
+            continue
+        if scope == "active24" and e.get("status") != "active" and not _recent(e.get("last_seen", ""), now):
+            continue
         limit = int(e.get("limit") or 0)
         b = _band(bands, limit) or base
         pct = int(e.get("pct") or 0)
@@ -60,6 +81,7 @@ def handle_get(handler, p, qs):
     active = [i for i in items if i["status"] == "active"]
     items.sort(key=lambda x: (x["status"] != "active", -x["pct"], x["sid"]))
     return auth.json_response(handler, {"ok": True, "written_at": doc.get("written_at", ""),
+                                        "total": total, "filter": scope,
                                         "count": len(items), "active": len(active),
                                         "shown": min(n, len(items)),
                                         "thresholds": {"downshift": int(base.get("downshift") or 90),

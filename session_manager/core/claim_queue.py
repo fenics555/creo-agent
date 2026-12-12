@@ -20,12 +20,13 @@ def put(task):
     return path
 
 
-def claim(task_id):
+def claim(task_id, max_gen=None):
+    limit = int(max_gen or MAX_GENERATIONS)
     src = os.path.join(ROOT, "incoming", task_id + ".json")
     if not os.path.exists(src):
         return None
     task = json.load(open(src, encoding="utf-8"))
-    if task.get("generation", 1) > MAX_GENERATIONS:
+    if task.get("generation", 1) > limit:
         dst = os.path.join(_dir("error"), task_id + ".json")
         os.rename(src, dst)
         flag = os.path.join(ROOT, "dead_letter.flag")
@@ -39,6 +40,20 @@ def claim(task_id):
         return dst
     except OSError:
         return None
+
+
+def peek(task_id):
+    # Read-only взгляд на задачу (готовая пара ESTAFETA + ACK); перемещения не делает.
+    for d in ("incoming", "processing", "archive", "error"):
+        p = os.path.join(ROOT, d, task_id + ".json")
+        if os.path.exists(p):
+            try:
+                task = json.load(open(p, encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                return None
+            task["_state"] = d
+            return task
+    return None
 
 
 def archive(task_path):
