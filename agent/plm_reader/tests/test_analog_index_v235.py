@@ -3,6 +3,7 @@
 
 1) миграция/DDL создаёт `plm_analog_sig` + `plm_analog_sig_terms` на свежей базе;
 2) воркер считает подписи, пишет перевёрнутый индекс, инкрементен (второй прогон — skip);
+   масса — по цепочке V236: `mass_props` → `bodies.mass` → `params.PRO_UNIT_MASS`;
 3) Контур 1 по индексу даёт тот же процент, что прямой SQL-фолбэк;
 4) безопасная остановка (файл `.analog_worker.stop`) и защита от двойного старта;
 5) `Z:` не обслуживается.
@@ -54,6 +55,9 @@ try:
                     ("/f/%s.prt" % m, m, "STEEL"))
     cur.execute("INSERT INTO links(parent,child,qty,source,kind,origin) VALUES (?,?,?,?,?,?)",
                 ("AAA", "BBB", 1, "test", "structure", "real"))
+    cur.execute("INSERT INTO bodies(path,model,mass) VALUES (?,?,?)", ("/f/AAA.prt", "AAA", 2.0))
+    cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?)",
+                ("/f/BBB.prt", "BBB", "PRO_UNIT_MASS", "3"))
     con.commit()
 
     r = AI.run(db, batch=5)
@@ -64,6 +68,11 @@ try:
         fails.append("written=%s, ждали 2" % r.get("written"))
     if r.get("terms", 0) < 2:
         fails.append("terms=%s, ждали >0" % r.get("terms"))
+    if r.get("mass_models") != 2 or r.get("mass_src") != {"bodies": 1, "params": 1}:
+        fails.append("масса по V236: models=%s src=%s" % (r.get("mass_models"), r.get("mass_src")))
+    if W._mass_sql(con, "AAA") != 2.0 or W._mass_sql(con, "BBB") != 3.0:
+        fails.append("фолбэк массы (bodies/params): AAA=%s BBB=%s" %
+                     (W._mass_sql(con, "AAA"), W._mass_sql(con, "BBB")))
     if not os.path.isfile(os.path.join(tmp, ".analog_worker.json")):
         fails.append("нет файла состояния .analog_worker.json")
     r2 = AI.run(db, batch=5)

@@ -113,6 +113,23 @@ def _connect(db_path):
 
 
 # ── подпись модели (совпадает по смыслу с Контур 1) ────────────────────────────
+def _mass_of(con, model):
+    """Масса модели: `mass_props` (по канону V141) → `bodies.mass` (V236) → `params.PRO_UNIT_MASS`."""
+    cur = con.cursor()
+    v = cur.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (model,)).fetchone()[0]
+    if v is not None:
+        return v, "mass_props"
+    v = cur.execute("SELECT AVG(mass) FROM bodies WHERE model=?", (model,)).fetchone()[0]
+    if v is not None:
+        return v, "bodies"
+    for r in cur.execute("SELECT value FROM params WHERE model=? AND name='PRO_UNIT_MASS'", (model,)):
+        try:
+            return float(r[0]), "params"
+        except (TypeError, ValueError):
+            pass
+    return None, ""
+
+
 def _signature(con, model):
     cur = con.cursor()
     feats = sorted({r[0] for r in cur.execute(
@@ -121,7 +138,7 @@ def _signature(con, model):
     dims = sorted({round(r[0], 3) for r in cur.execute(
         "SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL",
         (model,)) if r[0]})
-    mass = cur.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (model,)).fetchone()[0]
+    mass, mass_src = _mass_of(con, model)
     mats = sorted({r[0] for r in cur.execute(
         "SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (model,)) if r[0]})
     links = {r[0] for r in cur.execute(
@@ -133,6 +150,7 @@ def _signature(con, model):
                          ensure_ascii=False, default=str)
     return {
         "feat": feats, "dim": dims, "mass": mass, "mat": mats, "link": links,
+        "mass_src": mass_src,
         "hash": hashlib.sha256(payload.encode("utf-8")).hexdigest(),
     }
 
@@ -180,7 +198,8 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
     con = _connect(p)
     c = {"db": p, "batch": int(batch), "rebuild": bool(rebuild),
          "models": 0, "written": 0, "updated": 0, "skipped": 0,
-         "terms": 0, "errors": 0, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+         "terms": 0, "errors": 0, "mass_models": 0, "mass_src": {},
+         "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if rebuild:
         cur0 = con.cursor()
         cur0.execute("DELETE FROM plm_analog_sig_terms")
@@ -209,6 +228,9 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
             except sqlite3.Error:
                 c["errors"] += 1
                 continue
+            if sig["mass"] is not None:
+                c["mass_models"] += 1
+                c["mass_src"][sig["mass_src"]] = c["mass_src"].get(sig["mass_src"], 0) + 1
             old = cur.execute("SELECT sig_hash FROM plm_analog_sig WHERE model=?", (m,)).fetchone()
             if old and old[0] == sig["hash"]:
                 c["skipped"] += 1
@@ -247,7 +269,8 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
         state["stopped"] = bool(stopped)
         state["last_run"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         state["last_summary"] = {k: c[k] for k in
-                                 ("models", "written", "updated", "skipped", "terms", "errors")}
+                                 ("models", "written", "updated", "skipped", "terms", "errors",
+                                  "mass_models")}
         _save_state(p, state)
     c["stopped"] = bool(stopped)
     c["elapsed_s"] = round(time.time() - time.mktime(time.strptime(c["started"], "%Y-%m-%dT%H:%M:%S")), 1)
@@ -270,6 +293,8 @@ def status(db_path=None):
             "SELECT COUNT(DISTINCT model) FROM snapshots WHERE model IS NOT NULL AND model<>''").fetchone()[0]
         out["counts"]["sig_rows"] = cur.execute("SELECT COUNT(*) FROM plm_analog_sig").fetchone()[0]
         out["counts"]["terms_rows"] = cur.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0]
+        out["counts"]["mass_rows"] = cur.execute(
+            "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0]
         con.close()
     except Exception as exc:                         # noqa: BLE001
         out["counts_error"] = str(exc)
@@ -297,8 +322,8 @@ def _print_status(o):
     print("  running:", st.get("running"), "|cursor %s/%s" % (st.get("cursor"), st.get("total")),
           "|stopped:", st.get("stopped"), "|last_run:", st.get("last_run") or "—")
     cnt = o.get("counts") or {}
-    print("  моделей %s · подписей %s · терминов %s" % (
-        cnt.get("models_total"), cnt.get("sig_rows"), cnt.get("terms_rows")))
+    print("  моделей %s · подписей %s · терминов %s · масса %s" % (
+        cnt.get("models_total"), cnt.get("sig_rows"), cnt.get("terms_rows"), cnt.get("mass_rows")))
     if o.get("counts_error"):
         print("  ошибка чтения:", o["counts_error"])
     print("=" * 68)

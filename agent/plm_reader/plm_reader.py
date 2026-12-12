@@ -34,7 +34,8 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V235"      # 🔴 V235 (13.12.2026): фоновый индексатор структурных подписей аналогов — таблица `plm_analog_sig` (+перевёрнутый индекс), воркер `analog_index_worker.py`, маршруты `/api/plm/analog/index/start|status|stop`, Контур 1 читает готовый индекс (фолбэк на прямой SQL)
+APP_VERSION = "V236"      # 🔴 V236 (13.12.2026): масса подписей из фактических источников — `bodies` / `params.PRO_UNIT_MASS` (цепочка mass_props → bodies → params), покрытие показано замером
+                          # 🔴 V235 (13.12.2026): фоновый индексатор структурных подписей аналогов — таблица `plm_analog_sig` (+перевёрнутый индекс), воркер `analog_index_worker.py`, маршруты `/api/plm/analog/index/start|status|stop`, Контур 1 читает готовый индекс (фолбэк на прямой SQL)
                           # 🔴 V234 (12.12.2026): вкладки «Конструктор правил IF…THEN» и «Поисковик аналогов» (plm_web_api + ui/plm); V233: настройки — локально, сквозные миграции 1→N, merge/export/import; V232: web-СТАРТ
                           #    + HTTP (/api/db_worker/diagnose|run на 8767) + UI («Аудит/БД → Превью (BLOB)»);
                           #    tool.json commands для веб-витрины; smoke тест 7 (4 моста). V226:

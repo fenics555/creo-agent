@@ -1408,6 +1408,23 @@ def _sig_sets(row):
     return feats, dims, row["mass_avg"], mats, links
 
 
+def _mass_sql(con, model):
+    """Масса для фолбэка Контур 1 — та же цепочка, что у воркера V236:
+    `mass_props` → `bodies.mass` → `params.PRO_UNIT_MASS`."""
+    v = con.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (model,)).fetchone()[0]
+    if v is not None:
+        return v
+    v = con.execute("SELECT AVG(mass) FROM bodies WHERE model=?", (model,)).fetchone()[0]
+    if v is not None:
+        return v
+    for r in con.execute("SELECT value FROM params WHERE model=? AND name='PRO_UNIT_MASS'", (model,)):
+        try:
+            return float(r[0])
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
 def _score_parts(bF, bD, bM, bMat, bL, f, d, ms, mt, lk):
     parts, reasons = [], []
     if bF and f:
@@ -1469,7 +1486,7 @@ def _analog_sql(con, canon, top):
     def sets(m):
         feats = {r[0] for r in con.execute("SELECT DISTINCT typename FROM features WHERE model=?", (m,)) if r[0]}
         dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]}
-        mass = con.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (m,)).fetchone()[0]
+        mass = _mass_sql(con, m)
         mats = {r[0] for r in con.execute("SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (m,)) if r[0]}
         links = {r[0] for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (m,)) if r[0]}
         links |= {r[0] for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (m,)) if r[0]}

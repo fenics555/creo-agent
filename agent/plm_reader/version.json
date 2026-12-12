@@ -1,8 +1,8 @@
 {
- "version": "V235",
- "version_num": 235,
+ "version": "V236",
+ "version_num": 236,
  "date": "13.12.2026",
- "notes": "V235: canon-first index lookup in Kontur1; test updated",
+ "notes": "V236: mass from bodies/params chain in worker and SQL fallback; status shows mass coverage",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -18,7 +18,7 @@
   "plm_schema.py": "35acc17a3f5302f24d9d3d17a9e46eabf2f76893c75982acd77180332033872f",
   "plm_asm_parse.py": "1060821b47a95eec3c11964295d776536e12613c07e7e76d23cee231ad7bea7c",
   "engine.py": "c9937fa43b32d646ec4412295d7b415fd413d9313945fa4dbbc91a821b12eeeb",
-  "plm_reader.py": "46c530ae84d98da204e090c7ff8c2e736dae1317db56324dedf449ce4a222f6d",
+  "plm_reader.py": "59ce3ede3a83cbeb058b739a505bd8b0845ed055c2c9a067fd8f70103082e1a5",
   "plm_toolwin.py": "f5d55e11b096b3cf6a72fbd4613aae2daf0af0e10aeebf45ec803ca41b9a3966",
   "plm_history.py": "fad8a57b19af99047cd33fb4887d63de76fe3cd496677d4e14b83902485d5818",
   "plm_parse.py": "29e06272f778fce1a1cfdae76a571267904391397f68c70f5ad7b18e7140e218",
@@ -37,8 +37,8 @@
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "e739db8ce9120c91db60b0bb4dabb02d3202f7e17815f32ad57f31a05c4378e7",
-  "plm_web_api.py": "7532e27f4a0e7fde1b70fe0731572aa796d71371e277822f6d1b90a053528d66",
-  "tool.json": "c6f405eaa988af37633e38d9399299bf897633ce3eb9d88adb3e9bed36799f36",
+  "plm_web_api.py": "eadb295edeef8c3771cbbfd3f9d6ca322af09bc2a774e0820bf253620df94a7b",
+  "tool.json": "797054882a9e736cd09a1922ce46cd0c1c910e0824fdf7508189c684ebec04bd",
   "smoke_plm_reader.py": "a1c46641afa3ce12ebea1b187891154f83bc0a9932b10a02dbdfbf6b23bf0658",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
   "STRATEGY_PLM.md": "046ac18a556e2714185b0bac0b3066c5e2ac53ea9187a3bf15a46e2bd2098a90",
@@ -53,11 +53,11 @@
   "plm_scanner.py": "4ef2dac6502378175a6f35b3edb2ce8464c612865b9ecba9d323589588f962c9",
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
   "plm_db_worker.py": "fbbe180482ec398dda1c926b05fdb0c24bfc44eb93fde1553b74df145bfdcbb2",
-  "analog_index_worker.py": "1ae228fdaa2b3781f573f2173d8619f655bd0d16886a050ebeca705397e11163",
+  "analog_index_worker.py": "03d81b6eae748babca95b9c2e31f89a3705939962a7c06e3c16e66434251d657",
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "d9c326811786669cdb4fd75dd1e623f13c838e97af89674ffede40d44109d52f",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "1e6b2733776dda966863f31ee68a29cb44537f960d79fe99fd464c29f29aaccc",
+  "STATE.md": "602c57b959dc6690eb8357b33bc235730ebae3a707ccd7b2a6e63ea1f8cab7b4",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
