@@ -559,6 +559,147 @@
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
+  function loadRules() {
+    crumb('Конструктор правил IF…THEN · движок rules_engine');
+    api('/api/plm/rules').then(function (d) {
+      var opOpt = (d.ops || []).map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('');
+      var ctOpt = (d.criteria_types || []).map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('');
+      var rows = (d.rules || []).map(function (r, i) {
+        return '<tr><td>' + (i + 1) + '</td><td>' + esc(r.id) + '</td><td>' + esc(r.label || '—') + '</td>' +
+          '<td>' + esc(r.logic || 'and') + '</td><td>' + ((r.criteria || []).length) + '</td>' +
+          '<td>' + esc(((r.action || {}).value) || '—') + '</td>' +
+          '<td>' + (r.enabled === false ? 'выкл' : 'вкл') + '</td>' +
+          '<td><button class="btn sm" data-rule-up="' + esc(r.id) + '">↑</button> ' +
+          '<button class="btn sm" data-rule-down="' + esc(r.id) + '">↓</button></td></tr>';
+      }).join('');
+      var CR = [];
+      function curRule() {
+        return { id: $('r-id').value.trim(), label: $('r-label').value.trim(),
+          logic: $('r-logic').value, target: { kind: $('r-tkind').value, name: $('r-tname').value.trim() },
+          criteria: CR, action: { type: 'report', value: $('r-action').value.trim() },
+          enabled: true, notes: $('r-notes').value.trim() };
+      }
+      function criteriaList() {
+        return CR.map(function (c, i) {
+          return '<span class="chip">' + esc(c.type) + ' ' + esc(c.op) + ' "' + esc(c.value) + '"' +
+            ' <button class="mini" data-cd="' + i + '">✕</button></span>';
+        }).join(' ') || '<span class="hint">критериев пока нет</span>';
+      }
+      $('content').innerHTML = '<div class="panel"><h3>Новое правило</h3>' +
+        '<div class="cmp-controls"><input id="r-id" placeholder="id (лат.)" style="width:140px">' +
+        '<input id="r-label" placeholder="название" style="width:220px"></div>' +
+        '<div class="cmp-controls"><select id="r-logic"><option>and</option><option>or</option></select>' +
+        '<select id="r-tkind">' + ctOpt + '</select><input id="r-tname" placeholder="цель (имя, * = любой)" style="width:160px">' +
+        '<input id="r-action" placeholder="THEN: что применить" style="width:220px">' +
+        '<input id="r-notes" placeholder="заметка" style="width:160px"></div>' +
+        '<div class="cmp-controls"><select id="r-ct">' + ctOpt + '</select><select id="r-op">' + opOpt + '</select>' +
+        '<input id="r-val" placeholder="значение критерия" style="width:220px">' +
+        '<button class="btn" id="r-addcrit">добавить критерий</button></div>' +
+        '<div id="r-crits" style="margin:8px 0">' + criteriaList() + '</div>' +
+        '<pre id="r-preview" class="mono">IF … THEN … END_IF</pre>' +
+        '<div class="cmp-controls"><input id="r-model" placeholder="модель для прогона (код изделия)" style="width:220px">' +
+        '<button class="btn" id="r-run">Прогон на модели (facts.collect)</button>' +
+        '<button class="btn primary" id="r-save">Сохранить (apply)</button></div>' +
+        '<div class="sub">Сохранение — только по apply=true; файл: ' + esc(d.file || '') + '</div></div>' +
+        '<h3>Правила (' + (d.rules || []).length + ', включено ' + ((d.stats || {}).enabled || 0) + ')</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>#</th><th>ID</th><th>Название</th><th>Логика</th><th>Крит.</th><th>THEN</th><th>Сост.</th><th></th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="8" class="empty">правил нет</td></tr>') + '</tbody></table></div>';
+      function preview() {
+        api('/api/plm/rules/preview', { method: 'POST', body: { rule: curRule() } })
+          .then(function (x) {
+            $('r-preview').textContent = x.text || '';
+            if ((x.errors || []).length) toast('валидация: ' + x.errors.join('; '));
+          })
+          .catch(function (e) { toast('предпросмотр: ' + e.message); });
+      }
+      ['r-id', 'r-label', 'r-logic', 'r-tkind', 'r-tname', 'r-action', 'r-notes'].forEach(function (id) {
+        $(id).addEventListener('change', preview);
+      });
+      $('r-addcrit').onclick = function () {
+        if (! $('r-val').value.trim()) { toast('нужно значение критерия'); return; }
+        CR.push({ type: $('r-ct').value, op: $('r-op').value, value: $('r-val').value.trim() });
+        $('r-crits').innerHTML = criteriaList(); wireCrits(); preview();
+      };
+      function wireCrits() {
+        document.querySelectorAll('[data-cd]').forEach(function (b) {
+          b.onclick = function () { CR.splice(parseInt(b.dataset.cd, 10), 1); $('r-crits').innerHTML = criteriaList(); preview(); };
+        });
+      }
+      wireCrits(); preview();
+      $('r-save').onclick = function () {
+        var r = curRule();
+        if (!r.id || !r.label) { toast('нужны id и label'); return; }
+        if (!CR.length) { toast('нужен хотя бы 1 критерий'); return; }
+        if (!confirm('Сохранить правило «' + r.id + '» в файл правил (apply=true)?')) return;
+        api('/api/plm/rules', { method: 'POST', body: { rule: r, apply: true } })
+          .then(function (x) { toast('сохранено: ' + x.saved); loadRules(); })
+          .catch(function (e) { toast('сохранение: ' + e.message); });
+      };
+      $('r-run').onclick = function () {
+        var r = curRule();
+        if (!CR.length) { toast('нужен хотя бы 1 критерий'); return; }
+        api('/api/plm/rules/run', { method: 'POST', body: { rule: r, model: $('r-model').value.trim() } })
+          .then(function (x) {
+            var h = (x.hits || []).map(function (hit) {
+              return '<tr><td>' + esc(hit.object) + '</td><td>' + esc(hit.detail.join('; ')) + '</td></tr>';
+            }).join('');
+            $('content').insertAdjacentHTML('beforeend', '<div class="panel"><h3>Прогон: совпадений ' + x.matched + ' из фактов ' + ((x.facts || {}).facts || 0) + '</h3>' +
+              '<div class="tablewrap"><table><thead><tr><th>Объект</th><th>Причина</th></tr></thead><tbody>' +
+              (h || '<tr><td colspan="2" class="empty">совпадений нет</td></tr>') + '</tbody></table></div></div>');
+          })
+          .catch(function (e) { toast('прогон: ' + e.message); });
+      };
+      document.querySelectorAll('[data-rule-up],[data-rule-down]').forEach(function (b) {
+        b.onclick = function () {
+          var delta = b.dataset.ruleUp ? -1 : 1;
+          api('/api/plm/rules/move', { method: 'POST', body: { id: b.dataset.ruleUp || b.dataset.ruleDown, delta: delta, apply: true } })
+            .then(function () { loadRules(); })
+            .catch(function (e) { toast('сортировка: ' + e.message); });
+        };
+      });
+    }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+
+  function loadAnalogs() {
+    crumb('Поисковик конструктивных аналогов · контур 1 структурный + контур 2 семантический');
+    $('content').innerHTML = '<div class="panel"><h3>Аналог по структуре (features · dim_all · mass_props · materials · snapshots · links)</h3>' +
+      '<div class="cmp-controls"><input id="an-model" value="' + esc(S.selected || '') + '" placeholder="модель (код изделия)" style="width:220px">' +
+      '<input id="an-top" type="number" value="10" min="1" max="50" style="width:70px">' +
+      '<button class="btn primary" id="an-go">Найти</button>' +
+      '<a class="btn" id="an-csv" href="#">Экспорт CSV</a></div>' +
+      '<div class="sub">Контур 1 — признаки из БД (read-only); CSV — скачивание результата.</div></div>' +
+      '<div class="panel"><h3>Контур 2 — семантика (similar_tools.find_similar)</h3>' +
+      '<div class="cmp-controls"><input id="an-q" placeholder="запрос для эмбеддинга" style="width:300px">' +
+      '<button class="btn" id="an-sem">Похожие по смыслу</button></div></div>' +
+      '<div id="an-out"></div>';
+    function ppath() {
+      return '/api/plm/analog?model=' + encodeURIComponent($('an-model').value.trim()) + '&top=' + encodeURIComponent($('an-top').value || '10');
+    }
+    function renderStruct(d) {
+      var rows = (d.results || []).map(function (r) {
+        return '<tr><td>' + esc(r.model) + '</td><td>' + r.pct + '%</td><td>' + esc(r.reason) + '</td></tr>';
+      }).join('');
+      $('an-out').innerHTML = '<h3>Совпадения по базе · база ' + esc(d.model || '') + '</h3>' +
+        '<div class="tablewrap"><table><thead><tr><th>Модель</th><th>%</th><th>Причина совпадения</th></tr></thead>' +
+        '<tbody>' + (rows || '<tr><td colspan="3" class="empty">аналогов нет</td></tr>') + '</tbody></table></div>';
+    }
+    $('an-go').onclick = function () {
+      api(ppath()).then(function (d) { renderStruct(d); $('an-csv').href = ppath() + '&format=csv'; })
+        .catch(function (e) { toast('аналоги: ' + e.message); });
+    };
+    $('an-sem').onclick = function () {
+      var u = '/api/plm/analog/semantic?model=' + encodeURIComponent($('an-model').value.trim()) +
+        '&q=' + encodeURIComponent($('an-q').value.trim()) + '&top=' + encodeURIComponent($('an-top').value || '10');
+      api(u).then(function (d) {
+        var rows = (d.rows || []).map(function (r) {
+          return '<tr><td>' + esc(r.name || '—') + '</td><td>' + esc(r.score == null ? '—' : r.score) + '</td><td>' + esc(r.path || '') + '</td></tr>';
+        }).join('');
+        $('an-out').insertAdjacentHTML('beforeend', '<h3>Семантика</h3><div class="tablewrap"><table><thead><tr><th>Модель</th><th>Сходство %</th><th>Путь</th></tr></thead>' +
+          '<tbody>' + (rows || '<tr><td colspan="3" class="empty">нет данных</td></tr>') + '</tbody></table></div>');
+      }).catch(function (e) { toast('семантика: ' + e.message); });
+    };
+  }
+
   function setMode(m) {
     S.mode = m;
     document.querySelectorAll('.mode').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === m); });
@@ -572,6 +713,8 @@
     else if (m === 'admin') loadAdmin();
     else if (m === 'packages') loadPackages();
     else if (m === 'schedule') loadSchedule();
+    else if (m === 'rules') loadRules();
+    else if (m === 'analogs') loadAnalogs();
   }
 
   function preset(name) {

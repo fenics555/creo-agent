@@ -1,7 +1,14 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
-> **Обновлено:** 10.12.2026 · **V233 (готовится)** · ТЕМА: настройки локальные + сквозные миграции
+> **Обновлено:** 12.12.2026 · **V234 (готовится)** · ТЕМА: вкладки /plm/ — правила IF…THEN и поисковик аналогов
+
+## ✅ V234 (12.12.2026): две вкладки /plm/ — Конструктор правил + Поисковик аналогов
+- `ui/plm/index.html`: убран лишний `\n` в строке кнопок; добавлены кнопки `data-mode="rules"` и `data-mode="analogs"`.
+- Вкладка «Конструктор правил IF…THEN»: UI (`plm.js` `loadRules`) + маршруты `plm_web_api.py` работают НАПРЯМУЮ с `rules_engine.py` (CRITERIA_TYPES, 9 OPS, and|or, action, сортировка `move()`, live-предпросмотр `to_text()`, прогон на модели через `facts.collect`); запись — только `apply=true` (порог 403), `save()` через `_LOCK`+`os.replace`, событие в `home_log` (BRIDGE/ACTION). `rules_tools.py` (deprecated-обёртка) не задействован.
+- Вкладка «Поисковик конструктивных аналогов»: Контур 1 — структурный поиск по `features`/`dim_all`/`mass_props`/`materials`/`snapshots`/`links` (веса 30/20/15/15/20, % + причина совпадения, экспорт CSV); Контур 2 — семантика через существующий `similar_tools.find_similar` (таблица `plm_analog_emb` НЕ создаётся).
+- Приёмка: py_compile чист (`plm_web_api.py`), `node --check plm.js` OK, selftest OK, `smoke_plm_reader.py` → SMOKE OK, тесты test_v195_names + test_links_channels — зелёные. Проба маршрутов: rules_get=10 правил, preview `IF feature == "*" … END_IF`, аналог без модели — 400, модель без признаков — пустой список.
+
 
 ## ✅ V233 (10.12.2026): настройки — локально, создание/перенос/дополнение, версии сквозные
 - `plm_settings.py`: сквозная цепочка миграций `v1→…→CURRENT` с try/except на шаг (битый шаг не роняет окно), будущая версия (v50/v100) НЕ откатывается. Добавлены `ensure_settings_file`, `merge_settings` (union списков без дублей), `settings_export`, CLI `--ensure/--merge/--export/--import/--show`.

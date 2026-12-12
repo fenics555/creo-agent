@@ -1204,6 +1204,189 @@ def _bom_html(model, items):
     return body.encode("utf-8")
 
 
+AGENT_ROOT = PLM_DIR.parent
+
+
+def _agent_mod(name):
+    if str(AGENT_ROOT) not in sys.path:
+        sys.path.insert(0, str(AGENT_ROOT))
+    return importlib.import_module(name)
+
+
+def _canon_model(name):
+    try:
+        import creo_read as CR
+        return CR.canon_model(name)
+    except Exception:
+        return str(name or "").strip().upper()
+
+
+def rules_get():
+    RE = _agent_mod("rules_engine")
+    doc, err = RE.load()
+    out = {"ok": True, "rules": (doc or {}).get("rules") or [], "stats": RE.stats(doc),
+           "file": str(RE.rules_file()), "ops": list(RE.OPS),
+           "criteria_types": list(RE.CRITERIA_TYPES)}
+    if err:
+        out["warning"] = err
+    return out
+
+
+def rules_text(rule):
+    RE = _agent_mod("rules_engine")
+    errs = RE.validate({"schema": RE.SCHEMA_VERSION, "rules": [rule]})
+    return {"ok": True, "text": RE.to_text(rule), "errors": errs}
+
+
+def rules_save_rule(rule, apply):
+    if not apply:
+        return {"ok": False, "error": "запись запрещена без apply=true"}, 403
+    RE = _agent_mod("rules_engine")
+    doc, err = RE.load()
+    if not doc:
+        return {"ok": False, "error": err or "правил нет"}, 400
+    rid = str(rule.get("id") or "").strip()
+    rules = doc.setdefault("rules", [])
+    i = next((k for k, r in enumerate(rules) if r.get("id") == rid), None)
+    if i is not None:
+        rules[i] = rule
+    else:
+        rules.append(rule)
+    try:
+        path = RE.save(doc)
+    except RE.RuleError as e:
+        return {"ok": False, "error": str(e)}, 400
+    _home("BRIDGE", "ACTION", "rules_save", "rule=%s apply=true file=%s" % (rid, path))
+    return {"ok": True, "saved": rid, "file": path}, 200
+
+
+def rules_move_rule(rid, delta, apply):
+    if not apply:
+        return {"ok": False, "error": "запись запрещена без apply=true"}, 403
+    RE = _agent_mod("rules_engine")
+    doc, err = RE.load()
+    if not doc:
+        return {"ok": False, "error": err or "правил нет"}, 400
+    try:
+        idx = RE.move(doc, rid, int(delta or 0))
+        path = RE.save(doc)
+    except RE.RuleError as e:
+        return {"ok": False, "error": str(e)}, 400
+    _home("BRIDGE", "ACTION", "rules_move", "rule=%s delta=%s index=%d" % (rid, delta, idx))
+    return {"ok": True, "index": idx, "file": path}, 200
+
+
+def rules_run_rule(rule, model, root=None, limit=400):
+    RE = _agent_mod("rules_engine")
+    F = _agent_mod("facts")
+    facts, info = F.collect(model, root, limit)
+    if info.get("error"):
+        return {"ok": False, "error": info["error"]}, 400
+    hits = []
+    for o in facts:
+        good, detail = RE.check_rule(rule, o)
+        if good:
+            hits.append({"object": o.get("item_name") or o.get("component") or "—",
+                         "detail": detail})
+    return {"ok": True, "facts": info, "matched": len(hits), "hits": hits[:100]}, 200
+
+
+_AW = {"features": 0.30, "dims": 0.20, "mass": 0.15, "materials": 0.15, "links": 0.20}
+
+
+def analog_structural(model, top=10):
+    raw = str(model or "").strip()
+    if not raw:
+        return {"ok": False, "error": "укажите модель"}, 400
+    con = _con()
+    try:
+        base = con.execute("SELECT model FROM snapshots WHERE model=? LIMIT 1", (raw,)).fetchone()
+        if not base:
+            base = con.execute("SELECT model FROM snapshots WHERE model=? LIMIT 1", (_canon_model(raw),)).fetchone()
+        if not base:
+            return {"ok": False, "error": "модель не найдена в базе: %s" % raw}, 404
+        canon = base["model"]
+
+        def sets(m):
+            feats = {r[0] for r in con.execute("SELECT DISTINCT typename FROM features WHERE model=?", (m,)) if r[0]}
+            dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]}
+            mass = con.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (m,)).fetchone()[0]
+            mats = {r[0] for r in con.execute("SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (m,)) if r[0]}
+            links = {r[0] for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (m,)) if r[0]}
+            links |= {r[0] for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (m,)) if r[0]}
+            return feats, dims, mass, mats, links
+
+        bF, bD, bM, bMat, bL = sets(canon)
+        cand = set()
+        for r in con.execute("SELECT DISTINCT model FROM features WHERE model<>? AND typename IN (SELECT DISTINCT typename FROM features WHERE model=?)", (canon, canon)).fetchall():
+            cand.add(r[0])
+        for r in con.execute("SELECT DISTINCT model FROM materials WHERE model<>? AND name IN (SELECT DISTINCT name FROM materials WHERE model=?)", (canon, canon)).fetchall():
+            cand.add(r[0])
+        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=? UNION SELECT DISTINCT parent FROM links WHERE child=?", (canon, canon)).fetchall():
+            cand.add(r[0])
+
+        out = []
+        for m in sorted(cand)[:400]:
+            f, d, ms, mt, lk = sets(m)
+            parts, reasons = [], []
+            if bF and f:
+                j = len(bF & f) / float(len(bF | f))
+                parts.append(_AW["features"] * j)
+                if bF & f:
+                    reasons.append("features: %s" % ", ".join(sorted(bF & f)[:6]))
+            if bD and d:
+                j = len(bD & d) / float(len(bD | d))
+                parts.append(_AW["dims"] * j)
+                if bD & d:
+                    reasons.append("dim_all: %d общих размеров" % len(bD & d))
+            if bM and ms:
+                close = 1.0 - abs(float(bM) - float(ms)) / max(float(bM), float(ms))
+                parts.append(_AW["mass"] * max(0.0, close))
+                if close >= 0.9:
+                    reasons.append("масса %.3f vs %.3f" % (float(bM), float(ms)))
+            if bMat and mt and (bMat & mt):
+                parts.append(_AW["materials"])
+                reasons.append("материал: %s" % ", ".join(sorted(bMat & mt)[:3]))
+            if bL and lk:
+                j = len(bL & lk) / float(max(len(bL), len(lk)))
+                parts.append(_AW["links"] * j)
+                if bL & lk:
+                    reasons.append("links-окружение: %d общих" % len(bL & lk))
+            pct = round(sum(parts) * 100, 1)
+            if pct > 0:
+                out.append({"model": m, "pct": pct, "reason": "; ".join(reasons) or "—"})
+        out.sort(key=lambda x: -x["pct"])
+        return {"ok": True, "model": canon, "top": int(top), "results": out[:int(top)]}, 200
+    finally:
+        con.close()
+
+
+def _analog_csv(res):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["base_model", "model", "pct", "reason"])
+    for r in res.get("results") or []:
+        w.writerow([res.get("model"), r.get("model"), r.get("pct"), r.get("reason")])
+    return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
+def analog_semantic(model, q="", top=10):
+    params = {"name": model or "", "q": q or "", "top": int(top or 10)}
+    try:
+        AT = _agent_mod("api_tools")
+        res = AT.api_call("agent", "find_similar", params, timeout=10)
+        if isinstance(res, dict):
+            rows = res.get("result") if "result" in res else res
+            if not isinstance(rows, list):
+                rows = [rows]
+            return {"ok": True, "rows": rows, "via": "api_call"}
+        _home("BRIDGE", "WARN", "analog_semantic", "api_call: %s" % str(res)[:120])
+    except Exception as e:
+        _home("BRIDGE", "WARN", "analog_semantic", "api_call err: %s" % str(e)[:120])
+    ST = _agent_mod("similar_tools")
+    return {"ok": True, "rows": ST.find_similar(**params), "via": "direct"}
+
+
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
@@ -1279,6 +1462,23 @@ def handle_get(handler, p, qs):
         if p.startswith("/api/plm/exchange/package/"):
             import plm_exchange_import as XI
             return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
+        if p == "/api/plm/rules":
+            return auth.json_response(handler, rules_get())
+        if p == "/api/plm/analog":
+            model = (qs.get("model") or [""])[0]
+            top = int((qs.get("top") or ["10"])[0] or 10)
+            res, code = analog_structural(model, top)
+            if not res.get("ok"):
+                return auth.json_response(handler, res, code)
+            if (qs.get("format") or [""])[0] == "csv":
+                fname = "analogs_%s.csv" % "".join(c for c in res["model"] if c.isalnum() or c in "-_")[:60]
+                return _send_bytes(handler, _analog_csv(res), "text/csv; charset=utf-8", fname)
+            return auth.json_response(handler, res)
+        if p == "/api/plm/analog/semantic":
+            model = (qs.get("model") or [""])[0]
+            q = (qs.get("q") or [""])[0]
+            top = int((qs.get("top") or ["10"])[0] or 10)
+            return auth.json_response(handler, analog_semantic(model, q, top))
         if p == "/api/plm/process/status":
             return auth.json_response(handler, process_status())
         if p == "/api/plm/schedule":
@@ -1355,6 +1555,19 @@ def handle_post(handler, p, body):
             return auth.json_response(handler, {"ok": False,
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, worker_run(True, data.get("phases"), data.get("batch") or 200))
+    if p == "/api/plm/rules":
+        res, code = rules_save_rule(data.get("rule") or {}, bool(data.get("apply")))
+        return auth.json_response(handler, res, code)
+    if p == "/api/plm/rules/move":
+        res, code = rules_move_rule(str(data.get("id") or ""), int(data.get("delta") or 0),
+                                   bool(data.get("apply")))
+        return auth.json_response(handler, res, code)
+    if p == "/api/plm/rules/preview":
+        return auth.json_response(handler, rules_text(data.get("rule") or {}))
+    if p == "/api/plm/rules/run":
+        res, code = rules_run_rule(data.get("rule") or {}, str(data.get("model") or ""),
+                                   data.get("root") or None, int(data.get("limit") or 400))
+        return auth.json_response(handler, res, code)
     return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
 
 
