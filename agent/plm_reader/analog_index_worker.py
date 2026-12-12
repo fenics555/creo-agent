@@ -138,9 +138,21 @@ def _signature(con, model):
 
 
 def _models(con):
-    return [r[0] for r in con.execute(
-        "SELECT DISTINCT model FROM snapshots WHERE model IS NOT NULL AND model<>'' ORDER BY model")
-        if r[0]]
+    """Модели базы в КАНОНЕ (`creo_read.canon_model`) — иначе ключи таблиц признаков (UPPER)
+    не сходятся с `snapshots.model` в нижнем регистре (замер 13.12.2026: 128 из 9568 в UPPER)."""
+    try:
+        import creo_read as CR
+        canon = CR.canon_model
+    except Exception:                                # noqa: BLE001
+        canon = lambda s: str(s or "").strip().upper()
+    out, seen = [], set()
+    for r in con.execute(
+            "SELECT DISTINCT model FROM snapshots WHERE model IS NOT NULL AND model<>'' ORDER BY model"):
+        c = canon(r[0])
+        if c and c not in seen:
+            seen.add(c)
+            out.append(c)
+    return out
 
 
 # ── запуск ─────────────────────────────────────────────────────────────────────
@@ -169,6 +181,11 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
     c = {"db": p, "batch": int(batch), "rebuild": bool(rebuild),
          "models": 0, "written": 0, "updated": 0, "skipped": 0,
          "terms": 0, "errors": 0, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    if rebuild:
+        cur0 = con.cursor()
+        cur0.execute("DELETE FROM plm_analog_sig_terms")
+        cur0.execute("DELETE FROM plm_analog_sig")
+        con.commit()
     state.update({"running": True, "cursor": 0, "total": 0})
     _save_state(p, state)
     stopped = False

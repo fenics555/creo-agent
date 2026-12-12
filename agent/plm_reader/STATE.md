@@ -15,6 +15,11 @@
   `/api/plm/analog/index/stop` (POST); поток `plm-analog-index`; Контур 1 читает готовый индекс
   (`source=index`), без индекса — фолбэк на прямой SQL (`source=sql`); веса/проценты не менялись.
 - `ui/plm/plm.js`: вкладка «Поисковик аналогов» — панель индекса (Пересчитать / Стоп + прогресс).
+- 🔴 ЗАМЕР 13.12.2026 (живая база): `snapshots.model` в 9440 из 9568 случаев — В НИЖНЕМ регистре,
+  а таблицы признаков пишут канон (UPPER), поэтому первый прогон собрал лишь 67 подписей с размерами.
+  Исправлено: воркер считает модели через `creo_read.canon_model` (ключ индекса — канон), API ищет
+  подпись по `canon_model(model)`; `--rebuild` очищает индекс перед пересчётом.
+  Покрытие по канону: dim_all 7546 моделей, materials 8208, links-родители 661, features 0, mass_props 0.
 - Приёмка: py_compile чист; `smoke_plm_reader.py` → SMOKE OK (гейты пересчитаны на 35 таблиц и v8);
   тесты `test_v195_names` / `test_links_channels` / `test_schema_parity` (35/35) /
   `test_analog_index_v235` — зелёные; APP_VERSION=V235, tool.json=V235, манифест пересобран.

@@ -66,11 +66,14 @@ try:
         fails.append("terms=%s, ждали >0" % r.get("terms"))
     if not os.path.isfile(os.path.join(tmp, ".analog_worker.json")):
         fails.append("нет файла состояния .analog_worker.json")
-
     r2 = AI.run(db, batch=5)
     print("прогон 2:", json.dumps(r2, ensure_ascii=False))
     if r2.get("skipped") != 2 or r2.get("written") != 0:
         fails.append("инкрементность: written=%s skipped=%s" % (r2.get("written"), r2.get("skipped")))
+    con.execute("INSERT INTO snapshots(path,model) VALUES ('/f/eee.prt','eee')")
+    con.commit()
+    if "EEE" not in AI._models(con):
+        fails.append("_models() не приводит ключ к канону (EEE)")
 
     sig = con.execute("SELECT * FROM plm_analog_sig WHERE model='AAA'").fetchone()
     if not sig:

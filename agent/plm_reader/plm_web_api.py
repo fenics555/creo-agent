@@ -1504,11 +1504,11 @@ def analog_structural(model, top=10):
             base = con.execute("SELECT model FROM snapshots WHERE model=? LIMIT 1", (_canon_model(raw),)).fetchone()
         if not base:
             return {"ok": False, "error": "модель не найдена в базе: %s" % raw}, 404
-        canon = base["model"]
-        sig = con.execute("SELECT * FROM plm_analog_sig WHERE model=?", (canon,)).fetchone()
+        ck = _canon_model(base["model"])
+        sig = con.execute("SELECT * FROM plm_analog_sig WHERE model=?", (ck,)).fetchone()
         if sig is not None:
-            return _analog_indexed(con, canon, sig, int(top)), 200
-        return _analog_sql(con, canon, int(top)), 200
+            return _analog_indexed(con, ck, sig, int(top)), 200
+        return _analog_sql(con, ck, int(top)), 200
     finally:
         con.close()
 
