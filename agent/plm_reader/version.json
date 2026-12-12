@@ -2,7 +2,7 @@
  "version": "V236",
  "version_num": 236,
  "date": "13.12.2026",
- "notes": "V236: mass from bodies/params chain in worker and SQL fallback; status shows mass coverage",
+ "notes": "V236: покрытие массы в API-статусе, формат массы в причине, панель показывает покрытие",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -37,7 +37,7 @@
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "e739db8ce9120c91db60b0bb4dabb02d3202f7e17815f32ad57f31a05c4378e7",
-  "plm_web_api.py": "eadb295edeef8c3771cbbfd3f9d6ca322af09bc2a774e0820bf253620df94a7b",
+  "plm_web_api.py": "e1c28d4d6bc245c4604cd93d0afc9f85b28b804b453428df6e59909e34b44e2d",
   "tool.json": "797054882a9e736cd09a1922ce46cd0c1c910e0824fdf7508189c684ebec04bd",
   "smoke_plm_reader.py": "a1c46641afa3ce12ebea1b187891154f83bc0a9932b10a02dbdfbf6b23bf0658",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
@@ -57,7 +57,7 @@
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "d9c326811786669cdb4fd75dd1e623f13c838e97af89674ffede40d44109d52f",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "602c57b959dc6690eb8357b33bc235730ebae3a707ccd7b2a6e63ea1f8cab7b4",
+  "STATE.md": "4113a67846e9ec46a932a3b5b5e5adac9651920fddcc7d3122798287ad22cdcb",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
