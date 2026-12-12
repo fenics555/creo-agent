@@ -2,7 +2,7 @@
  "version": "V235",
  "version_num": 235,
  "date": "13.12.2026",
- "notes": "V235 fix: canon model key in worker and API lookup (snapshots stored lowercase); rebuild clears index",
+ "notes": "V235 fix: canon model key in worker/API; rebuild clears index; STATE note",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -57,7 +57,7 @@
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "d9c326811786669cdb4fd75dd1e623f13c838e97af89674ffede40d44109d52f",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "d35bf255b1464e083bc0ecaa6b8f008f32544331941d0fe00c4b1225484e6ef3",
+  "STATE.md": "9d27a5b0b407c0c16abc453432b8647739bc9fa2a82c5ae985597d23e96fc397",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
