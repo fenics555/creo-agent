@@ -41,6 +41,12 @@ def claim(task_id):
         return None
 
 
+def archive(task_path):
+    dst = os.path.join(_dir("archive"), os.path.basename(task_path))
+    os.rename(task_path, dst)
+    return dst
+
+
 def bump(task_path):
     task = json.load(open(task_path, encoding="utf-8"))
     task["generation"] = task.get("generation", 1) + 1

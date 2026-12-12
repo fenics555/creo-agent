@@ -1,5 +1,8 @@
 ﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil, unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import claim_queue as cq
+
 SESS = os.path.join(os.path.expanduser("~"), ".cline", "data", "sessions")
 ALERT = r"D:\AI\log\urn\cline\LOOP_ALERT.txt"
 LOG = os.path.join(os.path.expanduser("~"), ".cline", "data", "logs", "code.log")
@@ -521,10 +524,19 @@ def launch_handover(key, prompt, pfile):
     # Этап 4: один старт на session_id (дедуп через журнал урны ДО всего), запуск только скрытно
     # (SKILL_python_hidden_run.md §3). Линчающий файл не найден — адресная строка INBOX + журнал.
     try:
+        try:
+            cq.put({"task_id": key, "session": key, "prompt": prompt, "file": pfile})
+        except FileExistsError:
+            return
+        claimed = cq.claim(key)
+        if claimed is None:
+            inbox_write("[ЭСТАФЕТА] key: %s — лимит поколений %d, dead-letter, пауза для владельца\n" % (key, cq.MAX_GENERATIONS), key)
+            return
         logj = {}
         if os.path.exists(HANDOVER_LOG):
             logj = json.load(open(HANDOVER_LOG, encoding="utf-8"))
         if key in logj:
+            cq.archive(claimed)
             return
         exe, ws = find_launcher()
         inbox_write("[ЭСТАФЕТА] dir: %s | файл: %s\n" % (ws, pfile), key)
@@ -539,6 +551,7 @@ def launch_handover(key, prompt, pfile):
             inbox_write("[ЭСТАФЕТА] key: %s — launcher не найден, нужна новая нога вручную\n" % key, key)
         logj[key] = time.strftime("%Y-%m-%d %H:%M:%S")
         json.dump(logj, open(HANDOVER_LOG, "w", encoding="utf-8"))
+        cq.archive(claimed)
     except Exception:
         pass
 

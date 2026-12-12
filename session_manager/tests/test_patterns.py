@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # ПРОГОН ВСЕХ ПРИЗНАКОВ сторожа на СЕБЕ (синтетические сессии)
 import sys, io
-sys.path.insert(0, r'D:\AI\tools\agent\loop_watch')
+sys.path.insert(0, r'D:\AI\tools\session_manager\core')
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 import loop_watch as LW
 
