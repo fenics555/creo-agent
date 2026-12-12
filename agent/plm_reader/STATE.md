@@ -1,7 +1,27 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
-> **Обновлено:** 12.12.2026 · **V234 (готовится)** · ТЕМА: вкладки /plm/ — правила IF…THEN и поисковик аналогов
+> **Обновлено:** 13.12.2026 · **V235** · ТЕМА: фоновый индексатор структурных подписей аналогов
+
+## ✅ V235 (13.12.2026): индекс структурных подписей аналогов (`plm_analog_sig`)
+- Миграция `7 → 8` (`_mig_7_to_8`, `plm_database.py`): `plm_analog_sig` (подпись по модели) +
+  `plm_analog_sig_terms` (перевёрнутый индекс термин→модель). Бэкап перед миграцией — в `db\backup\`
+  (файл `pre_migrate_<ts>_v7.db`), по канону `migrate()`. Данные заполняет только воркер.
+- `analog_index_worker.py`: CLI-воркер по канону `plm_db_worker` (состояние `.analog_worker.json`,
+  порции `--batch`, commit на порцию, инкрементность по `sig_hash`, `--rebuild`), безопасная
+  остановка (`stop_cb` / файл `.analog_worker.stop`), защита от двойного старта, `Z:` не обслуживает.
+  Команды: `status | run [--rebuild] [--db] [--batch N] | stop`.
+- `plm_web_api.py`: маршруты `/api/plm/analog/index/start` (POST), `/api/plm/analog/index/status` (GET),
+  `/api/plm/analog/index/stop` (POST); поток `plm-analog-index`; Контур 1 читает готовый индекс
+  (`source=index`), без индекса — фолбэк на прямой SQL (`source=sql`); веса/проценты не менялись.
+- `ui/plm/plm.js`: вкладка «Поисковик аналогов» — панель индекса (Пересчитать / Стоп + прогресс).
+- Приёмка: py_compile чист; `smoke_plm_reader.py` → SMOKE OK (гейты пересчитаны на 35 таблиц и v8);
+  тесты `test_v195_names` / `test_links_channels` / `test_schema_parity` (35/35) /
+  `test_analog_index_v235` — зелёные; APP_VERSION=V235, tool.json=V235, манифест пересобран.
+- База (13.12.2026, read-only): items 10801 строк / 9568 моделей; заполнено: dim_all 8033 моделей,
+  materials 8768, snapshots 9568, links 2366 родителей; `features` и `mass_props` — ПУСТЫ
+  (заполняет сканер; индекс это честно отражает).
+
 
 ## ✅ V234 (12.12.2026): две вкладки /plm/ — Конструктор правил + Поисковик аналогов
 - `ui/plm/index.html`: убран лишний `\n` в строке кнопок; добавлены кнопки `data-mode="rules"` и `data-mode="analogs"`.

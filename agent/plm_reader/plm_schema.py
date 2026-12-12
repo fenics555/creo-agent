@@ -186,4 +186,17 @@ CREATE VIRTUAL TABLE IF NOT EXISTS plm_search USING fts5(
 CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(item);
 CREATE INDEX IF NOT EXISTS ix_history_path ON history(path, model);
 
+-- 🔴 V235 (13.12.2026): КЭШ СТРУКТУРНЫХ ПОДПИСЕЙ КОНСТРУКТИВНЫХ АНАЛОГОВ.
+-- `plm_analog_sig` — по одной строке на модель: наборы признаков Контур 1 (features / dim_all /
+-- mass_props / materials / links) в каноническом порядке + хеш подписи для инкрементности.
+-- Заполняет ТОЛЬКО `analog_index_worker.py` (отдельный проход), миграция — лишь таблицы.
+-- `plm_analog_sig_terms` — перевёрнутый индекс «термин → модель» (быстрый отбор кандидатов).
+CREATE TABLE IF NOT EXISTS plm_analog_sig (
+  model TEXT PRIMARY KEY, n_feat INTEGER, n_dim INTEGER, n_mat INTEGER, n_link INTEGER,
+  mass_avg REAL, feat_json TEXT, dim_json TEXT, mat_json TEXT, link_json TEXT,
+  sig_hash TEXT, built_ts TEXT);
+CREATE INDEX IF NOT EXISTS ix_analog_sig_hash ON plm_analog_sig(sig_hash);
+CREATE TABLE IF NOT EXISTS plm_analog_sig_terms (kind TEXT, term TEXT, model TEXT);
+CREATE INDEX IF NOT EXISTS ix_analog_sig_terms_kind_term ON plm_analog_sig_terms(kind, term);
+
 """

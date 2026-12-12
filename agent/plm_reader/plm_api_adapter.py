@@ -483,6 +483,21 @@ def h_db_worker_run(cmd, api):
             'batch': batch, 'result': res}
 
 
+def h_analog_index_status(cmd, api):
+    w = _mod(api, 'analog_index_worker')
+    return w.status(_db_path(api))
+
+
+def h_analog_index_run(cmd, api):
+    w = _mod(api, 'analog_index_worker')
+    apply = bool(cmd.get('apply'))
+    batch = max(1, min(int(cmd.get('batch') or 400), 5000))
+    if not apply:
+        return {'ok': False, 'error': 'analog_index_run: нужен apply=true'}
+    res = w.run(_db_path(api), batch=batch, rebuild=bool(cmd.get('rebuild')))
+    return {'ok': True, 'apply': apply, 'batch': batch, 'result': res}
+
+
 def _scheduler():
     parent = os.path.dirname(HERE)
     if parent not in sys.path:
@@ -555,6 +570,12 @@ def build_api(base_dir=None, log=None):
             doc='превью-работник: A1/A2/B (apply=true для записи)', read=False,
             meta={'apply': 'true', 'phases': 'A1,A2,B|all', 'batch': 'число|300',
                   'urn': 'путь|пусто'})
+    # G. ИНДЕКСАТОР ПОДПИСЕЙ (V235): тот же движок, что CLI/HTTP/UI — единый источник
+    api.add('analog_index_status', h_analog_index_status,
+            doc='индекс аналогов: состояние и счётчики (read)')
+    api.add('analog_index_run', h_analog_index_run,
+            doc='индекс аналогов: пересчёт подписей (apply=true для записи)', read=False,
+            meta={'apply': 'true', 'batch': 'число|400', 'rebuild': 'bool'})
     api.add('schedule_list', h_schedule_list, doc='суточное расписание PLM (read)')
     api.add('schedule_run', h_schedule_run, doc='запустить задание расписания (apply)',
             read=False, meta={'id': 'sched-...', 'apply': 'true'})

@@ -66,7 +66,11 @@ sys.path.insert(0, HERE)
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 7          # ← версия схемы, которую ждёт ЭТОТ код
+SCHEMA_VERSION = 8          # ← версия схемы, которую ждёт ЭТОТ код
+                            # V235 (13.12.2026): 7 → 8 — `_mig_7_to_8`: кэш структурных подписей
+                            # аналогов `plm_analog_sig` + перевёрнутый индекс `plm_analog_sig_terms`.
+                            # Миграция создаёт ТОЛЬКО таблицы/индексы; заполнение — воркер
+                            # `analog_index_worker.py` (закон: данные — отдельным проходом).
                             # V226 (09.12.2026): 4 → 5 — `_mig_4_to_5`: таблица `media` (BLOB)
                             # становится ШТАТНОЙ миграцией (раньше жила только в SCHEMA/engine.connect,
                             # поэтому `migrate()` её не создавал и schema_version её не отражал).
@@ -125,6 +129,10 @@ SCHEMA = {
     # 🔴 V225: `media` — превью CAD в БД; ключ `path` общий с `snapshots`, каскад при удалении.
     "media":          ["id", "path", "model", "preview_blob", "preview_fmt", "size", "sha", "ts"],
     "occurrences":    ["parent", "child", "instance_path", "refset", "load_state", "qty", "transform", "source"],
+    # 🔴 V235: кэш структурных подписей аналогов (Контур 1) — пишет analog_index_worker.
+    "plm_analog_sig":       ["model", "n_feat", "n_dim", "n_mat", "n_link", "mass_avg",
+                             "feat_json", "dim_json", "mat_json", "link_json", "sig_hash", "built_ts"],
+    "plm_analog_sig_terms": ["kind", "term", "model"],
 }
 
 # Колонки, по которым должны быть индексы (связующие ключи между таблицами)
@@ -528,6 +536,31 @@ def _mig_6_to_7(con):
     con.commit()
 
 
+def _mig_7_to_8(con):
+    """V7 → V8 (V235, 13.12.2026): кэш структурных подписей конструктивных аналогов.
+
+    Создаёт `plm_analog_sig` (по одной строке на модель) и перевёрнутый индекс
+    `plm_analog_sig_terms` (термин → модель). Таблицы пустые: заполнение — ОТДЕЛЬНЫЙ проход
+    `analog_index_worker.py` (закон миграций: здесь только CREATE TABLE/INDEX). Идемпотентно.
+    """
+    cur = con.cursor()
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS plm_analog_sig ("
+        "model TEXT PRIMARY KEY, n_feat INTEGER, n_dim INTEGER, n_mat INTEGER, n_link INTEGER, "
+        "mass_avg REAL, feat_json TEXT, dim_json TEXT, mat_json TEXT, link_json TEXT, "
+        "sig_hash TEXT, built_ts TEXT)")
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS plm_analog_sig_terms (kind TEXT, term TEXT, model TEXT)")
+    for sql in ("CREATE INDEX IF NOT EXISTS ix_analog_sig_hash ON plm_analog_sig(sig_hash)",
+                "CREATE INDEX IF NOT EXISTS ix_analog_sig_terms_kind_term "
+                "ON plm_analog_sig_terms(kind, term)"):
+        try:
+            cur.execute(sql)
+        except sqlite3.Error:
+            pass
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
@@ -536,6 +569,7 @@ MIGRATIONS = [
     (4, _mig_4_to_5),           # 4 → 5   `media` (BLOB превью) — штатная миграция схемы
     (5, _mig_5_to_6),           # 5 → 6   P1: status/system/confidence + FTS5 plm_search
     (6, _mig_6_to_7),           # 6 → 7   P2: occurrences (instance_path/refset/load_state)
+    (7, _mig_7_to_8),           # 7 → 8   V235: plm_analog_sig + plm_analog_sig_terms
 ]
 
 

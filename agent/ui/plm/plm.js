@@ -672,6 +672,47 @@
       '<div class="cmp-controls"><input id="an-q" placeholder="запрос для эмбеддинга" style="width:300px">' +
       '<button class="btn" id="an-sem">Похожие по смыслу</button></div></div>' +
       '<div id="an-out"></div>';
+    $('content').insertAdjacentHTML('beforeend', '<div class="panel"><h3>Индекс структурных подписей (V235)</h3>' +
+      '<div class="cmp-controls"><button class="btn primary" id="an-idx">Пересчитать индекс</button>' +
+      '<button class="btn" id="an-idxstop">Стоп</button>' +
+      '<span id="an-idxstatus">—</span></div>' +
+      '<div class="sub">Воркер считает подписи по базе порциями; Контур 1 читает готовый индекс, без индекса — прямой SQL.</div></div>');
+    var idxTimer = null;
+    function idxPoll() {
+      if (idxTimer) { clearTimeout(idxTimer); idxTimer = null; }
+      api('/api/plm/analog/index/status').then(function (d) {
+        var badge = { running: 'идёт', stopping: 'остановка', done: 'готово',
+                      stopped: 'остановлено', error: 'ошибка', idle: 'свободно' }[d.status] || d.status;
+        var cnt = d.counts || {};
+        var pr = (d.progress ? ' · ' + esc(d.progress) : '') +
+                 ' · подписей ' + (cnt.sig_rows == null ? '—' : cnt.sig_rows) +
+                 ' из ' + (cnt.models_total == null ? '—' : cnt.models_total);
+        if (d.status === 'error' && d.error) {
+          $('an-idxstatus').innerHTML = '<b style="color:var(--warn)">ошибка: ' + esc(d.error) + '</b>';
+        } else {
+          $('an-idxstatus').innerHTML = '<b>' + esc(badge) + '</b>' + pr;
+        }
+        if (d.running || d.status === 'running' || d.status === 'stopping') {
+          idxTimer = setTimeout(idxPoll, 1200);
+        }
+      }).catch(function (e) {
+        $('an-idxstatus').innerHTML = '<b style="color:var(--warn)">' + esc(e.message || 'статус недоступен') + '</b>';
+      });
+    }
+    $('an-idx').onclick = function () {
+      api('/api/plm/analog/index/start', { method: 'POST', body: { apply: true } })
+        .then(function (d) {
+          toast(d.ok ? 'индекс запущен' : (d.error || 'не удалось'));
+          idxPoll();
+        })
+        .catch(function (e) { toast('индекс: ' + e.message); });
+    };
+    $('an-idxstop').onclick = function () {
+      api('/api/plm/analog/index/stop', { method: 'POST', body: {} })
+        .then(function () { toast('остановка запрошена'); idxPoll(); })
+        .catch(function (e) { toast(e.message); });
+    };
+    idxPoll();
     function ppath() {
       return '/api/plm/analog?model=' + encodeURIComponent($('an-model').value.trim()) + '&top=' + encodeURIComponent($('an-top').value || '10');
     }

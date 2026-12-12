@@ -1293,6 +1293,205 @@ def rules_run_rule(rule, model, root=None, limit=400):
 
 _AW = {"features": 0.30, "dims": 0.20, "mass": 0.15, "materials": 0.15, "links": 0.20}
 
+# ── V235: фоновый индексатор структурных подписей (Контур 1 читает готовый индекс) ──
+_IDX = {"status": "idle", "progress": "", "started": "", "finished": "", "error": "",
+        "cursor": 0, "total": 0, "changed": 0, "skipped": 0, "batch": 400, "rebuild": False}
+_IDX_LOCK = threading.Lock()
+_IDX_STOP = threading.Event()
+
+
+def _idx_update(**kw):
+    with _IDX_LOCK:
+        _IDX.update(kw)
+
+
+def _idx_counts():
+    try:
+        con = _con()
+        try:
+            return {
+                "models_total": con.execute(
+                    "SELECT COUNT(DISTINCT model) FROM snapshots "
+                    "WHERE model IS NOT NULL AND model<>''").fetchone()[0],
+                "sig_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig").fetchone()[0],
+                "terms_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0],
+            }
+        finally:
+            con.close()
+    except Exception as e:
+        return {"error": str(e)}
+
+
+def index_status():
+    out = dict(_IDX)
+    out["ok"] = True
+    out["running"] = bool(_RUN.get("analog") and _RUN["analog"].is_alive())
+    out["counts"] = _idx_counts()
+    try:
+        AI = _agent_mod("analog_index_worker")
+        st = AI.status(_db())
+        out["state_file"] = st.get("state") or {}
+    except Exception as e:
+        out["state_error"] = str(e)
+    return out
+
+
+def index_start(batch=400, rebuild=False):
+    if _network_db():
+        return {"ok": False, "error": "индексатор работает только с локальной базой (Z: не трогаем)"}
+    if _RUN.get("analog") and _RUN["analog"].is_alive():
+        return {"ok": False, "error": "индекс уже строится"}
+
+    def _run():
+        AI = _agent_mod("analog_index_worker")
+        _IDX_STOP.clear()
+        _idx_update(status="running", started=time.strftime("%Y-%m-%dT%H:%M:%S"), finished="",
+                    error="", cursor=0, total=0, changed=0, skipped=0,
+                    batch=int(batch), rebuild=bool(rebuild), progress="миграция схемы…")
+
+        def _prog(done, total, changed, skipped):
+            pct = int(done * 100 / total) if total else 0
+            _idx_update(cursor=done, total=total, changed=changed, skipped=skipped,
+                        progress="подписей %d/%d (%d%%)" % (done, total, pct))
+
+        try:
+            res = AI.run(str(LOCAL_DB), batch=int(batch), rebuild=bool(rebuild),
+                         progress_cb=_prog, stop_cb=_IDX_STOP.is_set)
+            if not res.get("ok"):
+                _idx_update(status="error", error=str(res.get("error") or ""),
+                            finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                return
+            st = "stopped" if res.get("stopped") else "done"
+            _idx_update(status=st, finished=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                        progress="готово" if st == "done" else "остановлено")
+            _home("PLM", "ACTION", "analog_index_done",
+                  "models=%s written=%s updated=%s skipped=%s" % (
+                      res.get("models"), res.get("written"), res.get("updated"), res.get("skipped")))
+        except BaseException as e:
+            import traceback
+            try:
+                (LOCAL_DB.parent / "analog_index_error.log").write_text(
+                    traceback.format_exc(), encoding="utf-8")
+            except OSError:
+                pass
+            _idx_update(status="error", error=str(e),
+                        finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
+
+    t = threading.Thread(target=_run, daemon=True, name="plm-analog-index")
+    _RUN["analog"] = t
+    t.start()
+    _home("PLM", "ACTION", "analog_index_start",
+          "batch=%s rebuild=%s" % (int(batch), bool(rebuild)), path="/api/plm/analog/index/start")
+    return {"ok": True, "msg": "индекс запущен (локальная база)",
+            "batch": int(batch), "rebuild": bool(rebuild)}
+
+
+def index_stop():
+    AI = _agent_mod("analog_index_worker")
+    if not (_RUN.get("analog") and _RUN["analog"].is_alive()):
+        return AI.request_stop(_db())
+    _IDX_STOP.set()
+    _idx_update(status="stopping")
+    _home("PLM", "ACTION", "analog_index_stop", "stop requested", path="/api/plm/analog/index/stop")
+    return {"ok": True, "msg": "остановка запрошена (сработает на границе порции)"}
+
+
+def _sig_sets(row):
+    """Наборы подписи из кэша `plm_analog_sig` (JSON) — тот же смысл, что у Контур 1."""
+    try:
+        feats = set(json.loads(row["feat_json"] or "[]"))
+        dims = {round(float(x), 3) for x in json.loads(row["dim_json"] or "[]")}
+        mats = set(json.loads(row["mat_json"] or "[]"))
+        links = set(json.loads(row["link_json"] or "[]"))
+    except (ValueError, TypeError):
+        return None
+    return feats, dims, row["mass_avg"], mats, links
+
+
+def _score_parts(bF, bD, bM, bMat, bL, f, d, ms, mt, lk):
+    parts, reasons = [], []
+    if bF and f:
+        j = len(bF & f) / float(len(bF | f))
+        parts.append(_AW["features"] * j)
+        if bF & f:
+            reasons.append("features: %s" % ", ".join(sorted(bF & f)[:6]))
+    if bD and d:
+        j = len(bD & d) / float(len(bD | d))
+        parts.append(_AW["dims"] * j)
+        if bD & d:
+            reasons.append("dim_all: %d общих размеров" % len(bD & d))
+    if bM and ms:
+        close = 1.0 - abs(float(bM) - float(ms)) / max(float(bM), float(ms))
+        parts.append(_AW["mass"] * max(0.0, close))
+        if close >= 0.9:
+            reasons.append("масса %.3f vs %.3f" % (float(bM), float(ms)))
+    if bMat and mt and (bMat & mt):
+        parts.append(_AW["materials"])
+        reasons.append("материал: %s" % ", ".join(sorted(bMat & mt)[:3]))
+    if bL and lk:
+        j = len(bL & lk) / float(max(len(bL), len(lk)))
+        parts.append(_AW["links"] * j)
+        if bL & lk:
+            reasons.append("links-окружение: %d общих" % len(bL & lk))
+    return round(sum(parts) * 100, 1), "; ".join(reasons) or "—"
+
+
+def _analog_indexed(con, canon, sig, top):
+    """Контур 1 по предрасчитанному индексу V235 (кандидаты — по перевёрнутому индексу терминов)."""
+    bF, bD, bM, bMat, bL = _sig_sets(sig)
+    cand, seen = [], set()
+    for kind, terms in (("feat", sorted(bF)), ("dim", sorted(str(x) for x in bD)),
+                        ("mat", sorted(bMat)), ("link", sorted(bL))):
+        if not terms:
+            continue
+        q = ("SELECT DISTINCT model FROM plm_analog_sig_terms WHERE kind=? AND term IN (%s) AND model<>?"
+             % ",".join("?" * len(terms)))
+        for r in con.execute(q, (kind,) + tuple(terms) + (canon,)):
+            if r[0] and r[0] not in seen:
+                seen.add(r[0])
+                cand.append(r[0])
+    out = []
+    for m in sorted(cand)[:400]:
+        row = con.execute("SELECT * FROM plm_analog_sig WHERE model=?", (m,)).fetchone()
+        s = _sig_sets(row)
+        if not s:
+            continue
+        pct, reason = _score_parts(bF, bD, bM, bMat, bL, *s)
+        if pct > 0:
+            out.append({"model": m, "pct": pct, "reason": reason})
+    out.sort(key=lambda x: -x["pct"])
+    return {"ok": True, "model": canon, "top": top, "source": "index", "results": out[:top]}
+
+
+def _analog_sql(con, canon, top):
+    """Фолбэк Контур 1: прямой SQL по базовым таблицам, если индекс ещё не построен."""
+
+    def sets(m):
+        feats = {r[0] for r in con.execute("SELECT DISTINCT typename FROM features WHERE model=?", (m,)) if r[0]}
+        dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]}
+        mass = con.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (m,)).fetchone()[0]
+        mats = {r[0] for r in con.execute("SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (m,)) if r[0]}
+        links = {r[0] for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (m,)) if r[0]}
+        links |= {r[0] for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (m,)) if r[0]}
+        return feats, dims, mass, mats, links
+
+    bF, bD, bM, bMat, bL = sets(canon)
+    cand = set()
+    for r in con.execute("SELECT DISTINCT model FROM features WHERE model<>? AND typename IN (SELECT DISTINCT typename FROM features WHERE model=?)", (canon, canon)).fetchall():
+        cand.add(r[0])
+    for r in con.execute("SELECT DISTINCT model FROM materials WHERE model<>? AND name IN (SELECT DISTINCT name FROM materials WHERE model=?)", (canon, canon)).fetchall():
+        cand.add(r[0])
+    for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=? UNION SELECT DISTINCT parent FROM links WHERE child=?", (canon, canon)).fetchall():
+        cand.add(r[0])
+
+    out = []
+    for m in sorted(cand)[:400]:
+        pct, reason = _score_parts(bF, bD, bM, bMat, bL, *sets(m))
+        if pct > 0:
+            out.append({"model": m, "pct": pct, "reason": reason})
+    out.sort(key=lambda x: -x["pct"])
+    return {"ok": True, "model": canon, "top": top, "source": "sql", "results": out[:top]}
+
 
 def analog_structural(model, top=10):
     raw = str(model or "").strip()
@@ -1306,57 +1505,10 @@ def analog_structural(model, top=10):
         if not base:
             return {"ok": False, "error": "модель не найдена в базе: %s" % raw}, 404
         canon = base["model"]
-
-        def sets(m):
-            feats = {r[0] for r in con.execute("SELECT DISTINCT typename FROM features WHERE model=?", (m,)) if r[0]}
-            dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]}
-            mass = con.execute("SELECT AVG(value) FROM mass_props WHERE model=?", (m,)).fetchone()[0]
-            mats = {r[0] for r in con.execute("SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (m,)) if r[0]}
-            links = {r[0] for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (m,)) if r[0]}
-            links |= {r[0] for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (m,)) if r[0]}
-            return feats, dims, mass, mats, links
-
-        bF, bD, bM, bMat, bL = sets(canon)
-        cand = set()
-        for r in con.execute("SELECT DISTINCT model FROM features WHERE model<>? AND typename IN (SELECT DISTINCT typename FROM features WHERE model=?)", (canon, canon)).fetchall():
-            cand.add(r[0])
-        for r in con.execute("SELECT DISTINCT model FROM materials WHERE model<>? AND name IN (SELECT DISTINCT name FROM materials WHERE model=?)", (canon, canon)).fetchall():
-            cand.add(r[0])
-        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=? UNION SELECT DISTINCT parent FROM links WHERE child=?", (canon, canon)).fetchall():
-            cand.add(r[0])
-
-        out = []
-        for m in sorted(cand)[:400]:
-            f, d, ms, mt, lk = sets(m)
-            parts, reasons = [], []
-            if bF and f:
-                j = len(bF & f) / float(len(bF | f))
-                parts.append(_AW["features"] * j)
-                if bF & f:
-                    reasons.append("features: %s" % ", ".join(sorted(bF & f)[:6]))
-            if bD and d:
-                j = len(bD & d) / float(len(bD | d))
-                parts.append(_AW["dims"] * j)
-                if bD & d:
-                    reasons.append("dim_all: %d общих размеров" % len(bD & d))
-            if bM and ms:
-                close = 1.0 - abs(float(bM) - float(ms)) / max(float(bM), float(ms))
-                parts.append(_AW["mass"] * max(0.0, close))
-                if close >= 0.9:
-                    reasons.append("масса %.3f vs %.3f" % (float(bM), float(ms)))
-            if bMat and mt and (bMat & mt):
-                parts.append(_AW["materials"])
-                reasons.append("материал: %s" % ", ".join(sorted(bMat & mt)[:3]))
-            if bL and lk:
-                j = len(bL & lk) / float(max(len(bL), len(lk)))
-                parts.append(_AW["links"] * j)
-                if bL & lk:
-                    reasons.append("links-окружение: %d общих" % len(bL & lk))
-            pct = round(sum(parts) * 100, 1)
-            if pct > 0:
-                out.append({"model": m, "pct": pct, "reason": "; ".join(reasons) or "—"})
-        out.sort(key=lambda x: -x["pct"])
-        return {"ok": True, "model": canon, "top": int(top), "results": out[:int(top)]}, 200
+        sig = con.execute("SELECT * FROM plm_analog_sig WHERE model=?", (canon,)).fetchone()
+        if sig is not None:
+            return _analog_indexed(con, canon, sig, int(top)), 200
+        return _analog_sql(con, canon, int(top)), 200
     finally:
         con.close()
 
@@ -1479,6 +1631,8 @@ def handle_get(handler, p, qs):
             q = (qs.get("q") or [""])[0]
             top = int((qs.get("top") or ["10"])[0] or 10)
             return auth.json_response(handler, analog_semantic(model, q, top))
+        if p == "/api/plm/analog/index/status":
+            return auth.json_response(handler, index_status())
         if p == "/api/plm/process/status":
             return auth.json_response(handler, process_status())
         if p == "/api/plm/schedule":
@@ -1513,6 +1667,10 @@ def handle_post(handler, p, body):
         return auth.json_response(handler, process_status())
     if p == "/api/plm/process/stop":
         return auth.json_response(handler, process_stop())
+    if p == "/api/plm/analog/index/start":
+        return auth.json_response(handler, index_start(data.get("batch") or 400, bool(data.get("rebuild"))))
+    if p == "/api/plm/analog/index/stop":
+        return auth.json_response(handler, index_stop())
     if p == "/api/plm/query":
         return auth.json_response(handler, query(data.get("filters") or data))
     if p == "/api/plm/compare":
