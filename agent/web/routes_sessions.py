@@ -1,0 +1,68 @@
+# -*- coding: utf-8 -*-
+r"""routes_sessions.py — читатель реестра живых окон для компактного виджета витрины.
+
+Только чтение: реестр пишет сторож (моно-писатель, CORE\\SKILL_core_watchdog_inbox.md §1.1);
+зоны берутся из key_rule.json (дом чисел). Витрина ничего не пишет и lock не трогает.
+"""
+import json
+
+from web import auth
+
+REGISTRY = r"D:\AI\log\urn\cline\sessions_registry.json"
+KEY_RULE = r"D:\AI\tools\session_manager\config\key_rule.json"
+
+
+def _band(bands, limit):
+    key = "ge_262144" if limit and limit >= 262144 else "le_131072"
+    return bands.get(key) or bands.get("counter_fallback") or {}
+
+
+def handle_get(handler, p, qs):
+    if p != "/api/sessions":
+        return False
+    try:
+        doc = json.load(open(REGISTRY, encoding="utf-8")) or {}
+    except Exception as e:  # noqa: BLE001
+        return auth.json_response(handler, {"ok": False, "error": "реестр не прочитан: %s" % e}, 500)
+    try:
+        rule = json.load(open(KEY_RULE, encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001
+        rule = {}
+    bands = rule.get("bands") or {}
+    base = _band(bands, 262144) or {"downshift": 90, "stop": 95}
+    items = []
+    for e in doc.get("entries") or []:
+        limit = int(e.get("limit") or 0)
+        b = _band(bands, limit) or base
+        pct = int(e.get("pct") or 0)
+        down = int(b.get("downshift") or 90)
+        stop = int(b.get("stop") or 95)
+        color = "red" if pct >= stop else ("yellow" if pct >= down else "green")
+        f = e.get("forecast") or {}
+        items.append({
+            "sid": e.get("sid", ""),
+            "instance": e.get("instance") or e.get("canon") or "",
+            "kind": e.get("kind", ""),
+            "status": e.get("status", ""),
+            "pct": pct,
+            "color": color,
+            "rate": e.get("rate", 0),
+            "steps_to_downshift": f.get("steps_to_downshift"),
+            "steps_to_stop": f.get("steps_to_stop"),
+            "protection": e.get("protection") or "нет данных",
+            "last_seen": e.get("last_seen", ""),
+        })
+    items.sort(key=lambda x: (-x["pct"], x["sid"]))
+    return auth.json_response(handler, {"ok": True, "written_at": doc.get("written_at", ""),
+                                        "count": len(items),
+                                        "thresholds": {"downshift": int(base.get("downshift") or 90),
+                                                       "stop": int(base.get("stop") or 95)},
+                                        "items": items})
+
+
+def handle_post(handler, p, b):
+    return False
+
+
+def handle_delete(handler, p, b):
+    return False

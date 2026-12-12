@@ -22,6 +22,7 @@ from web import routes_chat
 from web import routes_diag
 from web import routes_omni
 from web import routes_plm
+from web import routes_sessions
 
 # Единственный источник контракта — таблицы ROUTES_GET / ROUTES_POST ниже: путь → (уровень, владелец).
 # Уровни: public / token / admin / role (role — проверку делает сам роутер: личный ключ, роль,
@@ -32,7 +33,8 @@ ALIASES_GET = {"/api/health": "/health"}
 # К-3 снят на Этапе 4: каскад роутеров и catch-all больше не работают. Каждый путь
 # записан в таблице один раз: (уровень, владелец). Владелец — native-обработчик реестра
 # (static/health/contract/checks) или модуль-роутер из MODS, вызываемый ЯВНО по таблице.
-MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": routes_diag}
+MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": routes_diag,
+        "sessions": routes_sessions}
 
 # UP-017.2 (leg11, шаг 2): native-владелец "subprograms" — 5 ручек реестра по эталону
 # frame_reference.json (html_page.proposed_registry_routes), в фактическом формате записи
@@ -77,6 +79,7 @@ ROUTES_GET = {
     "/plm/*": ("public", "plm"),
     "/api/plm/*": ("token", "plm"),
     "/api/diag/*": ("token", "diag"),
+    "/api/sessions": ("token", "sessions"),
     "/graph": ("public", "plm"),
     "/map": ("public", "plm"),
     "/map/data": ("public", "plm"),

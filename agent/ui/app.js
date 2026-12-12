@@ -322,7 +322,7 @@ function setTab(tabId) {
   document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('active'); });
   var scr = $('screen-' + tabId);
   if (scr) scr.classList.add('active');
-  if (tabId === 'overview') { loadStatus(); loadPrograms(true); loadTools(); refreshSpark(); }
+  if (tabId === 'overview') { loadStatus(); loadPrograms(true); loadTools(); refreshSpark(); loadSessions(); }
   if (tabId === 'tools') loadTools();
   if (tabId === 'programs') loadPrograms();
   if (tabId === 'people') loadPeople();
@@ -741,6 +741,28 @@ function loadPrograms(brief) {
   }, function (e) {
     var box = $('programs-list');
     if (box) box.innerHTML = '<div class="empty">' + esc(e.error || 'программы не прочитаны') + '</div>';
+  });
+}
+function loadSessions() {
+  var box = $('ov-sessions');
+  if (!box) return;
+  api('/api/sessions', null, function (d) {
+    var items = d.items || [];
+    var cnt = $('ov-sessions-count');
+    if (cnt) cnt.textContent = 'окон: ' + items.length;
+    box.innerHTML = items.map(function (s) {
+      var cls = s.color === 'red' ? 'danger' : (s.color === 'yellow' ? 'warn' : '');
+      var bc = s.color === 'red' ? 'err' : (s.color === 'yellow' ? 'warn' : 'ok');
+      var pr = (s.steps_to_downshift === null || s.steps_to_downshift === undefined) ? '—' : s.steps_to_downshift;
+      return '<div class="item"><div class="grow"><div class="name">' + esc(s.sid) +
+        '</div><div class="d">' + esc(s.instance || '—') + ' · ' + esc(s.status || '—') +
+        ' · до 90%: ' + pr + ' шагов</div></div>' +
+        '<span class="mini-ctx ' + cls + '"><i style="width:' + Math.min(100, s.pct) + '%"></i></span>' +
+        '<span class="badge ' + bc + '">' + s.pct + '%</span>' +
+        '<span class="badge">защита: ' + esc(s.protection || 'нет данных') + '</span></div>';
+    }).join('') || '<div class="empty">реестр пуст</div>';
+  }, function (e) {
+    box.innerHTML = '<div class="empty">' + esc(e.error || 'реестр не прочитан') + '</div>';
   });
 }
 function fillProgramGroupFilter() {
@@ -1760,6 +1782,7 @@ function showApp() {
   loadTools();
   loadModels();
   refreshSpark();
+  loadSessions();
   setTab('chat');
   var ci = $('chat-input'); if (ci) ci.focus();
   if (!$('chat-msgs').children.length) chatAdd('Здравствуйте. Спросите агента.', false);
