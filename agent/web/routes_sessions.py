@@ -57,9 +57,11 @@ def handle_get(handler, p, qs):
             "protection": e.get("protection") or "нет данных",
             "last_seen": e.get("last_seen", ""),
         })
-    items.sort(key=lambda x: (-x["pct"], x["sid"]))
+    active = [i for i in items if i["status"] == "active"]
+    items.sort(key=lambda x: (x["status"] != "active", -x["pct"], x["sid"]))
     return auth.json_response(handler, {"ok": True, "written_at": doc.get("written_at", ""),
-                                        "count": len(items), "shown": min(n, len(items)),
+                                        "count": len(items), "active": len(active),
+                                        "shown": min(n, len(items)),
                                         "thresholds": {"downshift": int(base.get("downshift") or 90),
                                                        "stop": int(base.get("stop") or 95)},
                                         "items": items[:n]})

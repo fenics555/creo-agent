@@ -749,7 +749,7 @@ function loadSessions() {
   api('/api/sessions', null, function (d) {
     var items = d.items || [];
     var cnt = $('ov-sessions-count');
-    if (cnt) cnt.textContent = 'окон: ' + d.count + ' (показаны ' + (d.shown || items.length) + ')';
+    if (cnt) cnt.textContent = 'активных: ' + (d.active || 0) + ' из ' + d.count + ' (показаны ' + (d.shown || items.length) + ')';
     box.innerHTML = items.map(function (s) {
       var cls = s.color === 'red' ? 'danger' : (s.color === 'yellow' ? 'warn' : '');
       var bc = s.color === 'red' ? 'err' : (s.color === 'yellow' ? 'warn' : 'ok');
