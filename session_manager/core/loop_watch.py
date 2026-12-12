@@ -1,4 +1,4 @@
-﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil, unicodedata
+﻿import json, glob, os, time, sys, hashlib, re, datetime, urllib.request, urllib.error, sqlite3, subprocess, shutil, unicodedata, traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import claim_queue as cq
@@ -31,6 +31,7 @@ BACKEND_PROBES = (
 POLL_SEC = 4
 STALL_SEC = 110
 RECENT_SEC = 300
+ACTIVE_SEC = 600
 SPIKE_BYTES = 65536
 PROBE_TIMEOUT = 1.5
 # PLAN_LOOP_WATCH_UPGRADE Этап 1–2 (08.12.2026): Kilo-контур, строго mode=ro.
@@ -133,6 +134,7 @@ STALL_ENABLED = "--stall" in sys.argv
 SPIKE_ENABLED = "--spike" in sys.argv
 STALL_SEC = int(arg("--stall-sec", STALL_SEC))
 RECENT_SEC = int(arg("--recent-sec", RECENT_SEC))
+ACTIVE_SEC = int(arg("--active-sec", ACTIVE_SEC))
 SPIKE_BYTES = int(arg("--spike-bytes", SPIKE_BYTES))
 PREV_SIZE = arg("--prev-size")
 PROBE_REACHABLE = arg("--probe-reachable")
@@ -546,6 +548,17 @@ def journal_add(key):
     return logj
 
 
+def except_log(where, e):
+    # Живой тест 12.12.2026: молчаливый except pass = потерянная причина отказа.
+    tb = traceback.format_exc()
+    try:
+        if _HL is not None:
+            _HL.emit("SYS", "ERROR", "loop_watch", "except", "%s: %s" % (where, tb))
+    except Exception:  # noqa: BLE001
+        pass
+    inbox_write("[ИСКЛЮЧЕНИЕ] %s: %s\n" % (where, tb.strip().splitlines()[-1] if tb.strip() else e), None)
+
+
 def build_uri(conf, sid):
     # 12.12.2026 (проба D:\AI\PROBA\sm_uri_coldstart_probe.py): HKCR vscode: -> обработчик
     # kilocode.kilo-code; windowId=_blank = новое чистое окно (cold-start), а не переиспользование.
@@ -573,6 +586,24 @@ def first_prompt_of(text):
     return ""
 
 
+def cli_open(c, prompt, title, dry=None):
+    # Вариант A (владелец, 12.12.2026): чистый новый чат через CLI run; без cli — фолбэк на URI.
+    cli = c.get("cli")
+    if not cli or not prompt:
+        return None
+    exe = cli if os.path.isabs(cli) else shutil.which(cli)
+    if not exe or not os.path.exists(exe):
+        return None
+    if dry:
+        return "cli-dry-run"
+    ws = c.get("workspace") or r"D:\AI"
+    try:
+        subprocess.Popen([exe, "run", prompt, "--dir", ws, "--title", title, "--auto"], creationflags=CREATE)
+        return "cli-opened"
+    except Exception as e:  # noqa: BLE001
+        return "error: %s" % e
+
+
 def launch_handover(key, prompt, pfile, dry=None, conf=None):
     # Этап 3 (12.12.2026): готовая пара = ESTAFETA_<ТЕМА>.md с точным session= + ACK-задача в
     # claim_queue. Дедуп по журналу урны ДО всего; generation <= 3, иначе dead-letter + пауза.
@@ -597,8 +628,8 @@ def launch_handover(key, prompt, pfile, dry=None, conf=None):
         return None
     uri = build_uri(c, key)
     inbox_write("[ЭСТАФЕТА] URI: %s | gen %d | файл: %s\n" % (uri, gen, os.path.basename(pfile)), key)
-    res = uri_open(uri, dry)
-    if res != "dry-run" and not res.startswith("opened"):
+    res = cli_open(c, prompt, os.path.basename(pfile), dry) or uri_open(uri, dry)
+    if res not in ("dry-run", "cli-dry-run") and not res.endswith("opened"):
         exe, ws = find_launcher()
         try:
             if exe:
@@ -625,7 +656,7 @@ def scan_ready_pairs(dry=None, conf=None, estafeta_dir=None):
             text = open(p, encoding="utf-8").read()
         except Exception:
             continue
-        m = re.search(r"session=([\w]+)", text) or re.search(r"\bses_[\w]+\b", text)
+        m = re.search(r"session=([\w]+)", text) or re.search(r"(\bses_[\w]+\b)", text)
         if not m:
             continue
         sid = m.group(1)
@@ -929,7 +960,7 @@ def check_ack(last):
             text = open(p, encoding="utf-8").read()
         except Exception:
             continue
-        m = re.search(r"session=([\w]+)", text) or re.search(r"\bses_[\w]+\b", text)
+        m = re.search(r"session=([\w]+)", text) or re.search(r"(\bses_[\w]+\b)", text)
         sid = m.group(1) if m else None
         fname = os.path.basename(p)
         key = "ack|" + fname
@@ -1168,7 +1199,7 @@ def kilo_pass(last):
             zone = "СТОП" if pct > b["stop"] else "downshift"
             reg[sid]["zone"] = zone
             once(state, "root|" + sid, pct, "[ОКНО %d%% | Задача: %s | dir: %s | %s]" % (pct, title or sid, directory, zone), sid)
-            if zone == "СТОП" and handover_enabled():
+            if zone == "СТОП" and handover_enabled() and upd >= now - ACTIVE_SEC * 1000:
                 pfile, prompt = estafeta_prompt()
                 if prompt:
                     launch_handover(sid, prompt, pfile)
@@ -1191,8 +1222,8 @@ def kilo_pass(last):
         check_ack(last)
         if handover_enabled():
             scan_ready_pairs()
-    except Exception:
-        pass
+    except Exception as e:
+        except_log("kilo_pass", e)
 
 def cline_context():
     try:
