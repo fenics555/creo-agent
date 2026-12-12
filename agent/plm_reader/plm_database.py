@@ -553,7 +553,10 @@ def _mig_7_to_8(con):
         "CREATE TABLE IF NOT EXISTS plm_analog_sig_terms (kind TEXT, term TEXT, model TEXT)")
     for sql in ("CREATE INDEX IF NOT EXISTS ix_analog_sig_hash ON plm_analog_sig(sig_hash)",
                 "CREATE INDEX IF NOT EXISTS ix_analog_sig_terms_kind_term "
-                "ON plm_analog_sig_terms(kind, term)"):
+                "ON plm_analog_sig_terms(kind, term)",
+                "CREATE INDEX IF NOT EXISTS ix_feat_model ON features(model)",
+                "CREATE INDEX IF NOT EXISTS ix_dima_model ON dim_all(model)",
+                "CREATE INDEX IF NOT EXISTS ix_mass_model ON mass_props(model)"):
         try:
             cur.execute(sql)
         except sqlite3.Error:

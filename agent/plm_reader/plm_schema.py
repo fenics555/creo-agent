@@ -198,5 +198,10 @@ CREATE TABLE IF NOT EXISTS plm_analog_sig (
 CREATE INDEX IF NOT EXISTS ix_analog_sig_hash ON plm_analog_sig(sig_hash);
 CREATE TABLE IF NOT EXISTS plm_analog_sig_terms (kind TEXT, term TEXT, model TEXT);
 CREATE INDEX IF NOT EXISTS ix_analog_sig_terms_kind_term ON plm_analog_sig_terms(kind, term);
+-- V235: индексы по `model` для прохода воркера (по канону V171: без индекса — полный скан на
+-- каждую модель; `materials` уже имел `ix_mat_model`, `links` — `ix_links_parent_child`).
+CREATE INDEX IF NOT EXISTS ix_feat_model ON features(model);
+CREATE INDEX IF NOT EXISTS ix_dima_model ON dim_all(model);
+CREATE INDEX IF NOT EXISTS ix_mass_model ON mass_props(model);
 
 """
