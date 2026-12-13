@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import urllib.request
 
@@ -30,14 +31,31 @@ def _load(name, parent=False):
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             return mod
+    for sp in sys.path:
+        path = os.path.join(sp, name + ".py")
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location(name + "_bridge", path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
     raise ImportError("module not found: %s" % name)
 
 def _doc_rules(doc):
     return doc if isinstance(doc, dict) else {}
 
+def _static_attr(name, attr, parent=True):
+    """Статическое чтение константы модуля без exec (side-effect-free инспекция маршрутов)."""
+    roots = [os.path.abspath(os.path.join(HERE, ".."))] if parent else [HERE]
+    for root in roots:
+        path = os.path.join(root, name + ".py")
+        if os.path.isfile(path):
+            m = re.search(r"^%s\s*=\s*[\"']([^\"']*)" % attr, open(path, encoding="utf-8", errors="replace").read(), re.M)
+            return m.group(1) if m else ""
+    return ""
+
 def rules_list(paths=None, doc=None, stats=None, engine=None, errors=None):
     paths = paths or default_paths()
-    engine_obj = engine or _load("rules_engine")
+    engine_obj = engine or _load("rules_engine", parent=True)
     if doc is None:
         doc, err = engine_obj.load()
         if err:
@@ -55,13 +73,13 @@ def rules_list(paths=None, doc=None, stats=None, engine=None, errors=None):
     return out
 
 def rules_preview(rule, engine=None, errors=None):
-    engine_obj = engine or _load("rules_engine")
+    engine_obj = engine or _load("rules_engine", parent=True)
     errs = errors if errors is not None else engine_obj.validate({"schema": engine_obj.SCHEMA_VERSION, "rules": [rule]})
     return {"ok": True, "text": engine_obj.to_text(rule), "errors": errs or []}
 
 def rules_check(paths=None, doc=None, engine=None, validate_func=None):
     paths = paths or default_paths()
-    engine_obj = engine or _load("rules_engine")
+    engine_obj = engine or _load("rules_engine", parent=True)
     if doc is None:
         doc, err = engine_obj.load()
         if err:
@@ -124,7 +142,7 @@ def analog_index(action, paths=None, batch=400, rebuild=False, apply=False, stat
     res.setdefault("action", action)
     return res
 
-def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop_files=None, rules_doc=None, processes=None, mapping_ok=None):
+def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop_files=None, rules_doc=None, processes=None, mapping_ok=None, token=None):
     paths = paths or default_paths()
     checks = {}
     issues = []
@@ -136,11 +154,10 @@ def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop
 
     if mapping_ok is None:
         try:
-            nav = _load("plm_nav_api", parent=True)
-            mapping_ok = str(getattr(nav, "PREVIEW_HTTP", "")).rstrip("/") == str(paths.get("plm_base", "")).rstrip("/")
+            mapping_ok = _static_attr("plm_nav_api", "PREVIEW_HTTP") == str(paths.get("plm_base", "")).rstrip("/")
         except Exception:
             mapping_ok = False
-    probe = http_probe or _http_probe
+    probe = http_probe or (lambda url: _http_probe(url, token))
     for name, url in (("proxy_vitrine", paths.get("vitrine_base", "") + paths.get("probe_path", "/api/plm/process/status")),
                       ("proxy_plm", paths.get("plm_base", "") + paths.get("probe_path", "/api/plm/process/status"))):
         try:
@@ -194,16 +211,20 @@ def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop
 
     return {"ok": not issues, "checks": checks, "issues": sorted(issues), "processes": processes or []}
 
-def _http_probe(url):
+def _http_probe(url, token=None):
     try:
-        with urllib.request.urlopen(url, timeout=3) as r:
+        req = urllib.request.Request(url)
+        if token:
+            req.add_header("X-Token", token)
+        with urllib.request.urlopen(req, timeout=3) as r:
             code = r.getcode()
             body = r.read().decode("utf-8", "replace")
             try:
                 data = json.loads(body)
             except Exception:
                 data = {"text": body}
-            return {"ok": bool(data.get("ok")) and code < 400, "url": url, "code": code, "value": data}
+            data_ok = bool(data.get("ok")) if isinstance(data, dict) and "ok" in data else code < 400
+            return {"ok": data_ok and code < 400, "url": url, "code": code, "value": data}
     except Exception as exc:
         return {"ok": False, "url": url, "error": str(exc)}
 
@@ -261,7 +282,9 @@ def run_cli(argv=None, stdout=None, paths=None, funcs=None):
         out.write(str(result.get("csv")))
     else:
         out.write(_human(cmd, result) + "\n")
-    return out.getvalue()
+    if hasattr(out, "getvalue"):
+        return out.getvalue()
+    return result
 
 def _human(cmd, result):
     if not result.get("ok"):

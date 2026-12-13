@@ -53,10 +53,13 @@ def run(argv=None, stdout=None, paths=None):
         out.write(json.dumps(result, ensure_ascii=False) + "\n")
     else:
         out.write(session_engine.format_text(a.command, result, p) + "\n")
-    return out.getvalue()
+    if hasattr(out, "getvalue"):
+        return out.getvalue()
+    return result
 
 def main(argv=None):
-    return run(argv)
+    r = run(argv)
+    return 0 if isinstance(r, str) or (isinstance(r, dict) and r.get("ok")) else 1
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

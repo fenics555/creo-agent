@@ -534,7 +534,8 @@ def main(argv=None):
         pass
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in BRIDGE_COMMANDS:
-        return plm_bridges.run_cli(argv)
+        r = plm_bridges.run_cli(argv)
+        return 0 if isinstance(r, str) or (isinstance(r, dict) and r.get("ok")) else 1
     ap = argparse.ArgumentParser(description=APP_TITLE)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--health", action="store_true")
@@ -719,6 +720,7 @@ from plm_paths_window import (
 )
 
 if __name__ == "__main__":
-    main()
+    _r = main()
+    sys.exit(_r if isinstance(_r, int) else 0)
 
 

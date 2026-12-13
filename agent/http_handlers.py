@@ -72,7 +72,10 @@ class Hd(BaseHTTPRequestHandler):
         try:
           return json.loads(s.replace('\\"', '"'))
         except Exception:
+          self._bad_json = bool(raw.strip())
           return {}
+      self._bad_json = bool(raw.strip())
+      return {}
 
   def _home_begin(self):
     try:
@@ -105,6 +108,8 @@ class Hd(BaseHTTPRequestHandler):
       from web import router_proxy
       return router_proxy.handle(self, self.path, "POST", raw)
     b = self._body()
+    if getattr(self, "_bad_json", False):
+      return auth.json_response(self, {"ok": False, "error": "bad json"}, 400)
     registry.dispatch_post(self, p, b)
 
   def do_DELETE(self):
