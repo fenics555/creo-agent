@@ -6,11 +6,20 @@ r"""routes_sessions.py — читатель реестра живых окон �
 """
 import datetime
 import json
+import os
+import sys
 
 from web import auth
 
 REGISTRY = r"D:\AI\log\urn\cline\sessions_registry.json"
 KEY_RULE = r"D:\AI\tools\session_manager\config\key_rule.json"
+
+def _self_diag():
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "session_manager"))
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    import self_diag
+    return self_diag
 DEFAULT_FILTER = "active24"
 SCOPE_24H = 24
 
@@ -29,6 +38,11 @@ def _band(bands, limit):
 
 
 def handle_get(handler, p, qs):
+    if p == "/api/sessions/health":
+        try:
+            return auth.json_response(handler, _self_diag().health())
+        except Exception as exc:
+            return auth.json_response(handler, {"ok": False, "error": "self_diag: %s" % exc}, 500)
     if p != "/api/sessions":
         return False
     try:

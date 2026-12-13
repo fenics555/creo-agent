@@ -1571,6 +1571,9 @@ def analog_semantic(model, q="", top=10):
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
+        if p == "/api/plm/health":
+            import plm_bridges as _bridges
+            return auth.json_response(handler, _bridges.health())
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
         if p == "/api/plm/search":

@@ -523,12 +523,21 @@ full_tree_lines = eng.full_tree_lines  # реэкспорт для вкладк�
 
 # ------------------------------------------------------------------ окно
 
-def main():
+import plm_bridges
+
+BRIDGE_COMMANDS = {"rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health"}
+
+def main(argv=None):
     try:                                   # консоль cp1251 не умеет «³» — печатаем заменой, без падения
-        sys.stdout.reconfigure(errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except Exception:
         pass
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in BRIDGE_COMMANDS:
+        return plm_bridges.run_cli(argv)
     ap = argparse.ArgumentParser(description=APP_TITLE)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--health", action="store_true")
     ap.add_argument("--folder", help="папка для сканирования (режим без окна)")
     ap.add_argument("--csv", help="файл выгрузки (режим без окна)")
     ap.add_argument("--max-mb", type=float, default=DEFAULT_SETTINGS["max_size_mb"])
@@ -539,7 +548,10 @@ def main():
                     help="добор превью в таблицу media (без окна)")
     ap.add_argument("--tk", action="store_true",
                     help="классическое Tk-окно (по умолчанию web-first /plm/)")
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if a.health:
+        plm_bridges.run_cli(["health"] + (["--json"] if a.json else []))
+        return
     if a.backfill:
         import plm_database
         r = plm_database.backfill_media()

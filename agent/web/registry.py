@@ -80,6 +80,7 @@ ROUTES_GET = {
     "/api/plm/*": ("token", "plm"),
     "/api/diag/*": ("token", "diag"),
     "/api/sessions": ("token", "sessions"),
+    "/api/sessions/health": ("token", "sessions"),
     "/graph": ("public", "plm"),
     "/map": ("public", "plm"),
     "/map/data": ("public", "plm"),

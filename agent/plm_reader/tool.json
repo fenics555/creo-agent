@@ -10,8 +10,11 @@
   "gui": "plm_reader_gui.bat",
   "gui_bat": "plm_reader_gui.bat",
   "readme": "README.md",
-  "cli": ["--folder", "--csv", "--max-mb", "--no-recurse", "--history", "--history-csv", "--backfill"],
-  "commands": ["db_worker_diagnose", "db_worker_run", "schedule_list", "schedule_run", "analog_index_run", "analog_index_status"],
+  "cli": ["--folder", "--csv", "--max-mb", "--no-recurse", "--history", "--history-csv", "--backfill",
+          "rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health", "--health", "--json"],
+  "commands": ["db_worker_diagnose", "db_worker_run", "schedule_list", "schedule_run",
+               "rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health",
+               "analog_index_run", "analog_index_status"],
   "inputs": [
     {"name": "max_size_mb", "type": "int"},
     {"name": "recurse", "type": "bool"},

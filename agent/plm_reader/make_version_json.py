@@ -53,6 +53,8 @@ CODE_FILES = [
     # ИИ кладёт JSON в api\in, PLM исполняет своим методом, ответ — в api\out.
     "plm_api.py",
     "plm_api_adapter.py",
+    "plm_bridges.py",
+    "self_diag.py",
     "README_API_SECTION.md",
     # V160: ДОКУМЕНТЫ ТЕМЫ — ОБЯЗАТЕЛЬНЫ в манифесте! Иначе при обновлении уйдут
     # в obsolete\ (что и случилось в пробе 03.11.2026: STATE/CONCEPT/PLAN уехали).

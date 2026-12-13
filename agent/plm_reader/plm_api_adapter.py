@@ -25,9 +25,16 @@ import threading
 import time
 
 from plm_api import AgentApi, CommandError
+import plm_bridges as BR
 
 HERE = os.path.dirname(os.path.abspath(__file__))   # папка PLM Reader
 _SCAN_LOCK = threading.Lock()                        # гонка h_scan_start (аудит P0)
+
+def _bridge_paths(cmd, api=None):
+    p = BR.default_paths()
+    if cmd and cmd.get("paths"):
+        p.update(cmd.get("paths"))
+    return p
 
 
 def _load(name):
@@ -519,6 +526,24 @@ def h_schedule_run(cmd, api):
     return _scheduler().run_now(sid)
 
 
+def h_rules_list(cmd, api):
+    return BR.rules_list(_bridge_paths(cmd, api), cmd.get("rules_doc"), cmd.get("stats"), cmd.get("engine"), cmd.get("errors"))
+
+def h_rules_preview(cmd, api):
+    return BR.rules_preview(cmd.get("rule") or {}, cmd.get("engine"), cmd.get("errors"))
+
+def h_rules_check(cmd, api):
+    return BR.rules_check(_bridge_paths(cmd, api), cmd.get("rules_doc"), cmd.get("engine"), cmd.get("validate"))
+
+def h_analog_search(cmd, api):
+    return BR.analog_search(cmd.get("model"), int(cmd.get("top") or 10), cmd.get("format") or "json", _bridge_paths(cmd, api), cmd.get("search"), cmd.get("csv"))
+
+def h_analog_index(cmd, api):
+    return BR.analog_index(cmd.get("action") or "status", _bridge_paths(cmd, api), int(cmd.get("batch") or 400), bool(cmd.get("rebuild")), bool(cmd.get("apply")), cmd.get("status_func"), cmd.get("run_func"), cmd.get("stop_func"))
+
+def h_health(cmd, api):
+    return BR.health(_bridge_paths(cmd, api), cmd.get("http_probe"), cmd.get("schema_version"), cmd.get("coverage"), cmd.get("stop_files"), cmd.get("rules_doc"), cmd.get("processes"), cmd.get("mapping_ok"))
+
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""
     api = AgentApi(name='plm_reader', version=_version(), base_dir=base_dir, log=log)
@@ -579,6 +604,16 @@ def build_api(base_dir=None, log=None):
     api.add('schedule_list', h_schedule_list, doc='суточное расписание PLM (read)')
     api.add('schedule_run', h_schedule_run, doc='запустить задание расписания (apply)',
             read=False, meta={'id': 'sched-...', 'apply': 'true'})
+    # V236 bridge commands: rules, analog search, analog-index, health — тот же движок.
+    api.add('rules-list', h_rules_list, doc='список правил (read)')
+    api.add('rules-preview', h_rules_preview, doc='текст правила (read)', meta={'rule': 'объект'})
+    api.add('rules-check', h_rules_check, doc='валидность правил и schema (read)')
+    api.add('analog-search', h_analog_search, doc='аналоги по модели, JSON/CSV (read)',
+            meta={'model': 'имя', 'top': 'число|10', 'format': 'json|csv'})
+    api.add('analog-index', h_analog_index, doc='индекс аналогов: start/status/stop/rebuild',
+            read=False, meta={'action': 'start|status|stop|rebuild', 'apply': 'true',
+                              'batch': 'число|400', 'rebuild': 'bool'})
+    api.add('health', h_health, doc='самодиагностика PLM Reader (read)')
     return api
 
 
