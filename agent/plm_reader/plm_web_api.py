@@ -1347,6 +1347,12 @@ def index_start(batch=400, rebuild=False):
     def _run():
         AI = _agent_mod("analog_index_worker")
         _IDX_STOP.clear()
+        # Старт сбрасывает флаг остановки прошлого прогона: без этого свежий прогон
+        # умирал на первой модели из-за живого файла `.analog_worker.stop` (13.12.2026).
+        try:
+            os.remove(AI._stop_path(_db()))
+        except OSError:
+            pass
         _idx_update(status="running", started=time.strftime("%Y-%m-%dT%H:%M:%S"), finished="",
                     error="", cursor=0, total=0, changed=0, skipped=0,
                     batch=int(batch), rebuild=bool(rebuild), progress="миграция схемы…")
