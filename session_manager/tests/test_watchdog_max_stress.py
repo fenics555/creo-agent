@@ -219,21 +219,21 @@ def test_50_sessions(ctx):
             pct = 91
             used = int(den * pct / 100) + 1
             steps = [int(den * 85 / 100), int(den * 88 / 100), int(den * 90 / 100), used]
-            upd = now
+            upd = now - 130000
             title = "jump"
         elif i == 2:
             sid = "ses_jump96"
             pct = 96
             used = int(den * pct / 100) + 1
             steps = [int(den * 90 / 100), int(den * 93 / 100), int(den * 95 / 100), used]
-            upd = now
+            upd = now - 130000
             title = "jump"
         else:
             sid = "ses_%03d" % i
             pct = 25
             used = int(den * pct / 100)
             steps = [int(den * 24 / 100), int(den * 25 / 100), int(den * 26 / 100), int(den * 27 / 100)]
-            upd = now
+            upd = now - 130000
             title = "task %d" % i
         add_session(con, sid, title, "D:\\AI", used, den, steps, upd)
     con.commit()

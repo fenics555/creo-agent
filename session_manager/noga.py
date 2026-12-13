@@ -40,10 +40,10 @@ ACTIVE_WINDOW_SEC = 120
 
 
 def _canonical_hint(text, kr):
-    t = str(text or "").strip()
+    raw = str(text or "").strip()
     marker = kr.get("marker") or "INSTANCE:"
-    if t.lower().startswith(marker.lower()):
-        t = t[len(marker):].strip()
+    raw_instance = raw if raw.lower().startswith(marker.lower()) else marker + raw
+    t = raw[len(marker):].strip() if raw.lower().startswith(marker.lower()) else raw
     for step in kr.get("steps") or ["NFKC", "casefold", "NFC"]:
         t = t.casefold() if step == "casefold" else unicodedata.normalize(step, t)
     join = kr.get("join") or "-"
@@ -62,7 +62,7 @@ def _canonical_hint(text, kr):
     toks = [x for x in toks if len(x) >= min_len]
     norm_fragment = join.join(toks)
     canon = join.join(toks[:first_n])[:max_len]
-    return norm_fragment, canon, marker + canon
+    return norm_fragment, canon, raw_instance
 
 
 def current_resolution(registry_path=None, db_path=None, key_rule_path=None, hint=None):
@@ -165,8 +165,8 @@ def control_line(r=None, paths=None, sid=None, hint=None, registry_path=None, qu
     band = r.get("band") or {}
     forecast = r.get("forecast") or {}
     pct = int(float(r.get("pct") or 0))
-    downshift = int(band.get("downshift") or 82)
-    steps = forecast.get("steps_to_downshift")
+    stop = int(band.get("stop") or 90)
+    steps = forecast.get("steps_to_stop")
     if steps is None:
         steps = "н/д"
     else:
@@ -175,7 +175,7 @@ def control_line(r=None, paths=None, sid=None, hint=None, registry_path=None, qu
         sid,
         pct,
         steps,
-        downshift,
+        stop,
         int(lock_pid) if lock_pid else "н/д",
         active_windows,
         q["in"],

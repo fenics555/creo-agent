@@ -75,8 +75,8 @@ def handle_get(handler, p, qs):
         limit = int(e.get("limit") or 0)
         b = _band(bands, limit) or base
         pct = int(e.get("pct") or 0)
-    down = int(b.get("downshift") or 82)
-    stop = int(b.get("stop") or 90)
+        down = int(b.get("downshift") or 82)
+        stop = int(b.get("stop") or 90)
         color = "red" if pct >= stop else ("yellow" if pct >= down else "green")
         f = e.get("forecast") or {}
         items.append({

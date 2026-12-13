@@ -854,6 +854,9 @@ def acquire_lock():
     pid = read_pid()
     if is_taken(pid):
         return False
+    pid = read_pid()
+    if is_taken(pid):
+        return False
 
     try:
         marker = LOCK + ".takeover"
