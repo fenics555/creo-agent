@@ -245,10 +245,13 @@ def serve(port=None, open_browser=True):
 
 def main():
     port = int(os.environ.get("PLM_PREVIEW_PORT", DEFAULT_PORT))
+    nobrowser = False
     for a in os.sys.argv[1:]:
         if a.isdigit():
             port = int(a)
-    serve(port, open_browser=True)
+        elif a == "--nobrowser":
+            nobrowser = True
+    serve(port, open_browser=not nobrowser)
 
 
 if __name__ == "__main__":

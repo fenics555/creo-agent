@@ -2,7 +2,7 @@
  "version": "V236",
  "version_num": 236,
  "date": "13.12.2026",
- "notes": "V236: покрытие массы в API-статусе, формат массы в причине, панель показывает покрытие",
+ "notes": "V236 e2e: plm_http --nobrowser (ctl.py slot), plm_nav_api POST proxy + csv passthrough",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -36,7 +36,7 @@
   "AGENTS.md": "9ca78184a442dc00748f0d46e33a85d606fc817b176cf145833d0bdf9a782d33",
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
-  "plm_http.py": "e739db8ce9120c91db60b0bb4dabb02d3202f7e17815f32ad57f31a05c4378e7",
+  "plm_http.py": "ef2a9a9b6434d55a97782b02fe3a616a8c4a2a4da0755fef1c3d8119ba1d8562",
   "plm_web_api.py": "e1c28d4d6bc245c4604cd93d0afc9f85b28b804b453428df6e59909e34b44e2d",
   "tool.json": "797054882a9e736cd09a1922ce46cd0c1c910e0824fdf7508189c684ebec04bd",
   "smoke_plm_reader.py": "a1c46641afa3ce12ebea1b187891154f83bc0a9932b10a02dbdfbf6b23bf0658",

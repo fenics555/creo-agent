@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -1004,17 +1005,53 @@ def _bom_html(model, items):
     return body.encode("utf-8")
 
 
+def _proxy(handler, path, qs=None, body=None, method="GET"):
+    """Сквозной прокси витрины: /api/plm/* -> plm_http (127.0.0.1:8767).
+
+    JSON — как раньше через `auth.json_response`; прочие типы (text/csv) — прозрачный
+    passthrough с сохранением `Content-Disposition`. Если 8767 не отвечает — False,
+    и вызывающий обработчик идёт по-старому (локальный путь или 404 реестра).
+    """
+    try:
+        q = urllib.parse.urlencode({k: (v[0] if isinstance(v, list) else v) for k, v in (qs or {}).items()})
+        url = PREVIEW_HTTP + path + (("?" + q) if q else "")
+        req = urllib.request.Request(url, data=(json.dumps(body).encode() if body is not None else None),
+                                     headers={"Content-Type": "application/json"}, method=method)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            code, raw = r.getcode(), r.read()
+            ct = str(r.headers.get("Content-Type") or "")
+            dispo = r.headers.get("Content-Disposition")
+    except urllib.error.HTTPError as e:
+        # Честный статус бэкенда (403 read-only, 400, 404) — не подменяется локальным 404.
+        code, raw = e.code, e.read()
+        ct = str(e.headers.get("Content-Type") or "")
+        dispo = e.headers.get("Content-Disposition")
+    except Exception:
+        return False
+    if "json" in ct.lower():
+        try:
+            return auth.json_response(handler, json.loads(raw.decode("utf-8")), code)
+        except Exception:
+            return False
+    handler.send_response(code)
+    handler.send_header("Content-Type", ct or "application/octet-stream")
+    if dispo:
+        handler.send_header("Content-Disposition", dispo)
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(raw)))
+    handler.end_headers()
+    try:
+        handler.wfile.write(raw)
+    except Exception:
+        pass
+    return True
+
+
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     if p.startswith("/api/plm/") and not p.startswith("/api/plm/preview/"):
-        try:
-            q = urllib.parse.urlencode({k: (v[0] if isinstance(v, list) else v) for k, v in (qs or {}).items()})
-            url = "http://127.0.0.1:8767" + p + (("?" + q) if q else "")
-            with urllib.request.urlopen(url, timeout=30) as r:
-                if "json" in str(r.headers.get("Content-Type") or ""):
-                    return auth.json_response(handler, json.loads(r.read().decode("utf-8")))
-        except Exception:
-            pass
+        if _proxy(handler, p, qs):
+            return True
     try:
         if p == "/api/plm/tops":
             return auth.json_response(handler, tops(_filters_from_qs(qs)))
@@ -1153,6 +1190,10 @@ def handle_post(handler, p, body):
             return auth.json_response(handler, {"ok": False,
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, worker_run(True, data.get("phases"), data.get("batch") or 200))
+    # Сквозной прокси POST: ручки, которых нет у навигатора (rules*, analog/index/*, tk),
+    # идут на plm_http (8767); локальные ручки реестра — без изменений.
+    if p.startswith("/api/plm/") and _proxy(handler, p, None, data, "POST"):
+        return True
     return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
 
 

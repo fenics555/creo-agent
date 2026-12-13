@@ -42,6 +42,13 @@ def _panel_port():
   # П1.4: единый источник порта панели — settings/config.json (panel_port), хардкода нет.
   return int(_cfg("panel_port", 8765))
 
+def _plm_http_port():
+  # 13.12.2026 (V236): штатный слот веб-бэкенда PLM — plm_http. Без него витрина (8765)
+  # отвечает 404 на /api/plm/* (прокси plm_nav_api -> 127.0.0.1:8767).
+  return int(_cfg("plm_http_port", 8767))
+
+PLM_HTTP_PID = AG + r"\plm_http.pid"
+
 
 CREOSON_DIR = _cfg("creoson_dir", r"D:\PTC\CREO-LOCAL-SETUP\creoson")
 LOG = TOOLS + r"\startup.log"
@@ -108,6 +115,37 @@ def kill_pid(pidf):
   except Exception: pass
 
 
+def _read_pid(pidf):
+  try:
+    return int(open(pidf).read().strip() or 0)
+  except Exception:
+    return 0
+
+
+def port_holder(port):
+  """PID процесса, который держит порт. Эталон жизни — ПОРТ, не pid-файл (§66c Q3)."""
+  try:
+    for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
+                 errors="replace", timeout=20).stdout.splitlines():
+      if (":%d" % port) in _p and "LISTENING" in _p:
+        return int(_p.split()[-1])
+  except Exception:
+    return 0
+  return 0
+
+
+def _sync_pid(pidf, port):
+  """pid-файл подтягивается к держателю порта; процессы не убиваются (защита от дублей PID)."""
+  holder = port_holder(port)
+  if holder and holder != _read_pid(pidf):
+    try:
+      with open(pidf, "w", encoding="utf-8") as f:
+        f.write(str(holder))
+      log("%s подтянут к держателю порта %d: %s" % (os.path.basename(pidf), port, holder))
+    except Exception as e:
+      log("%s не обновлён: %s" % (os.path.basename(pidf), e))
+
+
 def start_ollama():
   # ОДНА МОДЕЛЬ НА ДОМ (24.09.2026): держим веса в памяти, вторую модель не грузим.
   os.environ.setdefault("OLLAMA_KEEP_ALIVE", "1h")
@@ -149,6 +187,20 @@ def start_creoson():
 
 def start_copyserver():
   _spawn([_PYW, os.path.join("copy", "copy_server.py")], AG, "copy")
+
+
+def start_plm_http():
+  # plm_http — веб-бэкенд PLM: витрина (8765) проксирует /api/plm/* на 127.0.0.1:8767.
+  # --nobrowser: штатный пуск не открывает браузер; PID пишется в plm_http.pid.
+  env = dict(os.environ)
+  env["PLM_PREVIEW_PORT"] = str(_plm_http_port())
+  p = _spawn([_PYW, os.path.join("plm_reader", "plm_http.py"), "--nobrowser"], AG, "plm_http", env=env)
+  try:
+    with open(PLM_HTTP_PID, "w", encoding="utf-8") as f:
+      f.write(str(p.pid))
+  except Exception as e:
+    log("plm_http.pid не записан: %s" % e)
+  return p
 
 
 def start_agent():
@@ -200,14 +252,31 @@ def verify_agent():
 
 def agent_stderr_tail(n=8):
   """Хвост stderr агента — чтобы отказ был виден, а не загадочен."""
-  for f in (AG + r"\data\tmp\agent_err.txt", AG + r"\data\tmp\agent_out.txt"):
+  return stderr_tail("agent", n)
+
+
+def stderr_tail(name, n=8):
+  """Хвост stderr/вывода сервиса, поднятого через _spawn (общая часть для слотов ctl.py)."""
+  for f in (AG + r"\data\tmp\%s_err.txt" % name, AG + r"\data\tmp\%s_out.txt" % name):
     try:
       txt = open(f, encoding="utf-8", errors="replace").read().strip().splitlines()
       if txt:
         return "%s: %s" % (os.path.basename(f), " / ".join(txt[-n:]))
     except Exception:
       continue
-  return "stderr агента пуст"
+  return "stderr %s пуст" % name
+
+
+def verify_plm_http():
+  """Приёмка plm_http: порт 8767 жив + pid-файл сходится с держателем порта."""
+  port = _plm_http_port()
+  pid = _read_pid(PLM_HTTP_PID)
+  if not alive(port):
+    return False, "порт %d не слушается (plm_http.pid=%s)" % (port, pid)
+  holder = port_holder(port)
+  if pid and holder and holder != pid:
+    return False, "порт держит %s, а в plm_http.pid %s — не совпадают" % (holder, pid)
+  return True, "порт %d держит PID %s" % (port, holder or pid)
 
 
 def up(browser=False):
@@ -224,6 +293,17 @@ def up(browser=False):
   else:
     log("поднимаю copy-server..."); start_copyserver()
     log("copy-server на 8000" if wait_port(8000, 30) else "ВНИМАНИЕ: copy-server не поднялся")
+  pport = _plm_http_port()
+  if alive(pport): log("plm_http уже на %d" % pport)
+  else:
+    kill_pid(PLM_HTTP_PID)
+    log("поднимаю plm_http..."); start_plm_http()
+    if wait_port(pport, 30):
+      ok, why = verify_plm_http()
+      log("plm_http на %d — %s" % (pport, why) if ok else "ВНИМАНИЕ: %s" % why)
+    else:
+      log("ВНИМАНИЕ: plm_http не поднялся за 30 сек")
+      log("хвост вывода plm_http: %s" % stderr_tail("plm_http"))
   if alive(_panel_port()): log("агент уже на %d" % _panel_port())
   else:
     kill_pid(AG + r"\agent.pid")
@@ -245,6 +325,7 @@ def down():
   log("== ctl down ==")
   kill_pid(AG + r"\agent.pid")
   kill_pid(TOOLS + r"\ollama_wd.pid")
+  kill_pid(PLM_HTTP_PID)
   # 23.11.2026: без PowerShell — PID CREOSON ищем по порту 8080 и снимаем taskkill (без окна).
   try:
     for _l in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
@@ -260,10 +341,18 @@ def down():
 
 
 def status():
-  for name, port in (("Ollama", 11434), ("CREOSON", 8080), ("агент", _panel_port()), ("copy", 8000)):
+  for name, port in (("Ollama", 11434), ("CREOSON", 8080), ("агент", _panel_port()), ("copy", 8000),
+                     ("plm_http", _plm_http_port())):
     print("%-8s %-6d %s" % (name, port, "жив" if alive(port) else "МЁРТВ"))
   ok, why = verify_agent()
   print("приёмка агента: %s — %s" % ("OK" if ok else "ПРОВАЛ", why))
+  if not ok:
+    print("хвост вывода агента: %s" % agent_stderr_tail())
+  ok, why = verify_plm_http()
+  print("приёмка plm_http: %s — %s" % ("OK" if ok else "ПРОВАЛ", why))
+  if not ok:
+    print("хвост вывода plm_http: %s" % stderr_tail("plm_http"))
+
   if not ok:
     print("хвост вывода агента: %s" % agent_stderr_tail())
 
@@ -461,13 +550,15 @@ def watch():
   fails = 0
   while True:
     try:
-      if not (alive(11434) and alive(_panel_port())):  # CREOSON не обязателен: он поднимается по требованию
+      if not (alive(11434) and alive(_panel_port()) and alive(_plm_http_port())):  # CREOSON не обязателен: он поднимается по требованию
         time.sleep(8) # Q2 дебаунс: не махать up в окно ручного рестарта
-        if not (alive(11434) and alive(_panel_port())):
+        if not (alive(11434) and alive(_panel_port()) and alive(_plm_http_port())):
           up(browser=False)
       if alive(_panel_port()):
         fails = 0
         _kill_stray_agents() # Q3: pid-файл = держатель порта (без убийств)
+        if alive(_plm_http_port()):
+          _sync_pid(PLM_HTTP_PID, _plm_http_port())
       else:
         fails += 1
     except Exception as e:
