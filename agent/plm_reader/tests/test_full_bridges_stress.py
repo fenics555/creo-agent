@@ -65,10 +65,12 @@ def call(path, body=None, method=None, token=None):
 
 
 def make_dirs():
-    for d in (DB, API1, API2):
-        base = os.path.dirname(d) if d.endswith(".db") else d
-        os.makedirs(os.path.join(base, "in"), exist_ok=True)
-        os.makedirs(os.path.join(base, "out"), exist_ok=True)
+    for base in (API1, API2):
+        for sub in ("in", "out"):
+            d = os.path.join(base, sub)
+            os.makedirs(d, exist_ok=True)
+            for f in os.listdir(d):
+                os.remove(os.path.join(d, f))
     os.makedirs(os.path.dirname(DB), exist_ok=True)
     con = sqlite3.connect(DB)
     con.executescript(plm_schema.SCHEMA)

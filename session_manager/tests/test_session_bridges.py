@@ -56,7 +56,10 @@ paths = {
 }
 os.makedirs(paths["queue"], exist_ok=True)
 for state in ("incoming", "processing", "archive", "error"):
-    os.makedirs(os.path.join(paths["queue"], state), exist_ok=True)
+    state_dir = os.path.join(paths["queue"], state)
+    os.makedirs(state_dir, exist_ok=True)
+    for f in os.listdir(state_dir):
+        os.remove(os.path.join(state_dir, f))
 os.makedirs(paths["base"], exist_ok=True)
 json.dump({"canonicalization": {"fields": [
     "norm_fragment", "canon", "instance", "kind", "sid", "status",
