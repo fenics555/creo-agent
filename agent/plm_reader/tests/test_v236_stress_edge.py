@@ -197,10 +197,14 @@ code, _, st = jcall("/api/plm/analog/index/status")
 print("T6 status -> %s | changed=%s skipped=%s" % (st.get("status"), st.get("changed"), st.get("skipped")))
 if st.get("changed"):
     fails.append("T6: инкрементный прогон перезаписал строки: %s" % st.get("changed"))
+flag_existed = os.path.exists(os.path.join(PLM, "db", ".analog_worker.stop"))
 code, _, j = jcall("/api/plm/analog/index/stop", {}, "POST")
 print("T6 stop -> %s | %s" % (code, j.get("msg") or j))
 if code != 200 or not j.get("ok"):
     fails.append("T6: stop: %s" % j)
+if not flag_existed and os.path.exists(os.path.join(PLM, "db", ".analog_worker.stop")):
+    os.remove(os.path.join(PLM, "db", ".analog_worker.stop"))
+    print("T6 самоочистка: stop-флаг (созданный тестом) снят")
 
 print("")
 print("ИТОГ: " + ("ОК — 6 тестов зелёные" if not fails else "ПРОВАЛЫ: " + "; ".join(fails)))
