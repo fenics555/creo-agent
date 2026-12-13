@@ -54,7 +54,7 @@ def handle_get(handler, p, qs):
     except Exception:  # noqa: BLE001
         rule = {}
     bands = rule.get("bands") or {}
-    base = _band(bands, 262144) or {"downshift": 90, "stop": 95}
+    base = _band(bands, 262144) or {"downshift": 82, "stop": 90}
     try:
         n = int((qs.get("limit") or ["20"])[0] or 20)
     except Exception:  # noqa: BLE001
@@ -75,8 +75,8 @@ def handle_get(handler, p, qs):
         limit = int(e.get("limit") or 0)
         b = _band(bands, limit) or base
         pct = int(e.get("pct") or 0)
-        down = int(b.get("downshift") or 90)
-        stop = int(b.get("stop") or 95)
+    down = int(b.get("downshift") or 82)
+    stop = int(b.get("stop") or 90)
         color = "red" if pct >= stop else ("yellow" if pct >= down else "green")
         f = e.get("forecast") or {}
         items.append({
@@ -98,8 +98,8 @@ def handle_get(handler, p, qs):
                                         "total": total, "filter": scope,
                                         "count": len(items), "active": len(active),
                                         "shown": min(n, len(items)),
-                                        "thresholds": {"downshift": int(base.get("downshift") or 90),
-                                                       "stop": int(base.get("stop") or 95)},
+            "thresholds": {"downshift": int(base.get("downshift") or 82),
+                            "stop": int(base.get("stop") or 90)},
                                         "items": items[:n]})
 
 

@@ -3,6 +3,7 @@ import os
 import sqlite3
 import sys
 import time
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORE = os.path.join(HERE, "core")
@@ -35,7 +36,37 @@ def _registry_entries(registry_path):
     entries = reg.get("entries") if isinstance(reg, dict) else reg
     return list(entries or [])
 
-def current_root_entry(registry_path=None, db_path=None):
+ACTIVE_WINDOW_SEC = 120
+
+
+def _canonical_hint(text, kr):
+    t = str(text or "").strip()
+    marker = kr.get("marker") or "INSTANCE:"
+    if t.lower().startswith(marker.lower()):
+        t = t[len(marker):].strip()
+    for step in kr.get("steps") or ["NFKC", "casefold", "NFC"]:
+        t = t.casefold() if step == "casefold" else unicodedata.normalize(step, t)
+    join = kr.get("join") or "-"
+    min_len = int(kr.get("token_min_len") or 2)
+    first_n = int(kr.get("first_tokens") or 3)
+    max_len = int(kr.get("max_len") or 64)
+    toks, cur = [], []
+    for ch in t:
+        if unicodedata.category(ch)[0] in ("L", "N"):
+            cur.append(ch)
+        elif cur:
+            toks.append("".join(cur))
+            cur = []
+    if cur:
+        toks.append("".join(cur))
+    toks = [x for x in toks if len(x) >= min_len]
+    norm_fragment = join.join(toks)
+    canon = join.join(toks[:first_n])[:max_len]
+    return norm_fragment, canon, marker + canon
+
+
+def current_resolution(registry_path=None, db_path=None, key_rule_path=None, hint=None):
+    kr = self_diag.read_json(key_rule_path, {})
     entries = _registry_entries(registry_path)
     roots = [e for e in entries if e.get("kind") == "root"]
 
@@ -45,30 +76,56 @@ def current_root_entry(registry_path=None, db_path=None):
         except Exception:
             return 0
 
-    active = [e for e in roots if e.get("status") == "active"]
-    if active:
-        return max(active, key=latest)
-    if roots:
-        return max(roots, key=latest)
+    def is_active(e):
+        seen = self_diag.parse_ts(e.get("last_seen"))
+        return seen is not None and time.time() - seen <= ACTIVE_WINDOW_SEC
 
-    if db_path and os.path.isfile(db_path):
+    def db_active_roots():
+        if not db_path or not os.path.isfile(db_path):
+            return []
         try:
             con = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True, timeout=8)
-            row = con.execute(
-                "SELECT id, time_updated FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 1"
-            ).fetchone()
+            now_ms = int(time.time() * 1000)
+            rows = con.execute(
+                "SELECT id, time_updated FROM session "
+                "WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 100"
+            ).fetchall()
             con.close()
-            if row:
-                return {
-                    "sid": row[0],
-                    "kind": "root",
-                    "status": "active",
-                    "src": "db",
-                    "last_seen": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(row[1]) / 1000)),
-                }
+            return [row for row in rows if int(row[1]) >= now_ms - ACTIVE_WINDOW_SEC * 1000]
         except Exception:
-            return None
-    return None
+            return []
+
+    if hint:
+        _, canon, instance = _canonical_hint(hint, kr)
+        exact = [e for e in roots if e.get("instance") == instance or e.get("canon") == canon]
+        if exact:
+            return max(exact, key=latest), "OK_FROM_REGISTRY", "hint", []
+
+    active = [e for e in roots if is_active(e)]
+    if len(active) == 1:
+        return active[0], "OK_FROM_REGISTRY", "registry_single", []
+    if len(active) >= 2:
+        return None, "AMBIGUOUS", "current", sorted(set([e.get("sid") for e in active]))
+
+    active_db = db_active_roots()
+    if len(active_db) == 1:
+        row = active_db[0]
+        entry = {
+            "sid": row[0],
+            "kind": "root",
+            "status": "active",
+            "src": "kilo_db_single",
+            "last_seen": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(row[1]) / 1000)),
+        }
+        return entry, "OK_FROM_REGISTRY", "kilo_db_single", []
+    if len(active_db) >= 2:
+        return None, "AMBIGUOUS", "current", sorted(set([row[0] for row in active_db]))
+
+    if len(roots) == 1:
+        return roots[0], "OK_FROM_REGISTRY", "registry", []
+    if len(roots) >= 2:
+        return None, "AMBIGUOUS", "current", sorted(set([e.get("sid") for e in roots]))
+    return None, "KEY_ABSENT", "current", []
 
 def _queue_counts(queue_path):
     counts = {"in": 0, "done": 0, "dead": 0, "protection": "OK"}
@@ -84,13 +141,16 @@ def _queue_counts(queue_path):
         counts["protection"] = "dead-letter"
     return counts
 
-def control_line(r=None, paths=None, sid=None, registry_path=None, queue_path=None, db_path=None):
+def control_line(r=None, paths=None, sid=None, hint=None, registry_path=None, queue_path=None, db_path=None):
     paths = paths or self_diag.default_paths()
     if r is None:
         try:
-            r = measure(sid, paths=paths)
+            r = measure(sid, hint=hint, paths=paths)
         except TypeError:
-            r = measure(sid)
+            try:
+                r = measure(sid, hint=hint)
+            except TypeError:
+                r = measure(sid)
     if not r:
         r = {}
     sid = r.get("session_id") or sid or "-"
@@ -105,7 +165,7 @@ def control_line(r=None, paths=None, sid=None, registry_path=None, queue_path=No
     band = r.get("band") or {}
     forecast = r.get("forecast") or {}
     pct = int(float(r.get("pct") or 0))
-    downshift = int(band.get("downshift") or 90)
+    downshift = int(band.get("downshift") or 82)
     steps = forecast.get("steps_to_downshift")
     if steps is None:
         steps = "н/д"
@@ -124,23 +184,33 @@ def control_line(r=None, paths=None, sid=None, registry_path=None, queue_path=No
         q["protection"],
     )
 
-def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src="argv", paths=None):
+def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src="argv", paths=None, hint=None):
     paths = paths or self_diag.default_paths()
     key_rule_path = key_rule_path or os.environ.get(KEY_RULE_ENV) or paths.get("key_rule")
     registry_path = registry_path or os.environ.get(REGISTRY_ENV) or paths.get("registry")
     db_path = db_path or os.environ.get("KILO_DB") or paths.get("db") or DB_DEFAULT
 
     entry = None
+    current_status = "KEY_ABSENT"
+    active_sessions = []
     for attempt in range(1, ATTEMPTS + 1):
-        entry = registry_entry(sid, registry_path) if sid else current_root_entry(registry_path, db_path)
+        if sid:
+            entry = registry_entry(sid, registry_path)
+            if entry:
+                src = src or "argv"
+                current_status = "OK_FROM_REGISTRY"
+            else:
+                current_status = "KEY_ABSENT"
+        else:
+            entry, current_status, src, active_sessions = current_resolution(registry_path, db_path, key_rule_path, hint)
+
         if entry:
             sid = entry.get("sid") or sid
-            src = entry.get("src") or src or "current"
             break
         if attempt < ATTEMPTS and not sid:
             time.sleep(PAUSE)
 
-    status = "OK_FROM_REGISTRY" if entry else "KEY_ABSENT"
+    status = current_status
     used = den = 0
     band = None
     rate = 0
@@ -208,6 +278,7 @@ def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src=
         "session_id": sid,
         "src": src,
         "status": status,
+        "active_sessions": active_sessions,
         "used": used,
         "den": den,
         "pct": pct,
@@ -220,7 +291,9 @@ def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src=
     return result
 
 def print_human(r):
-    if not r.get("session_id"):
+    if r.get("status") == "AMBIGUOUS":
+        print("AMBIGUOUS: %s" % ", ".join(r.get("active_sessions") or []))
+    elif not r.get("session_id"):
         print("ses: нет данных status=%s NO_COMMAND attempts=%d" % (r.get("status"), ATTEMPTS))
     elif r.get("band"):
         b = r.get("band") or {}
@@ -246,17 +319,26 @@ def main(argv=None):
         pass
     json_mode = "--json" in argv
     sid = None
-    for arg in argv:
-        if not arg.startswith("--") and not sid:
-            sid = arg
+    hint = None
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--hint" and i + 1 < len(argv):
+            hint = argv[i + 1]
+            i += 2
+            continue
+        if not argv[i].startswith("--") and sid is None:
+            sid = argv[i]
+        i += 1
     src = "argv" if sid else None
     if not sid and os.path.exists(CFG):
         cfg = self_diag.read_json(CFG, {})
         sid = cfg.get("session_id")
         src = "config"
+    if hint:
+        src = src or "hint"
     if not sid:
         src = src or "registry"
-    result = measure(sid, src=src)
+    result = measure(sid, src=src, hint=hint)
     if json_mode:
         print(json.dumps(result, ensure_ascii=False))
     else:

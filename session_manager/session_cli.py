@@ -22,6 +22,7 @@ def run(argv=None, stdout=None, paths=None):
     ap.add_argument("--task-id")
     ap.add_argument("--path")
     ap.add_argument("--note")
+    ap.add_argument("--hint")
     ap.add_argument("--processes")
     ap.add_argument("--key-rule")
     ap.add_argument("--registry")
@@ -45,11 +46,12 @@ def run(argv=None, stdout=None, paths=None):
         "task_id": a.task_id,
         "path": a.path,
         "note": a.note,
+        "hint": a.hint,
     }
     if a.processes:
         params["processes"] = [int(x) for x in str(a.processes).split(",") if str(x).strip()]
     result = session_api.command(a.command, params, p)
-    control = noga.control_line(paths=p)
+    control = noga.control_line(paths=p, hint=a.hint)
     if isinstance(result, dict):
         result["control"] = control
     out = stdout or sys.stdout
