@@ -27,8 +27,8 @@ def claim(task_id, max_gen=None):
         return None
     try:
         task = json.load(open(src, encoding="utf-8"))
-    except OSError:
-        return None  # гонка claim: файл уже перемещён другим claim
+    except Exception:
+        return None
     if task.get("generation", 1) > limit:
         dst = os.path.join(_dir("error"), task_id + ".json")
         try:
@@ -64,8 +64,11 @@ def peek(task_id):
 
 def archive(task_path):
     dst = os.path.join(_dir("archive"), os.path.basename(task_path))
-    os.rename(task_path, dst)
-    return dst
+    try:
+        os.rename(task_path, dst)
+        return dst
+    except OSError:
+        return None
 
 
 def bump(task_path):

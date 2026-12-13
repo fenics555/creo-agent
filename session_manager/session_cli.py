@@ -4,6 +4,7 @@ import sys
 
 import session_api
 import session_engine
+import noga
 
 COMMANDS = ("status", "list", "measure", "handover", "ack", "health")
 
@@ -48,11 +49,15 @@ def run(argv=None, stdout=None, paths=None):
     if a.processes:
         params["processes"] = [int(x) for x in str(a.processes).split(",") if str(x).strip()]
     result = session_api.command(a.command, params, p)
+    control = noga.control_line(paths=p)
+    if isinstance(result, dict):
+        result["control"] = control
     out = stdout or sys.stdout
     if a.json:
         out.write(json.dumps(result, ensure_ascii=False) + "\n")
     else:
         out.write(session_engine.format_text(a.command, result, p) + "\n")
+        out.write(control + "\n")
     if hasattr(out, "getvalue"):
         return out.getvalue()
     return result

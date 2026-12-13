@@ -30,18 +30,114 @@ def registry_entry(sid, registry_path=None):
             return r
     return None
 
-def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src="argv"):
-    paths = self_diag.default_paths()
+def _registry_entries(registry_path):
+    reg = self_diag.read_json(registry_path, {})
+    entries = reg.get("entries") if isinstance(reg, dict) else reg
+    return list(entries or [])
+
+def current_root_entry(registry_path=None, db_path=None):
+    entries = _registry_entries(registry_path)
+    roots = [e for e in entries if e.get("kind") == "root"]
+
+    def latest(e):
+        try:
+            return int(self_diag.parse_ts(e.get("last_seen")) or 0)
+        except Exception:
+            return 0
+
+    active = [e for e in roots if e.get("status") == "active"]
+    if active:
+        return max(active, key=latest)
+    if roots:
+        return max(roots, key=latest)
+
+    if db_path and os.path.isfile(db_path):
+        try:
+            con = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True, timeout=8)
+            row = con.execute(
+                "SELECT id, time_updated FROM session WHERE parent_id IS NULL AND time_archived IS NULL ORDER BY time_updated DESC LIMIT 1"
+            ).fetchone()
+            con.close()
+            if row:
+                return {
+                    "sid": row[0],
+                    "kind": "root",
+                    "status": "active",
+                    "src": "db",
+                    "last_seen": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(int(row[1]) / 1000)),
+                }
+        except Exception:
+            return None
+    return None
+
+def _queue_counts(queue_path):
+    counts = {"in": 0, "done": 0, "dead": 0, "protection": "OK"}
+    if not queue_path:
+        return counts
+    for key, name in (("in", "incoming"), ("done", "archive"), ("dead", "error")):
+        path = os.path.join(queue_path, name)
+        try:
+            counts[key] = len([f for f in os.listdir(path) if f.endswith(".json")])
+        except Exception:
+            pass
+    if os.path.exists(os.path.join(queue_path, "dead_letter.flag")):
+        counts["protection"] = "dead-letter"
+    return counts
+
+def control_line(r=None, paths=None, sid=None, registry_path=None, queue_path=None, db_path=None):
+    paths = paths or self_diag.default_paths()
+    if r is None:
+        try:
+            r = measure(sid, paths=paths)
+        except TypeError:
+            r = measure(sid)
+    if not r:
+        r = {}
+    sid = r.get("session_id") or sid or "-"
+    entries = _registry_entries(registry_path or paths.get("registry"))
+    active_windows = len([e for e in entries if e.get("status") == "active"])
+    lock_pid = self_diag.read_lock(paths.get("lock"))
+    if not lock_pid or not self_diag.pid_is_loop_watch_image(lock_pid):
+        pids = self_diag.loop_watch_pids()
+        if pids:
+            lock_pid = pids[0]
+    q = _queue_counts(queue_path or paths.get("queue") or os.environ.get("SESSION_MANAGER_QUEUE"))
+    band = r.get("band") or {}
+    forecast = r.get("forecast") or {}
+    pct = int(float(r.get("pct") or 0))
+    downshift = int(band.get("downshift") or 90)
+    steps = forecast.get("steps_to_downshift")
+    if steps is None:
+        steps = "н/д"
+    else:
+        steps = str(int(steps))
+    return "Контроль сессий: сессия %s под контролем (%s%%, прогноз ~%s шагов до %s%%) | сторож PID %s, активных окон: %s, очередь эстафет: in=%s / done=%s / dead=%s, защита: %s" % (
+        sid,
+        pct,
+        steps,
+        downshift,
+        int(lock_pid) if lock_pid else "н/д",
+        active_windows,
+        q["in"],
+        q["done"],
+        q["dead"],
+        q["protection"],
+    )
+
+def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src="argv", paths=None):
+    paths = paths or self_diag.default_paths()
     key_rule_path = key_rule_path or os.environ.get(KEY_RULE_ENV) or paths.get("key_rule")
     registry_path = registry_path or os.environ.get(REGISTRY_ENV) or paths.get("registry")
-    db_path = db_path or os.environ.get("KILO_DB") or DB_DEFAULT
+    db_path = db_path or os.environ.get("KILO_DB") or paths.get("db") or DB_DEFAULT
 
     entry = None
     for attempt in range(1, ATTEMPTS + 1):
-        entry = registry_entry(sid, registry_path)
-        if entry or not sid:
+        entry = registry_entry(sid, registry_path) if sid else current_root_entry(registry_path, db_path)
+        if entry:
+            sid = entry.get("sid") or sid
+            src = entry.get("src") or src or "current"
             break
-        if attempt < ATTEMPTS:
+        if attempt < ATTEMPTS and not sid:
             time.sleep(PAUSE)
 
     status = "OK_FROM_REGISTRY" if entry else "KEY_ABSENT"
@@ -107,7 +203,7 @@ def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src=
         rate = float(entry.get("rate") or 0) if entry else 0
         forecast = entry.get("forecast") if entry else None
 
-    return {
+    result = {
         "ok": bool(sid),
         "session_id": sid,
         "src": src,
@@ -120,12 +216,13 @@ def measure(sid=None, key_rule_path=None, registry_path=None, db_path=None, src=
         "forecast": forecast,
         "measured_at": (entry or {}).get("measured_at") or "-",
     }
+    result["control"] = control_line(result, paths=paths)
+    return result
 
 def print_human(r):
     if not r.get("session_id"):
         print("ses: нет данных status=%s NO_COMMAND attempts=%d" % (r.get("status"), ATTEMPTS))
-        return
-    if r.get("band"):
+    elif r.get("band"):
         b = r.get("band") or {}
         f = r.get("forecast") or {}
         print("session=%s src=%s used=%s limit=%s pct=%s downshift %s%% / stop %s%% status=%s measured_at=%s | rate ~%s tok/шаг | прогноз: до downshift %s шагов, до стоп %s шагов" % (
@@ -139,6 +236,7 @@ def print_human(r):
             r.get("session_id"), r.get("src"), r.get("used"), r.get("den"), r.get("pct"),
             r.get("status"), ATTEMPTS
         ))
+    print(r.get("control") or control_line(r))
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
