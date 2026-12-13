@@ -99,6 +99,8 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 ## 4. CLI
 - `python plm_reader.py --folder --csv --max-mb --no-recurse --history ФАЙЛ[ы] --history-csv --backfill`
   (plm_reader.py:523–530); `--backfill` — добор превью в `media` (стр. 532–541).
+- `python plm_reader.py rules-list|rules-preview|rules-check|analog-search|analog-index|health [--json]`
+  (V236 bridges, `plm_bridges.py`); `python self_diag.py [--json]` — тот же health через self-diag.
 - `python plm_database.py backfill-media [--db ПУТЬ]` (стр. 33, 2652); без команды — `stats`.
 - `python plm_db_worker.py diagnose | run [--apply] [--batch N] [--urn ПУТЬ] [--db ПУТЬ]` —
   превью: `diagnose` (RO: без превью/в кэше/сироты) и `run` (A1 кэш→BLOB, A2 порция из CAD, B уборка
@@ -112,6 +114,9 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 (стр. 10), реестр `add(cmd, fn, doc, read=True, meta)`; handler `backfill_media` — write;
 V227: `db_worker_diagnose` (read) и `db_worker_run` (write, `apply=true`; фазы `A1,A2,B|all`, `batch`) —
 те же 4 моста, что CLI/HTTP/UI; имена в `tool.json` → `commands` для веб-витрины Агента.
+V236: `rules-list` (read), `rules-preview` (read), `rules-check` (read), `analog-search` (read, `json|csv`),
+`analog-index` (write, `start|stop|rebuild|status`; `apply=true` для write-действий), `health` (read) —
+`self_diag.py` / `plm_bridges.py`; HTTP `GET /api/plm/health`; UI common uses `tool.json` commands.
 
 ## 6. Обновление / релиз
 - `APP_VERSION` на диске — `V228` (plm_reader.py:37); `version.json` пересобирается из него.
