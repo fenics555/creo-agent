@@ -2,7 +2,7 @@
  "version": "V236",
  "version_num": 236,
  "date": "13.12.2026",
- "notes": "V236 e2e: plm_http --nobrowser (ctl.py slot), plm_nav_api POST proxy + csv passthrough",
+ "notes": "V236 STATE: slot plm_http v ctl.py + POST/csv proxy v plm_nav_api + e2e test",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -57,7 +57,7 @@
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "d9c326811786669cdb4fd75dd1e623f13c838e97af89674ffede40d44109d52f",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "4113a67846e9ec46a932a3b5b5e5adac9651920fddcc7d3122798287ad22cdcb",
+  "STATE.md": "1abb3d7f4d4e9afbde66794f7c4c9cf58e90a6462db87d3be25902b4016977ad",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
