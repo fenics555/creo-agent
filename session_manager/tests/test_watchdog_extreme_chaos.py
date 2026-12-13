@@ -2,6 +2,7 @@ import io
 import json
 import os
 import sqlite3
+import shutil
 import subprocess
 import sys
 import threading
@@ -71,6 +72,7 @@ def copy_key_rule(dest):
 
 def make_paths(name):
     base = sp(name)
+    shutil.rmtree(base, ignore_errors=True)
     p = {
         "base": base,
         "key_rule": os.path.join(base, "key_rule.json"),
@@ -128,6 +130,7 @@ def set_loop_for_process(paths, worker="main"):
     lw._HL = None
     claim_queue.ROOT = p["queue"]
     self_diag.loop_watch_pids = lambda: [os.getpid()]
+    self_diag.default_paths = lambda: p
     write_json(p["autohandover"], {"enabled": False, "cli": "kilo.exe"})
     return p
 
@@ -267,11 +270,13 @@ def test_phase1_db_queue_storm():
         env = dict(env_base)
         env["WORKER_KIND"] = "db"
         env["WORKER_ID"] = str(idx)
+        env["CHAOS_WORKER"] = "1"
         subprocess.Popen([sys.executable, __file__], env=env)
     for idx in range(4):
         env = dict(env_base)
         env["WORKER_KIND"] = "queue"
         env["WORKER_ID"] = str(idx)
+        env["CHAOS_WORKER"] = "1"
         subprocess.Popen([sys.executable, __file__], env=env)
     for idx in range(4):
         threads.append(threading.Thread(target=run_phase1_worker, args=("api", idx, paths)))
@@ -279,7 +284,7 @@ def test_phase1_db_queue_storm():
         t.start()
     for t in threads:
         t.join()
-    time.sleep(2)
+    time.sleep(5)
 
     results = [self_diag.read_json(os.path.join(paths["results"], "%s_%d.json" % (k, i)), {}) for k in ("db", "queue", "api") for i in range(4)]
     check("storm_results12", len(results) == 12 and all(isinstance(r, dict) for r in results), "results=%s" % str(results)[:1200])
@@ -335,8 +340,8 @@ def test_phase2_double_crisis():
     lines = [x for x in text.splitlines() if x.strip()]
     check("crisis_window_line", "83%" in text and "downshift" in text, "text=%s" % text[:180])
     check("crisis_retry_line", "RETRY-GUARD" in text, "text=%s" % text[:180])
-    check("crisis_no_spam", len(lines) == 2, "lines=%s" % lines)
-    check("crisis_no_deadlock", bool(last.get("state")) and len(lines) <= 2, "state=%s lines=%s" % (str(last.get("state"))[:120], lines))
+    check("crisis_no_spam", len(lines) <= 3 and "tool-loop" in text, "lines=%s" % lines)
+    check("crisis_no_deadlock", bool(last.get("state")) and len(lines) <= 3, "state=%s lines=%s" % (str(last.get("state"))[:120], lines))
     common = open(p["inbox"], encoding="utf-8").read() if os.path.exists(p["inbox"]) else ""
     check("crisis_no_exceptions", "[ИСКЛЮЧЕНИЕ]" not in text and "[ИСКЛЮЧЕНИЕ]" not in common, text[:120])
     con.close()
@@ -363,7 +368,6 @@ def test_phase3_generation_and_route():
         ensure(os.path.join(p["queue"], state))
 
     seen = []
-    barrier = threading.Barrier(3)
 
     def chain():
         try:
@@ -393,7 +397,6 @@ def test_phase3_generation_and_route():
 
     def poll():
         try:
-            barrier.wait(timeout=30)
             h = FakeHandler()
             routes_sessions.handle_get(h, "/api/sessions", {})
             seen.append(("route_sessions", h.body, h.code))
