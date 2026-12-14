@@ -66,7 +66,7 @@ sys.path.insert(0, HERE)
 #   Функция получает коннект и ОБЯЗАНА быть безопасной:
 #   только ADD COLUMN / CREATE TABLE / CREATE INDEX. Данные не трогаем.
 # ═══════════════════════════════════════════════════════════════════════════════
-SCHEMA_VERSION = 8          # ← версия схемы, которую ждёт ЭТОТ код
+SCHEMA_VERSION = 9          # ← версия схемы, которую ждёт ЭТОТ код (V237: sim_geo/sim_hash)
                             # V235 (13.12.2026): 7 → 8 — `_mig_7_to_8`: кэш структурных подписей
                             # аналогов `plm_analog_sig` + перевёрнутый индекс `plm_analog_sig_terms`.
                             # Миграция создаёт ТОЛЬКО таблицы/индексы; заполнение — воркер
@@ -130,8 +130,10 @@ SCHEMA = {
     "media":          ["id", "path", "model", "preview_blob", "preview_fmt", "size", "sha", "ts"],
     "occurrences":    ["parent", "child", "instance_path", "refset", "load_state", "qty", "transform", "source"],
     # 🔴 V235: кэш структурных подписей аналогов (Контур 1) — пишет analog_index_worker.
+    # 🔴 V237 (A2): sim_geo/sim_hash — гео-топо отпечаток (blended), пишет geo_similarity_worker.
     "plm_analog_sig":       ["model", "n_feat", "n_dim", "n_mat", "n_link", "mass_avg",
-                             "feat_json", "dim_json", "mat_json", "link_json", "sig_hash", "built_ts"],
+                             "feat_json", "dim_json", "mat_json", "link_json", "sig_hash",
+                             "built_ts", "sim_geo", "sim_hash"],
     "plm_analog_sig_terms": ["kind", "term", "model"],
 }
 
@@ -564,6 +566,27 @@ def _mig_7_to_8(con):
     con.commit()
 
 
+def _mig_8_to_9(con):
+    """V8 → V9 (Этап A2, V237, 14.12.2026): `sim_geo` + `sim_hash` — геометрический и
+    топологический отпечаток модели (blended 0.5 текст / 0.3 гео / 0.2 топология).
+
+    Здесь только ALTER/INDEX (закон миграций); заполнение — отдельный проход
+    `geo_similarity_worker.py`. Идемпотентно.
+    """
+    cur = con.cursor()
+    for col in ("sim_geo", "sim_hash"):
+        try:
+            if not _has_col(cur, "plm_analog_sig", col):
+                cur.execute("ALTER TABLE plm_analog_sig ADD COLUMN %s TEXT" % col)
+        except sqlite3.Error:
+            pass
+    try:
+        cur.execute("CREATE INDEX IF NOT EXISTS ix_analog_sig_sim ON plm_analog_sig(sim_hash)")
+    except sqlite3.Error:
+        pass
+    con.commit()
+
+
 MIGRATIONS = [
     (0, _mig_0_to_1),           # 0 → 1
     (1, _mig_1_to_2),           # 1 → 2
@@ -573,6 +596,7 @@ MIGRATIONS = [
     (5, _mig_5_to_6),           # 5 → 6   P1: status/system/confidence + FTS5 plm_search
     (6, _mig_6_to_7),           # 6 → 7   P2: occurrences (instance_path/refset/load_state)
     (7, _mig_7_to_8),           # 7 → 8   V235: plm_analog_sig + plm_analog_sig_terms
+    (8, _mig_8_to_9),           # 8 → 9   V237 (A2): sim_geo + sim_hash (blended-формула)
 ]
 
 

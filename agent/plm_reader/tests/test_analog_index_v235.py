@@ -41,8 +41,8 @@ try:
         fails.append("нет таблицы plm_analog_sig_terms после connect()")
     if not any(n.startswith("ix_analog_sig_terms") for n in ix):
         fails.append("нет индекса ix_analog_sig_terms_kind_term")
-    if DB.SCHEMA_VERSION != 8:
-        fails.append("SCHEMA_VERSION=%s, ждали 8" % DB.SCHEMA_VERSION)
+    if DB.SCHEMA_VERSION != 9:               # V237 (A2): sim_geo/sim_hash
+        fails.append("SCHEMA_VERSION=%s, ждали 9" % DB.SCHEMA_VERSION)
 
     cur = con.cursor()
     for m, feat, dim in (("AAA", "EXTRUDE", 10.0), ("BBB", "EXTRUDE", 10.0)):

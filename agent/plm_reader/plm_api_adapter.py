@@ -505,6 +505,27 @@ def h_analog_index_run(cmd, api):
     return {'ok': True, 'apply': apply, 'batch': batch, 'result': res}
 
 
+def h_geo_index_status(cmd, api):
+    # V237 (A2): состояние blended-индекса (sim_geo) и FTS
+    w = _mod(api, 'geo_similarity_worker')
+    return w.status(_db_path(api))
+
+
+def h_geo_index_run(cmd, api):
+    w = _mod(api, 'geo_similarity_worker')
+    apply = bool(cmd.get('apply'))
+    batch = max(1, min(int(cmd.get('batch') or 400), 5000))
+    if not apply:
+        return {'ok': False, 'error': 'geo_index_run: нужен apply=true'}
+    res = w.run(_db_path(api), batch=batch, rebuild=bool(cmd.get('rebuild')))
+    return {'ok': True, 'apply': apply, 'batch': batch, 'result': res}
+
+
+def h_geo_similar(cmd, api):
+    w = _mod(api, 'geo_similarity_worker')
+    return w.top_similar(cmd.get('model') or '', int(cmd.get('top') or 10), _db_path(api))
+
+
 def _scheduler():
     parent = os.path.dirname(HERE)
     if parent not in sys.path:
@@ -601,6 +622,15 @@ def build_api(base_dir=None, log=None):
     api.add('analog_index_run', h_analog_index_run,
             doc='индекс аналогов: пересчёт подписей (apply=true для записи)', read=False,
             meta={'apply': 'true', 'batch': 'число|400', 'rebuild': 'bool'})
+    # V237 (Этап A2): blended-индекс sim_geo + FTS — тот же движок, что CLI/HTTP/UI
+    api.add('geo_index_status', h_geo_index_status,
+            doc='A2: состояние blended-индекса (sim_geo) и FTS (read)')
+    api.add('geo_index_run', h_geo_index_run,
+            doc='A2: blended-отпечатки + наполнение FTS (apply=true для записи)', read=False,
+            meta={'apply': 'true', 'batch': 'число|400', 'rebuild': 'bool'})
+    api.add('geo_similar', h_geo_similar,
+            doc='A2: blended-топ по готовым отпечаткам (read)',
+            meta={'model': 'модель', 'top': 'число|10'})
     api.add('schedule_list', h_schedule_list, doc='суточное расписание PLM (read)')
     api.add('schedule_run', h_schedule_run, doc='запустить задание расписания (apply)',
             read=False, meta={'id': 'sched-...', 'apply': 'true'})

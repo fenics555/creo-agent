@@ -255,12 +255,13 @@ def check_migrate_versions():
     a_moved = not os.path.isfile(os.path.join(mbase, "media", "a.jpg"))
     b_kept = os.path.isfile(os.path.join(mbase, "media", "b.jpg"))
     urn_ok = os.path.isdir(os.path.join(mbase, "urn_legacy_previews"))
-    ok = (sv == 8 and has_media and bool(ra) and ra[0] > 0
+    ok = (sv == plm_database.SCHEMA_VERSION and has_media and bool(ra) and ra[0] > 0
           and rb == 0 and a_moved and b_kept and urn_ok)
     report(check_migrate_versions.label, ok,
-           "schema=%s media=%s A_blob=%s B_rows=%s A→урна=%s B_цел=%s v3→v8=%s" % (
+           "schema=%s media=%s A_blob=%s B_rows=%s A→урна=%s B_цел=%s v3→v%d=%s" % (
                sv, has_media, (ra[0] if ra else None), rb, a_moved, b_kept,
-               "ok" if (sv == 8 and has_media) else "FAIL"))
+               plm_database.SCHEMA_VERSION,
+               "ok" if (sv == plm_database.SCHEMA_VERSION and has_media) else "FAIL"))
 
 
 def check_bridges():
@@ -329,15 +330,66 @@ check_backfill.label = "2. backfill_media: 1 строка media (jpg-BLOB) · sn
 check_http.label = "3. HTTP: /preview/<id> 200 image/jpeg байты · /bad 404"
 check_page.label = "4. HTML-витрина: фильтры fm/fd/fr/fdate + «показано N из M» + экранирование </script"
 check_contract.label = "5. Контракт: problems(plm_reader) без ошибок + cli --backfill + version == APP_VERSION"
-check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v8, "
+check_migrate_versions.label = ("6. Многоверсионная миграция: база v3 + кэш → auto_maintain → v9, "
                                 "media создана, BLOB записан, отработанное в урну, неверифицированное цело")
 check_bridges.label = ("7. Мосты plm_db_worker: CLI + файловый API + UI + HTTP "
                        "(/api/db_worker/diagnose|run)")
 
 
+def check_geo():
+    """8. A2 (V237): sim_geo/sim_hash + blended-формула + наполнение FTS (только %TEMP%)."""
+    import engine
+    import geo_similarity_worker as GW
+    gbase = os.path.join(BASE, "geo_a2")
+    os.makedirs(gbase, exist_ok=True)
+    gdb = os.path.join(gbase, "plm_reader.db")
+    for junk in (gdb, gdb + "-wal", gdb + "-shm"):
+        if os.path.isfile(junk):
+            os.remove(junk)
+    con = engine.connect(db=gdb)
+    cur = con.cursor()
+    for m in ("AAA", "BBB"):
+        cur.execute("INSERT INTO snapshots(path,model,designation) VALUES (?,?,?)",
+                    ("/g/%s.prt" % m, m, "ДЕТ-%s" % m))
+        cur.execute("INSERT INTO features(path,model,typename) VALUES (?,?,?)",
+                    ("/g/%s.prt" % m, m, "EXTRUDE"))
+    cur.execute("INSERT INTO dim_all(path,model,nominal) VALUES (?,?,?)", ("/g/a.prt", "AAA", 10.0))
+    cur.execute("INSERT INTO dim_all(path,model,nominal) VALUES (?,?,?)", ("/g/b.prt", "BBB", 30.0))
+    cur.execute('INSERT INTO graph_edges("from","to",dir,origin) VALUES (?,?,?,?)',
+                ("AAA", "BBB", "up", "built"))
+    cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?,?)",
+                ("/g/a.prt", "AAA", "COLOR", "RED"))
+    con.commit()
+    r = GW.run(gdb, batch=2)
+    cols = [c[1] for c in con.execute("PRAGMA table_info(plm_analog_sig)")]
+    top = GW.top_similar("aaa", 5, gdb)
+    st = GW.status(gdb)
+    fp = {"text": ["A"], "geo": {5: 1}, "topo": ["B"]}
+    self_pct, _ = GW.blend(fp, fp)
+    same_text = GW.blend(fp, {"text": ["A"], "geo": {}, "topo": ["C"]})[0]
+    ok = (r.get("ok") and "sim_geo" in cols and "sim_hash" in cols
+          and r.get("written") == 2 and r.get("geo_models") == 2 and r.get("topo_models") == 2
+          and r.get("fts_added") == 2 and st["counts"]["fts_rows"] == 2
+          and top.get("ok") and top.get("results") and top["results"][0]["model"] == "BBB"
+          and abs(top["results"][0]["pct"] - 50.0) < 0.05
+          and abs(top["results"][0]["text"] - 100.0) < 0.05
+          and abs(self_pct - 100.0) < 0.05
+          and abs(same_text - 50.0) < 0.05)
+    report(check_geo.label, ok,
+           "cols=%s written=%s geo=%s topo=%s fts=%s top1=%s pct=%s weights=%s" % (
+               ",".join(cols), r.get("written"), r.get("geo_models"), r.get("topo_models"),
+               st["counts"]["fts_rows"], (top.get("results") or [{}])[0].get("model"),
+               (top.get("results") or [{}])[0].get("pct"), GW.WEIGHTS))
+    con.close()
+
+
+check_geo.label = ("8. A2 (V237): sim_geo/sim_hash + blended (0.5/0.3/0.2) + FTS наполнена, "
+                   "только %TEMP%, без Z:")
+
+
 def main():
     for fn in (check_db, check_backfill, check_http, check_page, check_contract,
-               check_migrate_versions, check_bridges):
+               check_migrate_versions, check_bridges, check_geo):
         try:
             fn()
         except Exception as exc:

@@ -142,7 +142,39 @@ def analog_index(action, paths=None, batch=400, rebuild=False, apply=False, stat
     res.setdefault("action", action)
     return res
 
-def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop_files=None, rules_doc=None, processes=None, mapping_ok=None, token=None):
+def geo_index(action, paths=None, batch=400, rebuild=False, apply=False, model="", top=10,
+             status_func=None, run_func=None, stop_func=None, top_func=None):
+    """V237 (Этап A2): blended-отпечатки sim_geo + FTS. action: status/start/stop/rebuild/top."""
+    paths = paths or default_paths()
+    action = str(action or "status").lower()
+    db = paths.get("db")
+    if action == "top":
+        fn = top_func or _load("geo_similarity_worker").top_similar
+        res = fn(model, int(top or 10), db)
+        res.setdefault("action", action)
+        return res
+    if action == "status":
+        fn = status_func or _load("geo_similarity_worker").status
+        res = fn(db)
+        res.setdefault("action", action)
+        return res
+    if action not in ("start", "stop", "rebuild"):
+        return {"ok": False, "error": "geo-index action: status/start/stop/rebuild/top"}
+    if action == "stop":
+        fn = stop_func or _load("geo_similarity_worker").request_stop
+        res = fn(db)
+        res.setdefault("action", action)
+        return res
+    if not apply:
+        return {"ok": False, "error": "geo-index %s: нужен apply=true" % action, "dry_run": True}
+    fn = run_func or _load("geo_similarity_worker").run
+    res = dict(fn(db, batch=int(batch or 400), rebuild=bool(action == "rebuild" or rebuild)) or {})
+    res.setdefault("action", action)
+    return res
+
+
+def health(paths=None, http_probe=None, schema_version=None, coverage=None, geo_coverage=None,
+          stop_files=None, rules_doc=None, processes=None, mapping_ok=None, token=None):
     paths = paths or default_paths()
     checks = {}
     issues = []
@@ -175,9 +207,9 @@ def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop
             checks["schema"] = {"ok": False, "value": str(exc)}
             issues.append("schema")
         else:
-            add("schema", schema_version == 8, {"schema_version": schema_version})
+            add("schema", schema_version == 9, {"schema_version": schema_version})
     else:
-        add("schema", int(schema_version) == 8, {"schema_version": int(schema_version)})
+        add("schema", int(schema_version) == 9, {"schema_version": int(schema_version)})
 
     if coverage is None:
         try:
@@ -192,10 +224,24 @@ def health(paths=None, http_probe=None, schema_version=None, coverage=None, stop
         "mass_rows": counts.get("mass_rows"),
     })
 
+    # V237 (Этап A2): blended-покрытие (sim_geo) и наполнение FTS
+    if geo_coverage is None:
+        try:
+            geo_coverage = _load("geo_similarity_worker").status(paths.get("db"))
+        except Exception as exc:
+            geo_coverage = {"ok": False, "error": str(exc)}
+    gcounts = (geo_coverage or {}).get("counts") or (geo_coverage or {})
+    add("geo_coverage", bool((geo_coverage or {}).get("ok", True)) and int(gcounts.get("geo_rows") or 0) > 0
+        and int(gcounts.get("fts_rows") or 0) > 0, {
+        "geo_rows": gcounts.get("geo_rows"),
+        "fts_rows": gcounts.get("fts_rows"),
+    })
+
     if stop_files is None:
         db_dir = os.path.dirname(paths.get("db") or "")
         stop_files = {
             ".analog_worker.stop": os.path.exists(os.path.join(db_dir, ".analog_worker.stop")) if db_dir else False,
+            ".geo_worker.stop": os.path.exists(os.path.join(db_dir, ".geo_worker.stop")) if db_dir else False,
             ".db_worker.stop": os.path.exists(os.path.join(db_dir, ".db_worker.stop")) if db_dir else False,
         }
     add("stop_files", not any((stop_files or {}).values()), stop_files)
@@ -271,6 +317,10 @@ def run_cli(argv=None, stdout=None, paths=None, funcs=None):
         result = analog_search(flags.get("model"), top, flags.get("format") or "json", p, funcs.get("search"), funcs.get("csv"))
     elif cmd == "analog-index":
         result = analog_index(flags.get("action") or "status", p, batch, bool(flags.get("rebuild")), apply, funcs.get("status"), funcs.get("run"), funcs.get("stop"))
+    elif cmd == "geo-index":
+        result = geo_index(flags.get("action") or "status", p, batch, bool(flags.get("rebuild")), apply,
+                           flags.get("model") or "", top, funcs.get("geo_status"), funcs.get("geo_run"),
+                           funcs.get("geo_stop"), funcs.get("geo_top"))
     elif cmd == "health":
         result = health(p, funcs.get("probe"), funcs.get("schema_version"), funcs.get("coverage"), funcs.get("stop_files"), funcs.get("rules_doc"), funcs.get("processes"), funcs.get("mapping_ok"))
     else:

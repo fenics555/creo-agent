@@ -1,7 +1,7 @@
 {
   "id": "plm_reader",
   "title": "PLM Reader — данные изделий ИЗ ФАЙЛОВ (без Creo)",
-  "version": "V236",
+  "version": "V237",
   "kind": "act",
   "group": "human",
   "needs_creo": false,
@@ -11,10 +11,11 @@
   "gui_bat": "plm_reader_gui.bat",
   "readme": "README.md",
   "cli": ["--folder", "--csv", "--max-mb", "--no-recurse", "--history", "--history-csv", "--backfill",
-          "rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health", "--health", "--json"],
+          "rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "geo-index", "health", "--health", "--json"],
   "commands": ["db_worker_diagnose", "db_worker_run", "schedule_list", "schedule_run",
                "rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health",
-               "analog_index_run", "analog_index_status"],
+               "analog_index_run", "analog_index_status",
+               "geo_index_run", "geo_index_status", "geo_similar"],
   "inputs": [
     {"name": "max_size_mb", "type": "int"},
     {"name": "recurse", "type": "bool"},

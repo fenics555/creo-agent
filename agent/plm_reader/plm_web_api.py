@@ -1293,6 +1293,15 @@ def rules_run_rule(rule, model, root=None, limit=400):
 
 _AW = {"features": 0.30, "dims": 0.20, "mass": 0.15, "materials": 0.15, "links": 0.20}
 
+# ── V237 (Этап A2): blended-формула — 0.5·текст + 0.3·гео + 0.2·топология ──
+BW = {"text": 0.50, "geo": 0.30, "topo": 0.20}
+
+
+def geo_analog(model, top=10):
+    """blended-топ по отпечаткам `sim_geo` (текст/гистограмма гео/топология)."""
+    GW = _agent_mod("geo_similarity_worker")
+    return GW.top_similar(model, int(top or 10), _db())
+
 # ── V235: фоновый индексатор структурных подписей (Контур 1 читает готовый индекс) ──
 _IDX = {"status": "idle", "progress": "", "started": "", "finished": "", "error": "",
         "cursor": 0, "total": 0, "changed": 0, "skipped": 0, "batch": 400, "rebuild": False}
@@ -1317,6 +1326,10 @@ def _idx_counts():
                 "terms_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0],
                 "mass_rows": con.execute(
                     "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0],
+                # V237 (A2): покрытие blended-отпечатков и FTS
+                "geo_rows": con.execute(
+                    "SELECT COUNT(*) FROM plm_analog_sig WHERE sim_geo IS NOT NULL").fetchone()[0],
+                "fts_rows": con.execute("SELECT COUNT(*) FROM plm_search_content").fetchone()[0],
             }
         finally:
             con.close()
@@ -1580,6 +1593,10 @@ def handle_get(handler, p, qs):
             q = (qs.get("q") or [""])[0]
             lim = int((qs.get("limit") or ["40"])[0] or 40)
             return auth.json_response(handler, search(q, lim))
+        if p == "/api/plm/geo":
+            # V237 (A2): blended-близость по готовым отпечаткам sim_geo
+            return auth.json_response(handler, geo_analog((qs.get("model") or [""])[0],
+                                                           int((qs.get("top") or ["10"])[0] or 10)))
         if p == "/api/plm/facets":
             return auth.json_response(handler, facets(_filters_from_qs(qs)))
         if p == "/api/plm/views":

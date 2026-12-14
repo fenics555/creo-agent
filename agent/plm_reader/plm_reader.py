@@ -34,7 +34,8 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V236"      # 🔴 V236 (13.12.2026): масса подписей из фактических источников — `bodies` / `params.PRO_UNIT_MASS` (цепочка mass_props → bodies → params), покрытие показано замером
+APP_VERSION = "V237"      # 🔴 V237 (14.12.2026, Этап A2): blended-близость — `sim_geo`/`sim_hash` в `plm_analog_sig` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, воркер `geo_similarity_worker.py`, наполнение FTS `plm_search_content`, маршрут `/api/plm/geo`, CLI `geo-index`
+                          # 🔴 V236 (13.12.2026): масса подписей из фактических источников — `bodies` / `params.PRO_UNIT_MASS` (цепочка mass_props → bodies → params), покрытие показано замером
                           # 🔴 V235 (13.12.2026): фоновый индексатор структурных подписей аналогов — таблица `plm_analog_sig` (+перевёрнутый индекс), воркер `analog_index_worker.py`, маршруты `/api/plm/analog/index/start|status|stop`, Контур 1 читает готовый индекс (фолбэк на прямой SQL)
                           # 🔴 V234 (12.12.2026): вкладки «Конструктор правил IF…THEN» и «Поисковик аналогов» (plm_web_api + ui/plm); V233: настройки — локально, сквозные миграции 1→N, merge/export/import; V232: web-СТАРТ
                           #    + HTTP (/api/db_worker/diagnose|run на 8767) + UI («Аудит/БД → Превью (BLOB)»);
@@ -525,7 +526,8 @@ full_tree_lines = eng.full_tree_lines  # реэкспорт для вкладк�
 
 import plm_bridges
 
-BRIDGE_COMMANDS = {"rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health"}
+BRIDGE_COMMANDS = {"rules-list", "rules-preview", "rules-check", "analog-search", "analog-index",
+                   "geo-index", "health"}
 
 def main(argv=None):
     try:                                   # консоль cp1251 не умеет «³» — печатаем заменой, без падения
