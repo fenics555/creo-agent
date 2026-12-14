@@ -201,9 +201,10 @@ est3 = os.path.join(lw.HANDOVER_DIR, "ESTAFETA_TEST3.md")
 open(est3, "w", encoding="utf-8").write("session=ses_testpair\n")
 cq.put({"task_id": "ses_testpair", "session": "ses_testpair", "file": est3})
 lw.gui_open = lambda c, prompt, title, dry=None: gui_calls.append(prompt) or "gui-dry-run"
-if lw.scan_ready_pairs(dry=True, conf=GUI_CONF, estafeta_dir=lw.HANDOVER_DIR) != [
+got3 = lw.scan_ready_pairs(dry=True, conf=GUI_CONF, estafeta_dir=lw.HANDOVER_DIR)
+if got3 != [
         "vscode://kilocode.kilo-code/open?session=ses_testpair&windowId=_blank"]:
-    print("FAIL: mode vscode_gui не проходит через launch_handover")
+    print("FAIL: mode vscode_gui не проходит через launch_handover:", got3)
     fails += 1
 elif gui_calls[0] != "[START: dir=D:\\AI, mode=ПОШАГОВО] Прими эстафету %s и продолжай." % est3:
     print("FAIL: промпт режима vscode_gui собран неверно:", gui_calls[0])
