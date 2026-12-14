@@ -66,33 +66,100 @@ def facts_from_file(path):
     name = Path(path).name
     comp = CR.stem(name)
     out = []
+    mirror = {"TOLERANCE": "tolerance", "FINISH": "finish",
+              "MATERIAL": "material", "HATCH": "hatch"}  # C1: поля для нормоконтроля
     for pname, pval in params.items():
-        out.append({"item_name": params.get("NAME_1") or comp,
-                    "parameter": pname,
-                    "param_value": pval,
-                    "feature": Path(name).suffix.upper().lstrip("."),
-                    "feat_type": "PARAM",
-                    "group": params.get("GROUP") or "",
-                    "component": comp,
-                    "source_file": str(path)})
+        fact = {"item_name": params.get("NAME_1") or comp,
+                "parameter": pname,
+                "param_value": pval,
+                "feature": Path(name).suffix.upper().lstrip("."),
+                "feat_type": "PARAM",
+                "group": params.get("GROUP") or "",
+                "component": comp,
+                "source_file": str(path)}
+        k = mirror.get(str(pname).upper())
+        if k:
+            fact[k] = pval
+        out.append(fact)
     return out, len(params)
 
 
-def collect(name="", root=None, limit=400):
-    """Собирает факты по изделию. Возвращает (список фактов, сводка)."""
+def facts_from_hol(path):
+    """C1: строки данных .hol → объекты-факты (по форматам hol_check: TAB или 2+ пробелов).
+
+    Поля: parameter=HOL, group=HOL, feat_type=HOL_ROW, hol_row — строка как есть,
+    tolerance/finish/material/hatch — если такие колонки есть в файле (обычно нет — пусто,
+    правило честно молчит). Файл НЕ ищется: путь даётся явно (Z: без слова владельца не обходится)."""
+    sys.path.insert(0, str(AGENT / "hol_check"))
+    import hol_check as H
+    text, enc = H.read_text(str(path))
+    if text is None:
+        return [], {"error": enc, "file": str(path)}
+    lines = text.splitlines()
+    sec = H.find_sections(lines)
+    td = sec.get("THREAD_DATA")
+    if td is None or td + 1 >= len(lines):
+        return [], {"error": "нет секции THREAD_DATA или строки колонок", "file": str(path)}
+    head, delim = H.split_cols(lines[td + 1])
+    if not head:
+        return [], {"error": "пустая шапка колонок", "file": str(path)}
+    facts, skipped = [], 0
+    for ln in lines[td + 2:]:
+        if not ln.strip():
+            continue
+        cols, _d = H.split_cols(ln)
+        if len(cols) != len(head):
+            skipped += 1
+            continue
+        row = dict(zip(head, cols))
+        facts.append({"item_name": row.get("FASTENER_ID") or "",
+                      "parameter": "HOL",
+                      "param_value": row.get("FASTENER_ID") or "",
+                      "feature": Path(str(path)).suffix.upper().lstrip("."),
+                      "feat_type": "HOL_ROW",
+                      "group": "HOL",
+                      "component": Path(str(path)).stem,
+                      "hol_row": ln.strip(),
+                      "tolerance": row.get("TOLERANCE") or "",
+                      "finish": row.get("FINISH") or "",
+                      "material": row.get("MATERIAL") or "",
+                      "hatch": row.get("HATCH") or "",
+                      "source_file": str(path)})
+    return facts, {"file": str(path), "enc": enc, "delim": delim,
+                   "rows": len(facts), "skipped": skipped}
+
+
+def collect(name="", root=None, limit=400, hol_path=None):
+    """Собирает факты по изделию. Возвращает (список фактов, сводка).
+
+    C1: hol_path — путь к .hol (факты из строк таблицы добавляются к параметрам);
+    если файл модели не найден, но .hol есть — работают только hol-факты."""
     p = model_path(name, root)
     if p is None:
-        return [], {"error": "файл модели не найден по «%s»" % (name or "пусто"),
-                    "searched": [str(x) for x in ([Path(root)] if root else
-                                                  [Path(r"Z:\PTC\CREO-START\Libraries"),
-                                                   Path(r"Z:\PTC\Work")])]}
+        if not hol_path:
+            return [], {"error": "файл модели не найден по «%s»" % (name or "пусто"),
+                        "searched": [str(x) for x in ([Path(root)] if root else
+                                                       [Path(r"Z:\PTC\CREO-START\Libraries"),
+                                                        Path(r"Z:\PTC\Work")])]}
+        facts, info = facts_from_hol(hol_path)
+        if info.get("error"):
+            return [], info
+        info["params"] = 0
+        info["facts"] = len(facts[:limit])
+        return facts[:limit], info
     try:
         facts, n = facts_from_file(p)
     except Exception as e:
         return [], {"error": "не читается %s: %s" % (p, e)}
+    if hol_path:
+        hf, hinfo = facts_from_hol(hol_path)
+        facts.extend(hf)
+        info = {"file": str(p), "params": n, "hol": hinfo}
+    else:
+        info = {"file": str(p), "params": n}
     if not facts:
-        return [], {"error": "параметров не найдено: %s" % p}
-    return facts[:limit], {"file": str(p), "params": n, "facts": len(facts[:limit])}
+        return [], {"error": "фактов нет: %s" % p}
+    return facts[:limit], dict(info, facts=len(facts[:limit]))
 
 
 if __name__ == "__main__":

@@ -19,6 +19,7 @@ r"""rules_engine.py — ДВИЖОК ПРАВИЛ ДОМА (волна 4, эта
      "notes": "…"}
 
 ОПЕРАЦИИ: equal, unequal, bool, regexp_match, contains, less, greater, less_equal, greater_equal.
+Действия: report, flag, write_report (C1, 14.12.2026);Perform — run + исполнение flag/write_report.
 """
 import json
 import re
@@ -51,12 +52,35 @@ def rules_file(path=None):
     return DEFAULT_RULES_FILE
 
 RULES_FILE = rules_file()          # имя сохранено для потребителей (rules_tools, routes_omni, gui)
+
+
+def report_file(path=None):
+    """C1: путь для action=write_report — ключ report_file из settings программы, иначе None (не пишем)."""
+    if path:
+        return Path(path)
+    try:
+        sp = AGENT / "rules" / "settings" / "settings.json"
+        if sp.exists():
+            v = str(json.loads(sp.read_text(encoding="utf-8-sig")).get("report_file") or "")
+            if v:
+                p = Path(v)
+                return p if p.is_absolute() else AGENT / v.replace("/", os.sep)
+    except Exception:
+        pass
+    return None
+
 SCHEMA_VERSION = 1
 
 OPS = ("equal", "unequal", "bool", "regexp_match", "contains",
        "less", "greater", "less_equal", "greater_equal")
 CRITERIA_TYPES = ("parameter", "param_value", "item_name", "group",
-                  "feature", "feat_type", "component")
+                  "feature", "feat_type", "component",
+                  # C1 (нормоконтроль, 14.12.2026): строка .hol, допуск, отделка,
+                  # обязательность параметра, соответствие штриховки материалу
+                  "hol_row", "tolerance", "finish", "param_required",
+                  "material_hatch_match")
+# C1: действия — report (текст в сводку), flag (отметка нарушения), write_report (строка в отчёт)
+ACTION_TYPES = ("report", "flag", "write_report")
 
 
 class RuleError(Exception):
@@ -103,6 +127,10 @@ def validate(doc):
                                 % (rid or i, c.get("op"), ", ".join(OPS)))
                 if c.get("type") not in CRITERIA_TYPES:
                     errs.append("правило %s: неизвестный тип %r" % (rid or i, c.get("type")))
+        act = r.get("action")
+        if act is not None and (not isinstance(act, dict) or act.get("type") not in ACTION_TYPES):
+            errs.append("правило %s: действие должно быть объектом с типом %s"
+                        % (rid or i, ", ".join(ACTION_TYPES)))
     return errs
 
 
@@ -183,6 +211,9 @@ def get_field(obj, ctype):
         return obj.get("feat_type")
     if ctype == "component":
         return obj.get("component")
+    # C1: param_required — есть ли у факта заполненный параметр (op bool: 1 — заполнен, 0 — пуст/нет)
+    if ctype == "param_required":
+        return "1" if str(obj.get("param_value") or "").strip() else "0"
     return obj.get(ctype)
 
 
@@ -243,8 +274,33 @@ def run(objects, doc=None, only=None):
                 hits.append({"rule": r["id"], "label": r.get("label"),
                              "object": o.get("item_name") or o.get("feature") or "—",
                              "action": (r.get("action") or {}).get("value", ""),
+                             "action_type": (r.get("action") or {}).get("type", "report"),
                              "detail": detail})
     return {"error": None, "rules": considered, "objects": len(objects), "hits": hits}
+
+
+def perform(doc=None, objects=None, report_path=None, only=None):
+    """C1: прогон + ИСПОЛНЕНИЕ действий.
+
+    flag         — совпадения идут в summary в `flags` (отметка нарушения);
+    write_report — строки «время · правило · объект» дописываются в файл отчёта
+                   (arg report_path, иначе ключ report_file из settings; без него — не пишем);
+    report       — остаётся только в hits.
+    Возвращает сводку run() плюс flags/report."""
+    doc = doc or load()[0]
+    res = run(objects, doc, only)
+    res["flags"] = [h for h in res.get("hits", []) if h["action_type"] == "flag"]
+    rep = [h for h in res.get("hits", []) if h["action_type"] == "write_report"]
+    res["report"] = ""
+    p = report_file(report_path)
+    if rep and p:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with _LOCK:
+            with p.open("a", encoding="utf-8") as f:
+                for h in rep:
+                    f.write("%s\t%s\t%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), h["rule"], h["object"]))
+        res["report"] = str(p)
+    return res
 
 
 def to_text(rule):
