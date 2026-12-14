@@ -1,8 +1,8 @@
 {
  "version": "V236",
  "version_num": 236,
- "date": "13.12.2026",
- "notes": "13.12.2026 self_diag honest ok + bridges stress fixes",
+ "date": "14.12.2026",
+ "notes": "V236: один дом витрины ui/plm (plm_http UI_HOME/ui_dir), шапка без Агент v16, test_ui_home_v236",
  "schema_version": 8,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -36,7 +36,7 @@
   "AGENTS.md": "9ca78184a442dc00748f0d46e33a85d606fc817b176cf145833d0bdf9a782d33",
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
-  "plm_http.py": "ef2a9a9b6434d55a97782b02fe3a616a8c4a2a4da0755fef1c3d8119ba1d8562",
+  "plm_http.py": "228a0478c620e80450b4c286222c16baa5b7c651b8a3dd14e6d2dbb9b2d7bb29",
   "plm_web_api.py": "a1b087851981d6ad505a5d9318486f1980b34a9248cb077d6affbf4c39ac51d0",
   "tool.json": "0a0518bec645c40d6ef5bb906a2212b9c0796a7f31772a7b211394a4d0e10836",
   "smoke_plm_reader.py": "a1c46641afa3ce12ebea1b187891154f83bc0a9932b10a02dbdfbf6b23bf0658",
@@ -59,7 +59,7 @@
   "plm_bridges.py": "251aee90df0ac9f005a3da2fb89e0239295eaa1302b6cc7cda9294498bb243a3",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "92bdd4da88e5aa29a555412aa007e52cf6473b0cffe53aa3880bb992f30d5916",
+  "STATE.md": "8a416cef5e96c77a6c105e97a17b9ec4f0d56d56d3d5d8368654689699364866",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }

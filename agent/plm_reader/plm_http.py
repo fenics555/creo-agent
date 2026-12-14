@@ -1,7 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
 """plm_http.py — V225: быстрый HTTP-отдатчик превью из БД (`/preview/<id>`) для веб-витрины.
 
-Работает только внутри папки plm_reader. Порт 8765 и витрину (ui\\*, web\\*) НЕ трогает:
+Работает только внутри папки plm_reader. Порт 8765 и саму витрину (ui\\*, web\\*) НЕ меняет:
 порт по умолчанию 8767, переопределяется аргументом или PLM_PREVIEW_PORT.
 Мягкий fallback для старых записей без BLOB: media_cache.json + папка media у базы.
 """
@@ -15,7 +15,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-WEB_UI = os.path.join(HERE, "web_ui")
+# 14.12.2026 (владелец): витрина PLM имеет ОДИН дом — agent\ui\plm (свежая V236, вкладки
+# «Правила»/«Аналоги»). plm_http раздаёт именно его; web_ui остаётся только fallback,
+# если дом недоступен. Порт 8767 и 8765 отдают теперь один и тот же свежий UI.
+UI_HOME = r"D:\AI\tools\agent\ui\plm"
+
+
+def ui_dir():
+    return UI_HOME if os.path.isdir(UI_HOME) else os.path.join(HERE, "web_ui")
+
+
+WEB_UI = ui_dir()
 DEFAULT_PORT = 8767
 FTYPES = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
          "webp": "image/webp", "gif": "image/gif", "bmp": "image/bmp",
@@ -81,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
         if ".." in rel or ext not in ("html", "js", "css"):
             self.send_error(404, "bad static")
             return
-        path = os.path.join(WEB_UI, rel.replace("/", os.sep))
+        path = os.path.join(ui_dir(), rel.replace("/", os.sep))
         if not os.path.isfile(path):
             self.send_error(404, "no static: %s" % rel)
             return
