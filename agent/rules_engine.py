@@ -237,6 +237,13 @@ def check_rule(rule, obj):
     results = []
     for c in rule.get("criteria") or []:
         got = get_field(obj, c.get("type"))
+        # C1: вычисляемое поле без данных — правило молчит честно, не считает None «ложью»
+        if c.get("type") == "material_hatch_match" and got is None:
+            detail.append("material_hatch_match: данных нет — молчим честно")
+            results.append(False)
+            if logic == "and":
+                return False, detail
+            continue
         try:
             good = _cmp(c.get("op"), got, c.get("value"))
         except RuleError as e:

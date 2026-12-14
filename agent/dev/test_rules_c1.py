@@ -67,6 +67,8 @@ r5 = {"id": "r5", "label": "l", "criteria": [{"type": "material_hatch_match", "o
       "action": {"type": "write_report", "value": "v"}}
 ok, det = R.check_rule(r5, f1)
 t("material_hatch_match", ok, "; ".join(det))
+ok3, det = R.check_rule(r5, {"item_name": "x"})
+t("material_hatch_match без поля молчит", not ok3, "; ".join(det))
 
 # perform: flags + запись отчёта во урну
 rep = URN / "test_rules_c1_report.txt"
