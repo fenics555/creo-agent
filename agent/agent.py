@@ -61,8 +61,17 @@ if __name__ == "__main__":
         log("ДИАГНОСТИКА: завершение, PID %d, код %s" % (_PID, str(_bye.code)))
 
     _bye.code = 0
-    pidfile.write_text(str(_PID), encoding="ascii")
-    atexit.register(lambda: pidfile.unlink(missing_ok=True))
+    # 14.12.2026 (аудит контура 2): дубль агента не имеет права перезаписывать agent.pid —
+    # из-за этого pid-файл скакал между экземплярами, а приёмка ctl.py падала. Эталон жизни — порт.
+    _wrote_pid = False
+    try:
+        _s = socket.create_connection(("127.0.0.1", PORT), timeout=1)
+        _s.close()
+        log("ДИАГНОСТИКА: дубль — порт %d уже держит другой процесс, agent.pid не перезаписываем" % PORT)
+    except OSError:
+        pidfile.write_text(str(_PID), encoding="ascii")
+        _wrote_pid = True
+    atexit.register(lambda: pidfile.unlink(missing_ok=True) if _wrote_pid else None)
     atexit.register(_bye)
     threading.Thread(target=agent_sched._scheduler, daemon=True).start()
     threading.Thread(target=agent_sched._watchdog, daemon=True).start()
@@ -86,5 +95,6 @@ if __name__ == "__main__":
         raise
     finally:
         log("ДИАГНОСТИКА: сервер остановлен, PID %d, код %s" % (_PID, str(_bye.code)))
-        try: pidfile.unlink(missing_ok=True)
-        except Exception: pass
+        if _wrote_pid:
+            try: pidfile.unlink(missing_ok=True)
+            except Exception: pass

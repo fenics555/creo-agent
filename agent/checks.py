@@ -107,6 +107,23 @@ def _run_services():
 _SUB_FNS = {"run", "call", "check_output", "check", "Popen"}
 
 
+_CNW_VALUE = 134217728  # CREATE_NO_WINDOW (0x08000000)
+
+
+def _cnw_ok(node, consts):
+    """Флаг скрытого запуска: константа, имя CREATE_NO_WINDOW, число 0x08000000 или
+    тернарный вид `(0x08000000 if os.name == 'nt' else 0)` — всё считается флагом."""
+    if isinstance(node, ast.Constant) and node.value == _CNW_VALUE:
+        return True
+    if "CREATE_NO_WINDOW" in ast.dump(node):
+        return True
+    if isinstance(node, ast.Name) and node.id in consts:
+        return True
+    if isinstance(node, ast.IfExp):
+        return _cnw_ok(node.body, consts) or _cnw_ok(node.orelse, consts)
+    return False
+
+
 def _hidden_run_ast(text):
     """UP-017.11 (нога 13, шаг 2): точный AST-разбор вместо эвристики «строка+6».
     Возвращает [(строка, вид)], вид: 'start' — cmd /c start в строковой константе,
@@ -147,8 +164,7 @@ def _hidden_run_ast(text):
         flags = next((k for k in node.keywords if k.arg == "creationflags"), None)
         if flags is None:
             hits.append((node.lineno, "subprocess"))
-        elif "CREATE_NO_WINDOW" not in ast.dump(flags.value) and not (
-                isinstance(flags.value, ast.Name) and flags.value.id in consts):
+        elif not _cnw_ok(flags.value, consts):
             hits.append((node.lineno, "subprocess"))
     return hits
 
@@ -171,6 +187,8 @@ def _run_hidden_run():
         for p in sorted(d.rglob("*")):
             if not p.is_file() or p.suffix.lower() not in (".py", ".bat"):
                 continue
+            if any(part in ("backup", "backup_update", "_pre") for part in p.parts):
+                continue   # §4.9: архивные копии правке не подлежат — не считаем их нарушением
             try:
                 t = p.read_text(encoding="utf-8-sig", errors="replace")
             except Exception:

@@ -253,7 +253,8 @@ def cli_stress():
     def worker():
         for a in argvs:
             p = subprocess.run([sys.executable, "-X", "utf8", os.path.join(HERE, "plm_reader.py")] + list(a),
-                               cwd=HERE, capture_output=True, timeout=60, env=os.environ.copy())
+                               cwd=HERE, capture_output=True, timeout=60, env=os.environ.copy(),
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             codes.append((p.returncode, p.stdout))
     threads = [threading.Thread(target=worker) for _ in range(10)]
     for t in threads:

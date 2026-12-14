@@ -5,8 +5,9 @@
 ## Назначение и принцип работы движка
 - `services_live.py` измеряет, не управляет: порт слушает — `alive()` (services_live.py:49);
   `/health` отвечает — 200/401 «жив и проверяет вход» (services_live.py:62); `agent.pid`
-  совпадает с процессом на порту агента (services_live.py:91, владелец по
-  `Get-NetTCPConnection` — services_live.py:111). Вердикт «СТЕК ЖИВ/НЕ ПОЛНОСТЬЮ ЖИВ»
+   совпадает с процессом на порту агента (services_live.py:91, владелец по `netstat -ano`
+   — `_port_owners()` :111; pid верен, если он среди слушающих порт — `powershell -Command`
+   убран по закону). Вердикт «СТЕК ЖИВ/НЕ ПОЛНОСТЬЮ ЖИВ»
   (services_live.py:158), код возврата 0/1 (:170). Службы — из настроек (:69), порт
   агента — `_agent_port()` (:80).
 - API: транспорт `api\in` → `api\out` (services_live_api.py:22), захват `.busy` (:139),

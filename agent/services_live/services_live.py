@@ -98,31 +98,39 @@ def agent_pid_ok():
         return False, "agent.pid бит"
     if pid <= 0:
         return False, "agent.pid пуст"
-    # Живость процесса: порт агента (из настроек) слушает И этот PID есть.
+    # Живость процесса: порт агента (из настроек) слушает И этот PID среди слушающих.
     port = _agent_port()
-    owner = _port_owner(port)
-    if owner is None:
+    owners = _port_owners(port)
+    if not owners:
         return False, "порт %d не слушает (agent.pid=%d)" % (port, pid)
-    if owner and owner != pid:
-        return False, "порт держит %s, в agent.pid %d — не совпадают" % (owner, pid)
+    if pid not in owners:
+        return False, "порт держат %s, в agent.pid %d — не совпадают" % (
+            ", ".join(str(x) for x in owners), pid)
     return True, "порт %d держит PID %d (совпадает)" % (port, pid)
+
+
+def _port_owners(port):
+    """Все PID, слушающие порт. 14.12.2026: netstat вместо `powershell -Command`
+    (закон: powershell -Command запрещён) и список, а не первая строка — дубли
+    могут держать один порт одновременно."""
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
+                             errors="replace", timeout=15, creationflags=CREATE).stdout
+    except Exception:
+        return []
+    res = []
+    for line in out.splitlines():
+        if (":%d" % port) in line and "LISTENING" in line:
+            pid = line.split()[-1]
+            if pid.isdigit() and int(pid) not in res:
+                res.append(int(pid))
+    return res
 
 
 def _port_owner(port):
     """PID процесса, слушающего порт (Windows: netstat; иначе None)."""
-    try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command",
-                              "(Get-NetTCPConnection -LocalPort %d -State Listen "
-                              "-ErrorAction SilentlyContinue).OwningProcess" % port],
-                             capture_output=True, text=True, timeout=15,
-                             creationflags=CREATE).stdout.strip()
-        for line in out.splitlines():
-            line = line.strip()
-            if line.isdigit():
-                return int(line)
-    except Exception:
-        pass
-    return None
+    owners = _port_owners(port)
+    return owners[0] if owners else None
 
 
 def check():

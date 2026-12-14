@@ -122,6 +122,22 @@ def _read_pid(pidf):
     return 0
 
 
+def port_holders(port):
+  """Все PID, которые слушают порт. На Windows дубли могут держать один порт
+  одновременно, поэтому «держатель» надо брать списком, а не первой строкой netstat."""
+  out = []
+  try:
+    for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
+                 errors="replace", timeout=20).stdout.splitlines():
+      if (":%d" % port) in _p and "LISTENING" in _p:
+        pid = _p.split()[-1]
+        if pid.isdigit() and int(pid) not in out:
+          out.append(int(pid))
+  except Exception:
+    pass
+  return out
+
+
 def port_holder(port):
   """PID процесса, который держит порт. Эталон жизни — ПОРТ, не pid-файл (§66c Q3)."""
   try:
@@ -135,15 +151,19 @@ def port_holder(port):
 
 
 def _sync_pid(pidf, port):
-  """pid-файл подтягивается к держателю порта; процессы не убиваются (защита от дублей PID)."""
-  holder = port_holder(port)
-  if holder and holder != _read_pid(pidf):
-    try:
-      with open(pidf, "w", encoding="utf-8") as f:
-        f.write(str(holder))
-      log("%s подтянут к держателю порта %d: %s" % (os.path.basename(pidf), port, holder))
-    except Exception as e:
-      log("%s не обновлён: %s" % (os.path.basename(pidf), e))
+  """pid-файл подтягивается к держателю порта; процессы не убиваются (защита от дублей PID).
+  14.12.2026: если PID из pid-файла сам среди слушающих порт — файл уже верен,
+  его не переписываем (иначе он скачет между дублями при каждом прогоне)."""
+  holders = port_holders(port)
+  cur = _read_pid(pidf)
+  if not holders or cur in holders:
+    return
+  try:
+    with open(pidf, "w", encoding="utf-8") as f:
+      f.write(str(holders[0]))
+    log("%s подтянут к держателю порта %d: %s" % (os.path.basename(pidf), port, holders[0]))
+  except Exception as e:
+    log("%s не обновлён: %s" % (os.path.basename(pidf), e))
 
 
 def start_ollama():
@@ -235,18 +255,12 @@ def verify_agent():
     return False, "порт %d не слушается (agent.pid=%s)" % (_panel_port(), pid)
   if not pid:
     return False, "порт слушается, но agent.pid пуст — нечем управлять"
-  # PID из файла должен совпадать с живым процессом, который держит порт
-  out = ""
-  try:
-    for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
-                 errors="replace", timeout=20).stdout.splitlines():
-      if (":%d" % _panel_port()) in _p and "LISTENING" in _p:
-        out = _p.split()[-1]
-        break
-  except Exception:
-    out = ""
-  if out and out.isdigit() and int(out) != pid:
-    return False, "порт держит процесс %s, а в agent.pid %s — не совпадают" % (out, pid)
+  # PID из файла должен быть среди процессов, которые держат порт (§66c Q3, 14.12.2026:
+  # список держателей, а не первая строка netstat — иначе приёмка падает на дублях)
+  holders = port_holders(_panel_port())
+  if holders and pid not in holders:
+    return False, "порт держат %s, а в agent.pid %s — не совпадают" % (
+        ", ".join(str(x) for x in holders), pid)
   return True, "порт %d держит PID %s (совпадает с agent.pid)" % (_panel_port(), pid)
 
 
@@ -369,28 +383,9 @@ def _kill_stray_agents():
   `atexit` — поэтому в журнале не оставалось ни строки (та сама «тихая смерть» крах-скилла).
   ПРАВИЛО: эталон жизни — ПОРТ, а не pid-файл. Если 8765 держит какой-то `agent.py`, он
   ЖИВОЙ, и его не трогаем ни при каких расхождениях с pid-файлом."""
-  try:
-    keep = int(open(AG + r"\agent.pid").read().strip() or 0)
-  except Exception:
-    keep = 0
-  try:
-    holder = 0
-    for _p in subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
-                 errors="replace", timeout=20).stdout.splitlines():
-      if (":%d" % _panel_port()) in _p and "LISTENING" in _p:
-        holder = int(_p.split()[-1])
-        break
-  except Exception:
-    holder = 0
   # 23.11.2026: PowerShell и убийства убраны (мигали окнами и роняли живой агент).
   # Эталон жизни — ПОРТ: pid-файл подтягиваем к держателю 8765, чужие процессы не трогаем.
-  if holder and holder != keep:
-    try:
-      with open(AG + r"\agent.pid", "w", encoding="utf-8") as f:
-        f.write(str(holder))
-      log("agent.pid подтянут к держателю порта %d: %s" % (_panel_port(), holder))
-    except Exception as e:
-      log("agent.pid не обновлён: %s" % e)
+  _sync_pid(AG + r"\agent.pid", _panel_port())
 
 
 def cli_call(path, body=None, tk="", port=None):

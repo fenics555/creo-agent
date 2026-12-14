@@ -229,6 +229,11 @@ def run():
             os.remove(pid_file)
 
 if __name__ == "__main__":
+    if "--help" in sys.argv:
+        print("QA regression runner (только по явному прогону): python -X utf8 qa_run.py\n"
+              "Прогон ТРОГАЕТ живой агент (register/chat/feedback). База: ENV QA_BASE "
+              "или настройка `agent_url`. Флаг --help ничего не вызывает.")
+        raise SystemExit(0)
     login()
     run()
 
