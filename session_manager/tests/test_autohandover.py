@@ -47,11 +47,29 @@ if got != [uri]:
     fails += 1
 else:
     print("OK   cli dry-run (Popen не вызывается) -> URI:", uri)
+expected_key = "ses_testpair:ESTAFETA_TEST.md:gen1"
+if sorted(lw.journal_read()) != [expected_key]:
+    print("FAIL: журнал должен использовать composite-ключ:", sorted(lw.journal_read()))
+    fails += 1
+else:
+    print("OK   journal key: <ses_>:<basename(estafeta_file)>:gen<N>")
 if lw.scan_ready_pairs(dry=True, conf=CONF_CLI, estafeta_dir=lw.HANDOVER_DIR) != []:
     print("FAIL: дедуп по журналу не сработал (риск бесконечного цикла)")
     fails += 1
 else:
-    print("OK   дедуп: второй прогон того же ключа не запускает")
+    print("OK   дедуп: второй прогон того же composite-ключа не запускает")
+
+new_est = os.path.join(lw.HANDOVER_DIR, "ESTAFETA_TEST2.md")
+open(new_est, "w", encoding="utf-8").write("session=ses_testpair\n")
+cq.put({"task_id": "ses_testpair", "session": "ses_testpair", "file": new_est})
+got_new = lw.scan_ready_pairs(dry=True, conf=CONF_CLI, estafeta_dir=lw.HANDOVER_DIR)
+expected_new = sorted([expected_key, "ses_testpair:ESTAFETA_TEST2.md:gen1"])
+if got_new != [uri] or sorted(lw.journal_read()) != expected_new:
+    print("FAIL: новая эстафета того же окна не прошла composite-дедуп:", got_new, sorted(lw.journal_read()))
+    fails += 1
+else:
+    print("OK   новая эстафета того же окна запускается, старый composite-ключ остаётся:")
+    print("     ", sorted(lw.journal_read()))
 
 task = cq.peek("ses_testpair")
 if not task or task.get("generation", 1) > CONF["max_generations"]:
