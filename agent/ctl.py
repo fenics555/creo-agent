@@ -287,10 +287,11 @@ def verify_plm_http():
   pid = _read_pid(PLM_HTTP_PID)
   if not alive(port):
     return False, "порт %d не слушается (plm_http.pid=%s)" % (port, pid)
-  holder = port_holder(port)
-  if pid and holder and holder != pid:
-    return False, "порт держит %s, а в plm_http.pid %s — не совпадают" % (holder, pid)
-  return True, "порт %d держит PID %s" % (port, holder or pid)
+  holders = port_holders(port)
+  if pid and holders and pid not in holders:
+    return False, "порт держат %s, а в plm_http.pid %s — не совпадают" % (
+        ", ".join(str(x) for x in holders), pid)
+  return True, "порт %d держит PID %s" % (port, pid or (holders[0] if holders else 0))
 
 
 def up(browser=False):

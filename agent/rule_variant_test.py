@@ -115,7 +115,8 @@ def main():
     expect("doctrine_check flags Get-Content w/o -Encoding", "R5_getcontent_no_encoding" in out and "VIOLATION" in out)
     shutil.rmtree(base, ignore_errors=True)
 
-    expect("law installs V7_full", "V7_full" in found)
+    expect("law installs the recon mandate by route, not by copied variant text",
+           "РАЗВЕДКА ОБЯЗАТЕЛЬНА" in cl and "SKILL_core_recon.md" in cl)
     print("TOTAL FAIL =", fail)
     sys.exit(1 if fail else 0)
 

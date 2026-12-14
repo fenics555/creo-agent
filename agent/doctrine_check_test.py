@@ -76,7 +76,7 @@ h2 = hashlib.sha256(open(CL_REPO, "rb").read()).hexdigest()
 expect("clinerules copies synced", h1 == h2)
 eg = open(os.path.join(REPO, "CORE", "SKILL_core_edit_gotchas.md"), encoding="utf-8").read()
 expect("edit_gotchas has S0 route", "МАРШРУТ ПЕРЕД ПРАВКОЙ" in eg)
-expect("edit_gotchas has loop signature", "not recognized as the name of a cmdlet" in eg)
+expect("edit_gotchas has loop signature", "text not found" in eg)
 idx = open(os.path.join(REPO, "SKILL_index.md"), encoding="utf-8").read()
 expect("index routes recon", "SKILL_core_recon.md" in idx)
 
