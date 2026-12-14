@@ -607,8 +607,10 @@ def cli_open(c, prompt, title, dry=None):
     if dry:
         return "cli-dry-run"
     ws = c.get("workspace") or r"D:\AI"
+    # 14.12.2026 (visible_console): видимое окно поколения — CREATE_NEW_CONSOLE, без DEVNULL.
+    kw = {"creationflags": getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if c.get("visible_console") else CREATE}
     try:
-        subprocess.Popen([exe, "run", prompt, "--dir", ws, "--title", title, "--auto"], creationflags=CREATE)
+        subprocess.Popen([exe, "run", prompt, "--dir", ws, "--title", title, "--auto"], **kw)
         return "cli-opened"
     except Exception as e:  # noqa: BLE001
         return "error: %s" % e

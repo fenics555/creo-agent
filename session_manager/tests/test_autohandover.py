@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 
 TEST_DIR = r"D:\AI\PROBA\sm_autohandover_test"
@@ -99,6 +100,31 @@ if "dead-letter" not in after[len(before):]:
     fails += 1
 else:
     print("OK   пауза записана в персональный inbox")
+
+orig_popen = lw.subprocess.Popen
+captured = []
+lw.subprocess.Popen = lambda *a, **k: captured.append((a, k))
+CONF_VIS = dict(CONF_CLI)
+CONF_VIS["visible_console"] = True
+res_vis = lw.cli_open(CONF_VIS, "t", "ESTAFETA_TEST.md")
+res_hid = lw.cli_open(dict(CONF_CLI), "t", "ESTAFETA_TEST.md")
+lw.subprocess.Popen = orig_popen
+if res_vis != "cli-opened" or len(captured) < 1:
+    print("FAIL: visible_console должен давать Popen")
+    fails += 1
+elif captured[0][1].get("creationflags") != subprocess.CREATE_NEW_CONSOLE:
+    print("FAIL: visible_console -> CREATE_NEW_CONSOLE, получено:", captured[0][1].get("creationflags"))
+    fails += 1
+elif captured[0][1].get("stdout") is subprocess.DEVNULL or captured[0][1].get("stderr") is subprocess.DEVNULL:
+    print("FAIL: DEVNULL запрещён при видимом окне")
+    fails += 1
+else:
+    print("OK   visible_console -> CREATE_NEW_CONSOLE, stdout/stderr не DEVNULL")
+if len(captured) < 2 or captured[1][1].get("creationflags") != lw.CREATE:
+    print("FAIL: без visible_console остаётся скрытый флаг CREATE")
+    fails += 1
+else:
+    print("OK   без visible_console -> фолбэк на скрытый флаг")
 
 print("провалов:", fails)
 sys.exit(1 if fails else 0)
