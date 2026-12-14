@@ -84,8 +84,9 @@ funcs = {
     "run": lambda db, batch, rebuild: {"ok": True, "models": 1, "rebuild": rebuild},
     "stop": lambda db: {"ok": True, "action": "stop", "msg": "ok"},
     "probe": lambda url: {"ok": True, "url": url},
-    "schema_version": 8,
+    "schema_version": 9,
     "coverage": {"ok": True, "counts": {"models_total": 10, "sig_rows": 5, "mass_rows": 3}},
+    "geo_coverage": {"ok": True, "counts": {"geo_rows": 5, "fts_rows": 5}},
     "stop_files": {".analog_worker.stop": False, ".db_worker.stop": False},
     "processes": [],
     "mapping_ok": True,
@@ -146,14 +147,14 @@ else:
     ok("cli health")
 
 api = plm_api_adapter.build_api(base_dir=os.path.join(TEST, "api"))
-api.add("probe_health", lambda cmd, a: plm_bridges.health(cmd.get("paths"), cmd.get("http_probe"), cmd.get("schema_version"), cmd.get("coverage"), cmd.get("stop_files"), cmd.get("rules_doc"), cmd.get("processes"), cmd.get("mapping_ok")))
+api.add("probe_health", lambda cmd, a: plm_bridges.health(cmd.get("paths"), cmd.get("http_probe"), cmd.get("schema_version"), cmd.get("coverage"), cmd.get("geo_coverage"), cmd.get("stop_files"), cmd.get("rules_doc"), cmd.get("processes"), cmd.get("mapping_ok")))
 checks = {
     "rules-list": plm_api_adapter.h_rules_list({"paths": paths, "rules_doc": doc, "stats": {"rules": 1}, "engine": engine}, api),
     "rules-preview": plm_api_adapter.h_rules_preview({"rule": rule, "engine": engine, "errors": []}, api),
     "rules-check": plm_api_adapter.h_rules_check({"paths": paths, "rules_doc": doc, "engine": engine, "validate": lambda d: []}, api),
     "analog-search": plm_api_adapter.h_analog_search({"model": "A", "top": 1, "format": "json", "paths": paths, "search": funcs["search"], "csv": funcs["csv"]}, api),
     "analog-index": plm_api_adapter.h_analog_index({"action": "status", "paths": paths, "status_func": funcs["status"]}, api),
-    "health": plm_api_adapter.h_health({"paths": paths, "http_probe": funcs["probe"], "schema_version": 8, "coverage": funcs["coverage"], "stop_files": funcs["stop_files"], "rules_doc": {"ok": True}, "mapping_ok": True}, api),
+    "health": plm_api_adapter.h_health({"paths": paths, "http_probe": funcs["probe"], "schema_version": 9, "coverage": funcs["coverage"], "geo_coverage": funcs["geo_coverage"], "stop_files": funcs["stop_files"], "rules_doc": {"ok": True}, "mapping_ok": True}, api),
 }
 missing = [cmd for cmd in ("rules-list", "rules-preview", "rules-check", "analog-search", "analog-index", "health") if cmd not in checks]
 if missing:
@@ -166,8 +167,9 @@ else:
     else:
         ok("api handlers")
 
-cmd = {"cmd": "health", "paths": paths, "http_probe": funcs["probe"], "schema_version": 8,
-       "coverage": funcs["coverage"], "stop_files": funcs["stop_files"], "rules_doc": {"ok": True}, "mapping_ok": True}
+cmd = {"cmd": "health", "paths": paths, "http_probe": funcs["probe"], "schema_version": 9,
+       "coverage": funcs["coverage"], "geo_coverage": funcs["geo_coverage"],
+       "stop_files": funcs["stop_files"], "rules_doc": {"ok": True}, "mapping_ok": True}
 api_exec = api.exec(cmd)
 if not api_exec.get("ok"):
     fail("api exec health")

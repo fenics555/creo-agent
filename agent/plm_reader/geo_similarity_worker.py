@@ -221,10 +221,17 @@ def _fts_row(con, model):
 
 
 def _fts_has(con, model):
+    """Есть ли строка этой модели в FTS. Основной путь — точное равенство по shadow-таблице
+    `plm_search_content(id, c0..c5)`, где `c0` = колонка `model` (замер 14.12.2026).
+    MATCH — только если shadow-таблица недоступна (иначе он даёт ложные попадания по токенам)."""
     try:
-        return con.execute("SELECT rowid FROM plm_search_content WHERE model=?", (model,)).fetchone()
+        return con.execute("SELECT id FROM plm_search_content WHERE c0=?", (model,)).fetchone()
     except sqlite3.Error:
-        return None
+        try:
+            q = 'model:"%s"' % str(model).replace('"', "")
+            return con.execute("SELECT rowid FROM plm_search WHERE plm_search MATCH ?", (q,)).fetchone()
+        except sqlite3.Error:
+            return None
 
 
 def run(db_path=None, batch=400, rebuild=False, fill_fts=True, progress_cb=None, stop_cb=None):

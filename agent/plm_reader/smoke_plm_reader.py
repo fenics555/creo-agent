@@ -347,6 +347,8 @@ def check_geo():
         if os.path.isfile(junk):
             os.remove(junk)
     con = engine.connect(db=gdb)
+    import plm_database as DBm
+    DBm.set_schema_version(8, gdb)          # как живая база ДО A2: воркер сам поднимает V8→V9
     cur = con.cursor()
     for m in ("AAA", "BBB"):
         cur.execute("INSERT INTO snapshots(path,model,designation) VALUES (?,?,?)",
@@ -357,7 +359,7 @@ def check_geo():
     cur.execute("INSERT INTO dim_all(path,model,nominal) VALUES (?,?,?)", ("/g/b.prt", "BBB", 30.0))
     cur.execute('INSERT INTO graph_edges("from","to",dir,origin) VALUES (?,?,?,?)',
                 ("AAA", "BBB", "up", "built"))
-    cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?,?)",
+    cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?)",
                 ("/g/a.prt", "AAA", "COLOR", "RED"))
     con.commit()
     r = GW.run(gdb, batch=2)

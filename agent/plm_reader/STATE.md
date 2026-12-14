@@ -1,9 +1,14 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
-> **Обновлено:** 14.12.2026 · **V236** · ТЕМА: один дом витрины PLM — `plm_http` раздаёт `agent/ui/plm`
-> на диске: `plm_http.py` (`UI_HOME`/`ui_dir()`) + `ui/plm/index.html` (шапка V236, без «Агент v16») — правки на месте;
-> в git: коммит по pathspec на этом шаге; работает: 8765 и 8767 отдают один и тот же свежий UI, приёмка plm_http OK.
+> **Обновлено:** 14.12.2026 · **V237** (Этап A2) · ТЕМА: blended-близость — `geo_similarity_worker.py`
+> на диске: `sim_geo`/`sim_hash` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, FTS
+> `plm_search_content` заполнена (9571/9571 канон-моделей), CLI `geo-index`, API `geo_index_run`/
+> `geo_index_status`/`geo_similar`, HTTP `/api/plm/geo`; покрытие по факту: geo 8034, topo 8970,
+> text 4 (features есть только для 4 локальных моделей).
+> в git: коммит по pathspec на этом шаге; работает: `tests\test_geo_similarity_v237.py` ОК,
+> `smoke_plm_reader.py` SMOKE OK (8/8), `test_analog_index_v235.py` ОК, health-тесты ОК;
+> бэкап перед прогоном: `db\backup\pre_A2_20261214_plm_reader.db`.
 
 ## ✅ V236 (14.12.2026): один дом витрины — `ui/plm`, шапка без «Агент v16»
 - `plm_http.py`: `UI_HOME = D:\AI\tools\agent\ui\plm`, `ui_dir()` — статика берётся из дома; `web_ui` остался только fallback, когда дома нет. Порты 8765 и 8767 отдают один и тот же свежий UI.

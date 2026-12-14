@@ -1,4 +1,4 @@
-﻿# plm_reader — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
+﻿# plm_reader V237 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
 
 Факты — свежие цитаты из кода (09.12.2026). Исправлено: «57 ключей» (в реестре 44), ссылки на
 несуществующие `fix_plm.py`/`fix_scanner.py`, строка `settings_version` (это `CURRENT_SETTINGS_VERSION = 3`,
@@ -99,8 +99,14 @@ HTTP: `plm_http.py` — `/preview/<id>` из `media.preview_blob`; порт 8767
 ## 4. CLI
 - `python plm_reader.py --folder --csv --max-mb --no-recurse --history ФАЙЛ[ы] --history-csv --backfill`
   (plm_reader.py:523–530); `--backfill` — добор превью в `media` (стр. 532–541).
-- `python plm_reader.py rules-list|rules-preview|rules-check|analog-search|analog-index|health [--json]`
+- `python plm_reader.py rules-list|rules-preview|rules-check|analog-search|analog-index|geo-index|health [--json]`
   (V236 bridges, `plm_bridges.py`); `python self_diag.py [--json]` — тот же health через self-diag.
+- `python geo_similarity_worker.py --status | --run | --top МОДЕЛЬ [--topn N] | --stop [--db ПУТЬ] [--batch N] [--rebuild] [--no-fts]`
+  (V237, Этап A2): blended-близость 0.5·текст (`typename`) + 0.3·гео (гистограмма `dim_all`, бакет 1 мм)
+  + 0.2·топология (соседи `graph_edges`); отпечаток — `plm_analog_sig.sim_geo`/`sim_hash` (схема V9),
+  наполнение FTS `plm_search_content`. Тот же движок: `geo-index` через мост, API-команды
+  `geo_index_run`/`geo_index_status`/`geo_similar`, HTTP `/api/plm/geo?model=…&top=N`, состояние
+  `db\.geo_worker.json`, стоп-файл `db\.geo_worker.stop`.
 - `python plm_database.py backfill-media [--db ПУТЬ]` (стр. 33, 2652); без команды — `stats`.
 - `python plm_db_worker.py diagnose | run [--apply] [--batch N] [--urn ПУТЬ] [--db ПУТЬ]` —
   превью: `diagnose` (RO: без превью/в кэше/сироты) и `run` (A1 кэш→BLOB, A2 порция из CAD, B уборка

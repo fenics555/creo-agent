@@ -44,7 +44,7 @@ try:
     for m in ("AAA", "BBB", "CCC"):
         cur.execute("INSERT INTO snapshots(path,model,designation) VALUES (?,?,?)",
                     ("/g/%s.prt" % m, m, "ДЕТ-%s" % m))
-        cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?,?)",
+        cur.execute("INSERT INTO params(path,model,name,value) VALUES (?,?,?,?)",
                     ("/g/%s.prt" % m, m, "COLOR", "RED"))
     cur.execute("INSERT INTO features(path,model,typename) VALUES (?,?,?)", ("/g/a.prt", "AAA", "EXTRUDE"))
     cur.execute("INSERT INTO features(path,model,typename) VALUES (?,?,?)", ("/g/b.prt", "BBB", "EXTRUDE"))

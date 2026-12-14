@@ -322,7 +322,7 @@ def run_cli(argv=None, stdout=None, paths=None, funcs=None):
                            flags.get("model") or "", top, funcs.get("geo_status"), funcs.get("geo_run"),
                            funcs.get("geo_stop"), funcs.get("geo_top"))
     elif cmd == "health":
-        result = health(p, funcs.get("probe"), funcs.get("schema_version"), funcs.get("coverage"), funcs.get("stop_files"), funcs.get("rules_doc"), funcs.get("processes"), funcs.get("mapping_ok"))
+        result = health(p, funcs.get("probe"), funcs.get("schema_version"), funcs.get("coverage"), funcs.get("geo_coverage"), funcs.get("stop_files"), funcs.get("rules_doc"), funcs.get("processes"), funcs.get("mapping_ok"))
     else:
         result = {"ok": False, "error": "нет такой команды: %s" % cmd}
 

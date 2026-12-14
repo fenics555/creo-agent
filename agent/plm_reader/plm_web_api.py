@@ -1318,7 +1318,7 @@ def _idx_counts():
     try:
         con = _con()
         try:
-            return {
+            out = {
                 "models_total": con.execute(
                     "SELECT COUNT(DISTINCT model) FROM snapshots "
                     "WHERE model IS NOT NULL AND model<>''").fetchone()[0],
@@ -1326,11 +1326,15 @@ def _idx_counts():
                 "terms_rows": con.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0],
                 "mass_rows": con.execute(
                     "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0],
-                # V237 (A2): покрытие blended-отпечатков и FTS
-                "geo_rows": con.execute(
-                    "SELECT COUNT(*) FROM plm_analog_sig WHERE sim_geo IS NOT NULL").fetchone()[0],
-                "fts_rows": con.execute("SELECT COUNT(*) FROM plm_search_content").fetchone()[0],
             }
+            # V237 (A2): покрытие blended-отпечатков и FTS — мягко, если колонки ещё не миграцированы
+            try:
+                out["geo_rows"] = con.execute(
+                    "SELECT COUNT(*) FROM plm_analog_sig WHERE sim_geo IS NOT NULL").fetchone()[0]
+                out["fts_rows"] = con.execute("SELECT COUNT(*) FROM plm_search_content").fetchone()[0]
+            except sqlite3.Error:
+                out["geo_rows"], out["fts_rows"] = None, None
+            return out
         finally:
             con.close()
     except Exception as e:

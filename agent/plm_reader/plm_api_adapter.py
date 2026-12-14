@@ -563,7 +563,7 @@ def h_analog_index(cmd, api):
     return BR.analog_index(cmd.get("action") or "status", _bridge_paths(cmd, api), int(cmd.get("batch") or 400), bool(cmd.get("rebuild")), bool(cmd.get("apply")), cmd.get("status_func"), cmd.get("run_func"), cmd.get("stop_func"))
 
 def h_health(cmd, api):
-    return BR.health(_bridge_paths(cmd, api), cmd.get("http_probe"), cmd.get("schema_version"), cmd.get("coverage"), cmd.get("stop_files"), cmd.get("rules_doc"), cmd.get("processes"), cmd.get("mapping_ok"))
+    return BR.health(_bridge_paths(cmd, api), cmd.get("http_probe"), cmd.get("schema_version"), cmd.get("coverage"), cmd.get("geo_coverage"), cmd.get("stop_files"), cmd.get("rules_doc"), cmd.get("processes"), cmd.get("mapping_ok"))
 
 def build_api(base_dir=None, log=None):
     """Собрать API PLM Reader (21 команда A-E)."""

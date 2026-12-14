@@ -195,8 +195,9 @@ def pyapi_stress():
         {"cmd": "rules-list"},
         {"cmd": "rules-preview", "rule": {"id": "PY-STRESS", "criteria": []}},
         {"cmd": "analog-search", "model": MODEL_SEED, "top": 5},
-        {"cmd": "health", "http_probe": probe_fake, "schema_version": 8,
+        {"cmd": "health", "http_probe": probe_fake, "schema_version": 9,
          "coverage": {"ok": True, "counts": {"models_total": 1, "sig_rows": 1}},
+         "geo_coverage": {"ok": True, "counts": {"geo_rows": 1, "fts_rows": 1}},
          "stop_files": {}, "mapping_ok": True, "rules_doc": {"ok": True}},
         {"cmd": "ping"},
     ]
