@@ -1291,7 +1291,72 @@ def rules_run_rule(rule, model, root=None, limit=400):
     return {"ok": True, "facts": info, "matched": len(hits), "hits": hits[:100]}, 200
 
 
-_AW = {"features": 0.30, "dims": 0.20, "mass": 0.15, "materials": 0.15, "links": 0.20}
+# ── V240 (Этап 2, план `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`): веса только ЖИВЫХ источников ──
+# Замер 15.12.2026 (счётчик с диска, mode=ro): `features` — 4 модели из 9 571 ⇒ мёртвый вес 0.30
+# снят (0.00: признак остаётся только информацией в reasons). 100 % разложено на живые:
+# dims + geo + topo + materials + mass + links = 1.000.
+# Процент = Σ(вес·сходство) / Σ(вес) по факторам, у которых есть данные у обеих сторон:
+# отсутствующий признак у конкретной детали не даёт нуль, а исключается из знаменателя.
+_AW = {"features": 0.00, "dims": 0.14, "geo": 0.22, "topo": 0.20,
+       "materials": 0.16, "mass": 0.14, "links": 0.14}
+# доли внутри геометрического и топологического факторов (шум `dim_all` не участвует)
+_GW = {"hist": 0.60, "ratio": 0.25, "cluster": 0.15}
+_TW = {"nbrs": 0.70, "degree": 0.30}
+_LIVE = tuple(k for k, v in _AW.items() if v > 0)
+# нормировка по доступным факторам не должна превращать одно совпадение в 100 %:
+# при одном доступном факторе процент умножается на 0.5, при ≥2 — без затухания
+# (проверка качества 15.12.2026: без затухания топ-6 контрольных деталей = только материал).
+_MIN_FACTORS = 2
+
+
+def _close(a, b):
+    """близость двух положительных величин: 1 − |Δ|/max (тот же смысл, что масса в V235)."""
+    try:
+        a, b = float(a), float(b)
+    except (TypeError, ValueError):
+        return 0.0
+    if a <= 0 or b <= 0:
+        return 0.0
+    return max(0.0, 1.0 - abs(a - b) / max(a, b))
+
+
+def _mean_weighted(subs):
+    """среднее взвешенное по доступным подфакторам; если сравнивать нечего — None."""
+    subs = [(w, s) for w, s in subs if w > 0]
+    if not subs:
+        return None
+    return sum(w * s for w, s in subs) / float(sum(w for w, _ in subs))
+
+
+def _noise_dim():
+    """шум `dim_all` — один дом: `analog_index_worker.NOISE_DIM` (замер 15.12.2026)."""
+    try:
+        return set(getattr(_agent_mod("analog_index_worker"), "NOISE_DIM", set()))
+    except Exception:                                # noqa: BLE001
+        return {0.0, 360.0}
+
+
+def _geo_score(GW, ga, gb):
+    """Профиль габаритов V240: гистограмма бакетов 1 мм + ratio + кластер размера."""
+    subs = []
+    if ga.get("hist") and gb.get("hist"):
+        subs.append((_GW["hist"], GW.cosine_hist(ga["hist"], gb["hist"])))
+    if ga.get("ratio") and gb.get("ratio"):
+        subs.append((_GW["ratio"], _close(ga["ratio"], gb["ratio"])))
+    if ga.get("cluster") is not None and gb.get("cluster") is not None:
+        d = abs(int(ga["cluster"]) - int(gb["cluster"]))
+        subs.append((_GW["cluster"], 1.0 if d == 0 else (0.5 if d == 1 else 0.0)))
+    return _mean_weighted(subs)
+
+
+def _topo_score(GW, ta, tb):
+    """Топология V240: общие не-мусорные соседи + близость степени (входимость/исход)."""
+    subs = []
+    if ta.get("nbrs") and tb.get("nbrs"):
+        subs.append((_TW["nbrs"], GW.jaccard(ta["nbrs"], tb["nbrs"])))
+    if ta.get("degree") and tb.get("degree"):
+        subs.append((_TW["degree"], _close(ta["degree"], tb["degree"])))
+    return _mean_weighted(subs)
 
 # ── V237 (Этап A2): blended-формула — 0.5·текст + 0.3·гео + 0.2·топология ──
 BW = {"text": 0.50, "geo": 0.30, "topo": 0.20}
@@ -1422,15 +1487,22 @@ def index_stop():
 
 
 def _sig_sets(row):
-    """Наборы подписи из кэша `plm_analog_sig` (JSON) — тот же смысл, что у Контур 1."""
+    """Наборы подписи из кэша `plm_analog_sig` (JSON) + профили V240 (`geo_sig`/`topo_sig`).
+    Шум `dim_all` (`NOISE_DIM`) из геометрического набора исключается — тот же смысл, что у V240."""
     try:
-        feats = set(json.loads(row["feat_json"] or "[]"))
-        dims = {round(float(x), 3) for x in json.loads(row["dim_json"] or "[]")}
-        mats = set(json.loads(row["mat_json"] or "[]"))
-        links = set(json.loads(row["link_json"] or "[]"))
-    except (ValueError, TypeError):
+        out = {
+            "features": set(json.loads(row["feat_json"] or "[]")),
+            "dims": {round(float(x), 3) for x in json.loads(row["dim_json"] or "[]")},
+            "mass": row["mass_avg"],
+            "materials": set(json.loads(row["mat_json"] or "[]")),
+            "links": set(json.loads(row["link_json"] or "[]")),
+            "geo": json.loads(row["geo_sig"] or "{}"),
+            "topo": json.loads(row["topo_sig"] or "{}"),
+        }
+    except (ValueError, TypeError, IndexError):
         return None
-    return feats, dims, row["mass_avg"], mats, links
+    out["dims"] -= _noise_dim()
+    return out
 
 
 def _mass_sql(con, model):
@@ -1454,40 +1526,96 @@ def _fmt_mass(v):
     return "%.3f" % v if abs(v) >= 0.001 else "%.4g" % v
 
 
-def _score_parts(bF, bD, bM, bMat, bL, f, d, ms, mt, lk):
-    parts, reasons = [], []
-    if bF and f:
-        j = len(bF & f) / float(len(bF | f))
-        parts.append(_AW["features"] * j)
-        if bF & f:
-            reasons.append("features: %s" % ", ".join(sorted(bF & f)[:6]))
-    if bD and d:
-        j = len(bD & d) / float(len(bD | d))
-        parts.append(_AW["dims"] * j)
-        if bD & d:
-            reasons.append("dim_all: %d общих размеров" % len(bD & d))
-    if bM and ms:
-        close = 1.0 - abs(float(bM) - float(ms)) / max(float(bM), float(ms))
-        parts.append(_AW["mass"] * max(0.0, close))
-        if close >= 0.9:
-            reasons.append("масса %s vs %s" % (_fmt_mass(float(bM)), _fmt_mass(float(ms))))
-    if bMat and mt and (bMat & mt):
-        parts.append(_AW["materials"])
-        reasons.append("материал: %s" % ", ".join(sorted(bMat & mt)[:3]))
-    if bL and lk:
-        j = len(bL & lk) / float(max(len(bL), len(lk)))
-        parts.append(_AW["links"] * j)
-        if bL & lk:
-            reasons.append("links-окружение: %d общих" % len(bL & lk))
-    return round(sum(parts) * 100, 1), "; ".join(reasons) or "—"
+def _score_parts(b, o):
+    """V240 (Этап 2): процент = Σ(вес·сходство) / Σ(вес) по факторам, доступным у обеих сторон.
+    Мёртвый `features` (вес 0.00) в знаменатель не входит, но остаётся информацией в reasons."""
+    GW = _agent_mod("geo_similarity_worker")
+    num = den = 0.0
+    used, reasons = [], []
+
+    def put(name, score, reason):
+        nonlocal num, den
+        w = _AW[name]
+        if w > 0 and score is not None:
+            num += w * score
+            den += w
+            used.append(name)
+        if reason:
+            reasons.append(reason)
+
+    if b["features"] and o["features"]:
+        sh = b["features"] & o["features"]
+        put("features", GW.jaccard(b["features"], o["features"]),
+            "features: %s" % ", ".join(sorted(sh)[:6]) if sh else "")
+    if b["dims"] and o["dims"]:
+        sh = b["dims"] & o["dims"]
+        put("dims", GW.jaccard(b["dims"], o["dims"]),
+            "dim_all: %d общих размеров" % len(sh) if sh else "")
+    g = _geo_score(GW, b["geo"], o["geo"])
+    if g is not None:
+        put("geo", g, "форма: кластер %s↔%s, ratio %s↔%s" % (
+            b["geo"].get("cluster"), o["geo"].get("cluster"),
+            b["geo"].get("ratio"), o["geo"].get("ratio")))
+    t = _topo_score(GW, b["topo"], o["topo"])
+    if t is not None:
+        put("topo", t, "топология: входимость %s↔%s, соседи %.2f" % (
+            b["topo"].get("in"), o["topo"].get("in"),
+            GW.jaccard(b["topo"].get("nbrs") or [], o["topo"].get("nbrs") or [])))
+    if b["mass"] is not None and o["mass"] is not None:
+        c = _close(b["mass"], o["mass"])
+        put("mass", c, "масса %s vs %s" % (_fmt_mass(float(b["mass"])),
+                                           _fmt_mass(float(o["mass"]))) if c >= 0.9 else "")
+    if b["materials"] and o["materials"]:
+        sh = b["materials"] & o["materials"]
+        put("materials", GW.jaccard(b["materials"], o["materials"]),
+            "материал: %s" % ", ".join(sorted(sh)[:3]) if sh else "")
+    if b["links"] and o["links"]:
+        sh = b["links"] & o["links"]
+        put("links", GW.jaccard(b["links"], o["links"]),
+            "links-окружение: %d общих" % len(sh) if sh else "")
+    if den <= 0:
+        return 0.0, "—"
+    conf = 1.0 if len(used) >= _MIN_FACTORS else 0.5
+    reasons.append("по %d/%d факторам" % (len(used), len(_LIVE)))
+    return round(num / den * conf * 100, 1), "; ".join(reasons)
+
+
+def _nbr_models(con, model):
+    """Модели, соединённые с моделью рёбрами `graph_edges` (или `links`), без мусорных имён-узлов."""
+    AI = _agent_mod("analog_index_worker")
+    out = set()
+    for sql, args in (
+            ('SELECT "from", "to" FROM graph_edges WHERE "from"=? OR "to"=?', (model, model)),
+            ("SELECT parent, child FROM links WHERE parent=? OR child=?", (model, model))):
+        try:
+            for r in con.execute(sql, args):
+                for x in (r[0], r[1]):
+                    if x and x != model and not AI._garbage(x):
+                        out.add(x)
+        except sqlite3.Error:
+            pass
+    return out
+
+
+def _shared_nbrs(con, canon, cap=60):
+    """Кандидаты V240 (Этап 2): модели, разделяющие не-мусорного соседа с canon (родственные узлы)."""
+    out = set()
+    for n in sorted(_nbr_models(con, canon))[:cap]:
+        for x in _nbr_models(con, n):
+            if x != canon:
+                out.add(x)
+    return out
 
 
 def _analog_indexed(con, canon, sig, top):
-    """Контур 1 по предрасчитанному индексу V235 (кандидаты — по перевёрнутому индексу терминов)."""
-    bF, bD, bM, bMat, bL = _sig_sets(sig)
+    """Контур 1 по предрасчитанному индексу V235 (кандидаты — по перевёрнутому индексу терминов
+    V235 без шума `dim_all` + общим не-мусорным соседям V240)."""
+    b = _sig_sets(sig)
+    if not b:
+        return {"ok": False, "error": "подпись не читается: %s" % canon}
     cand, seen = [], set()
-    for kind, terms in (("feat", sorted(bF)), ("dim", sorted(str(x) for x in bD)),
-                        ("mat", sorted(bMat)), ("link", sorted(bL))):
+    for kind, terms in (("feat", sorted(b["features"])), ("dim", sorted(str(x) for x in b["dims"])),
+                        ("mat", sorted(b["materials"])), ("link", sorted(b["links"]))):
         if not terms:
             continue
         q = ("SELECT DISTINCT model FROM plm_analog_sig_terms WHERE kind=? AND term IN (%s) AND model<>?"
@@ -1496,32 +1624,45 @@ def _analog_indexed(con, canon, sig, top):
             if r[0] and r[0] not in seen:
                 seen.add(r[0])
                 cand.append(r[0])
+    for m in sorted(_shared_nbrs(con, canon)):
+        if m not in seen:
+            seen.add(m)
+            cand.append(m)
     out = []
     for m in sorted(cand)[:400]:
         row = con.execute("SELECT * FROM plm_analog_sig WHERE model=?", (m,)).fetchone()
         s = _sig_sets(row)
         if not s:
             continue
-        pct, reason = _score_parts(bF, bD, bM, bMat, bL, *s)
+        pct, reason = _score_parts(b, s)
         if pct > 0:
             out.append({"model": m, "pct": pct, "reason": reason})
     out.sort(key=lambda x: -x["pct"])
-    return {"ok": True, "model": canon, "top": top, "source": "index", "results": out[:top]}
+    return {"ok": True, "model": canon, "top": top, "source": "index",
+            "weights": _AW, "results": out[:top]}
 
 
 def _analog_sql(con, canon, top):
-    """Фолбэк Контур 1: прямой SQL по базовым таблицам, если индекс ещё не построен."""
+    """Фолбэк Контур 1: прямой SQL по базовым таблицам, если индекс ещё не построен.
+    Тот же состав факторов и те же кандидаты, что по индексу (шум `dim_all` исключён)."""
+    AI = _agent_mod("analog_index_worker")
+    noise = _noise_dim()
 
     def sets(m):
         feats = {r[0] for r in con.execute("SELECT DISTINCT typename FROM features WHERE model=?", (m,)) if r[0]}
-        dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]}
+        dims = {round(r[0], 3) for r in con.execute("SELECT DISTINCT nominal FROM dim_all WHERE model=? AND nominal IS NOT NULL", (m,)) if r[0]} - noise
         mass = _mass_sql(con, m)
         mats = {r[0] for r in con.execute("SELECT DISTINCT name FROM materials WHERE model=? AND name IS NOT NULL", (m,)) if r[0]}
         links = {r[0] for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (m,)) if r[0]}
         links |= {r[0] for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (m,)) if r[0]}
-        return feats, dims, mass, mats, links
+        try:
+            geo, topo = AI._geo_sig(con, m), AI._topo_sig(con, m)
+        except sqlite3.Error:
+            geo, topo = {}, {}
+        return {"features": feats, "dims": dims, "mass": mass, "materials": mats,
+                "links": links, "geo": geo, "topo": topo}
 
-    bF, bD, bM, bMat, bL = sets(canon)
+    b = sets(canon)
     cand = set()
     for r in con.execute("SELECT DISTINCT model FROM features WHERE model<>? AND typename IN (SELECT DISTINCT typename FROM features WHERE model=?)", (canon, canon)).fetchall():
         cand.add(r[0])
@@ -1529,14 +1670,19 @@ def _analog_sql(con, canon, top):
         cand.add(r[0])
     for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=? UNION SELECT DISTINCT parent FROM links WHERE child=?", (canon, canon)).fetchall():
         cand.add(r[0])
+    for r in con.execute("SELECT DISTINCT model, nominal FROM dim_all WHERE model<>? AND nominal IN (SELECT DISTINCT nominal FROM dim_all WHERE model=?)", (canon, canon)).fetchall():
+        if r[1] is not None and round(float(r[1]), 3) not in noise:
+            cand.add(r[0])
+    cand |= _shared_nbrs(con, canon)
 
     out = []
     for m in sorted(cand)[:400]:
-        pct, reason = _score_parts(bF, bD, bM, bMat, bL, *sets(m))
+        pct, reason = _score_parts(b, sets(m))
         if pct > 0:
             out.append({"model": m, "pct": pct, "reason": reason})
     out.sort(key=lambda x: -x["pct"])
-    return {"ok": True, "model": canon, "top": top, "source": "sql", "results": out[:top]}
+    return {"ok": True, "model": canon, "top": top, "source": "sql",
+            "weights": _AW, "results": out[:top]}
 
 
 def analog_structural(model, top=10):

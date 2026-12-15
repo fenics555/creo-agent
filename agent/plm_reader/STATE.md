@@ -2,6 +2,22 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 15.12.2026 12:15 · **V240 (Этап 2, план `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`)**
+> · на диске: `_AW` в `plm_web_api.py` — мёртвый вес `features` снят (0.30 → 0.00, признак остался
+> только в reasons), 100 % на живые: dims 0.14 + geo 0.22 + topo 0.20 + materials 0.16 + mass 0.14 +
+> links 0.14 = 1.000; процент = Σ(вес·сходство)/Σ(вес) по факторам, у которых есть данные у обеих
+> сторон; затухание ×0.5 при одном факторе (`_MIN_FACTORS = 2`); шум `dim_all` (`NOISE_DIM`)
+> исключён из фактора `dims`; кандидаты — термины V235 без шума + общие не-мусорные соседи
+> (`graph_edges`/`links`).
+> · в git: коммит по pathspec на этом шаге; работает: `tests\test_analog_weights_v240.py` ОК,
+> `test_analog_geo_topo_v240.py` ОК, `test_analog_index_v235.py` ОК (parity index=sql: 61.3 % = 61.3 %),
+> `test_geo_similarity_v237.py` ОК, `test_schema_parity.py` ОК (35/35), `smoke_plm_reader.py` SMOKE OK (8/8).
+> Контроль 8 деталей до/после: `D:\AI\log\urn\cline\quality_v240_before.txt` / `quality_v240_after.txt`
+> — без затухания топ-6 давал шум «только материал» (100 %), после — родственные пары по 5–6 факторам.
+> APP_VERSION не поднимана (V239): манифест `version.json` пересобран по факту диска (49 файлов, verify OK);
+> подъём до V240 — по плану на Этапе 4. Индекс не перестраивался: `geo_sig`/`topo_sig` уже заполнены
+> (Этап 1), процент считается при запросе.
+
 > **Обновлено:** 15.12.2026 11:40 · **V240 (Этап 1 плана `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`)**
 > · на диске: `geo_sig`/`topo_sig`/`gt_hash` в `plm_analog_sig` (схема **V10**, `_mig_9_to_10`), пишет
 > `analog_index_worker.py` — эти три колонки только `UPDATE`, потому что `INSERT OR REPLACE`

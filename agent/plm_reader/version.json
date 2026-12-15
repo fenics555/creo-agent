@@ -2,7 +2,7 @@
  "version": "V239",
  "version_num": 239,
  "date": "15.12.2026",
- "notes": "Etap 1 V240 plan ANALOGS_GEOMETRY_V2: geo_sig/topo_sig by dim_all+graph_edges, schema V10, UPDATE-only write",
+ "notes": "Etap 2 V240 plan ANALOGS_GEOMETRY_V2: live-source weights, geo_sig+topo_sig contribution, normalization by available factors",
  "schema_version": 10,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -37,7 +37,7 @@
   "plm_graph.py": "5723d66c8909fc6868e5146cd350445a3fd825e90a47ab46d7ef629e5f63fe72",
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "6cd44c4e16acc38836be869821ec781b6da1ac621c3c7d543ef47a25cbe1fc1f",
-  "plm_web_api.py": "300807b17cf294da6337d7a3f5017c6e4b93e1f0ba6489902ec8495b7755a962",
+  "plm_web_api.py": "cd88df78845e7ca22978ac2d28db8184785b407ebf013e19c22ea7de81e9afe2",
   "tool.json": "4f16cfc221d2102d36c4e250249c4c9671ceb32192d571e5e8f951383e1d5a05",
   "smoke_plm_reader.py": "6f411a41352f9dcc8e66f9130f06d1a119db79248fd1a95316e2924811863172",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
