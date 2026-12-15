@@ -15,8 +15,9 @@ CLINE_ID_RE = re.compile(r"^\d{10,}_\w+$")
 
 def load_config(paths=None):
     import json
-    parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = (paths or {}).get("autohandover") or os.path.join(parent, "config", "autohandover.json")
+    base = os.path.dirname(os.path.abspath(__file__))          # core\providers
+    base = os.path.dirname(os.path.dirname(base))               # корень session_manager
+    path = (paths or {}).get("autohandover") or os.path.join(base, "config", "autohandover.json")
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)
