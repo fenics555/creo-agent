@@ -1,4 +1,4 @@
-﻿# plm_reader V240 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
+﻿# plm_reader V241 — данные изделий ИЗ ФАЙЛОВ Creo (без CREO)
 
 Факты — свежие цитаты из кода (09.12.2026). Исправлено: «57 ключей» (в реестре 44), ссылки на
 несуществующие `fix_plm.py`/`fix_scanner.py`, строка `settings_version` (это `CURRENT_SETTINGS_VERSION = 3`,

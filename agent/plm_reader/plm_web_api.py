@@ -1889,15 +1889,30 @@ def handle_get(handler, p, qs):
         if p == "/api/plm/audit/duplicates":
             import plm_queries as Q
             lim = max(1, min(int((qs.get("limit") or ["100"])[0] or 100), 500))
-            return auth.json_response(handler, Q.audit_duplicates(lim))
+            t0 = time.time()
+            res = Q.audit_duplicates(lim)
+            _home("PLM", "INFO", "audit", "audit_duplicates", limit=lim,
+                  class1_groups=res["class1"]["groups"],
+                  class2_groups=res["class2"]["groups"],
+                  class2_designations=res["class2"]["designations"],
+                  strict=res["class2"]["strict_groups"],
+                  standard=res["class2"]["standard_groups"],
+                  ms=int((time.time() - t0) * 1000))
+            return auth.json_response(handler, res)
         if p == "/api/plm/compare":
             try:
                 a = _safe_model((qs.get("a") or [""])[0])
                 b = _safe_model((qs.get("b") or [""])[0])
-                return auth.json_response(handler, compare({"left": a, "right": b,
-                                                            "basis": (qs.get("basis") or ["designation"])[0],
-                                                            "depth": max(1, min(int((qs.get("depth") or ["6"])[0] or 6), 10))}))
+                t0 = time.time()
+                res = compare({"left": a, "right": b,
+                               "basis": (qs.get("basis") or ["designation"])[0],
+                               "depth": max(1, min(int((qs.get("depth") or ["6"])[0] or 6), 10))})
+                _home("PLM", "INFO", "compare", "compare GET", left=a, right=b,
+                      basis=res["basis"], depth=res["depth"], counts=res["counts"],
+                      ms=int((time.time() - t0) * 1000))
+                return auth.json_response(handler, res)
             except ValueError as e:
+                _home("PLM", "WARN", "compare", "compare GET rejected", error=str(e))
                 return auth.json_response(handler, {"ok": False, "error": str(e)})
         if p == "/api/plm/variants":
             return auth.json_response(handler, variants((qs.get("model") or [""])[0]))
