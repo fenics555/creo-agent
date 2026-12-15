@@ -1650,12 +1650,14 @@ def _analog_indexed(con, canon, sig, top):
         s = _sig_sets(row)
         if not s:
             continue
-        pct, reason = _score_parts(b, s)
-        if pct > 0:
-            out.append({"model": m, "pct": pct, "reason": reason})
+        d = _score_breakdown(b, s)
+        if d["pct"] > 0:
+            out.append({"model": m, "pct": d["pct"], "reason": d["reason"],
+                        "factors": d["parts"], "used": d["used"],
+                        "live": d["live"], "conf": d["conf"]})
     out.sort(key=lambda x: -x["pct"])
     return {"ok": True, "model": canon, "top": top, "source": "index",
-            "weights": _AW, "results": out[:top]}
+            "weights": _AW, "live": list(_LIVE), "results": out[:top]}
 
 
 def _analog_sql(con, canon, top):
@@ -1693,12 +1695,14 @@ def _analog_sql(con, canon, top):
 
     out = []
     for m in sorted(cand)[:400]:
-        pct, reason = _score_parts(b, sets(m))
-        if pct > 0:
-            out.append({"model": m, "pct": pct, "reason": reason})
+        d = _score_breakdown(b, sets(m))
+        if d["pct"] > 0:
+            out.append({"model": m, "pct": d["pct"], "reason": d["reason"],
+                        "factors": d["parts"], "used": d["used"],
+                        "live": d["live"], "conf": d["conf"]})
     out.sort(key=lambda x: -x["pct"])
     return {"ok": True, "model": canon, "top": top, "source": "sql",
-            "weights": _AW, "results": out[:top]}
+            "weights": _AW, "live": list(_LIVE), "results": out[:top]}
 
 
 def analog_structural(model, top=10):

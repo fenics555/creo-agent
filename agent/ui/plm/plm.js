@@ -667,7 +667,9 @@
       '<input id="an-top" type="number" value="10" min="1" max="50" style="width:70px">' +
       '<button class="btn primary" id="an-go">Найти</button>' +
       '<a class="btn" id="an-csv" href="#">Экспорт CSV</a></div>' +
-      '<div class="sub">Контур 1 — признаки из БД (read-only); CSV — скачивание результата.</div></div>' +
+      '<div class="sub">Контур 1 — признаки из БД (read-only); CSV — скачивание результата. ' +
+      'Процент = Σ(вес·сходство)/Σ(вес) по 6 живым факторам; карточка показывает вклад каждого ' +
+      'фактора и сколько факторов участвовало (при 1 факторе — затухание ×0.5).</div></div>' +
       '<div class="panel"><h3>Контур 2 — семантика (similar_tools.find_similar)</h3>' +
       '<div class="cmp-controls"><input id="an-q" placeholder="запрос для эмбеддинга" style="width:300px">' +
       '<button class="btn" id="an-sem">Похожие по смыслу</button></div></div>' +
@@ -717,13 +719,34 @@
     function ppath() {
       return '/api/plm/analog?model=' + encodeURIComponent($('an-model').value.trim()) + '&top=' + encodeURIComponent($('an-top').value || '10');
     }
+    var FNAME = {features: 'признаки', dims: 'габариты', geo: 'форма', topo: 'топология',
+                 mass: 'масса', materials: 'материал', links: 'связи'};
+    function factorBars(r) {
+      return '<div class="fbars">' + (r.factors || []).map(function (p) {
+        var w = p.used ? Math.max(2, Math.min(100, Math.round(p.share))) : 0;
+        return '<div class="fbar' + (p.used ? '' : ' off') + '">' +
+          '<span class="fname">' + esc(FNAME[p.factor] || p.factor) + '</span>' +
+          '<span class="ftrack"><span class="ffill" style="width:' + w + '%"></span></span>' +
+          '<span class="fval">' + (p.used ? p.share + '%' : '0 %') + '</span>' +
+          '<span class="fwhy">' + esc(p.reason || 'нет данных у обеих сторон') + '</span>' +
+          '</div>';
+      }).join('') + '</div>';
+    }
     function renderStruct(d) {
-      var rows = (d.results || []).map(function (r) {
-        return '<tr><td>' + esc(r.model) + '</td><td>' + r.pct + '%</td><td>' + esc(r.reason) + '</td></tr>';
+      var live = d.live || 6;
+      var cards = (d.results || []).map(function (r) {
+        var warn = r.conf === 0.5 ? '<span class="badge warn">затухание ×0.5</span>' : '';
+        return '<div class="tcard acard" data-model="' + esc(r.model) + '">' +
+          '<div class="hd"><span class="nm" title="' + esc(r.model) + '">' + esc(r.model) + '</span>' +
+          '<span class="pct">' + r.pct + '%</span></div>' +
+          '<div class="meta"><span class="badge">факторов ' + (r.used || 0) + '/' + (r.live || live) + '</span>' +
+          warn + '</div>' + factorBars(r) +
+          '<div class="sub">' + esc(r.reason) + '</div></div>';
       }).join('');
-      $('an-out').innerHTML = '<h3>Совпадения по базе · база ' + esc(d.model || '') + '</h3>' +
-        '<div class="tablewrap"><table><thead><tr><th>Модель</th><th>%</th><th>Причина совпадения</th></tr></thead>' +
-        '<tbody>' + (rows || '<tr><td colspan="3" class="empty">аналогов нет</td></tr>') + '</tbody></table></div>';
+      $('an-out').innerHTML = '<h3>Совпадения по базе · база ' + esc(d.model || '') +
+        ' · разложение по факторам</h3>' +
+        '<div class="cards anagrid">' + (cards || '<div class="empty">аналогов нет</div>') + '</div>';
+      wireCards($('an-out'));
     }
     $('an-go').onclick = function () {
       api(ppath()).then(function (d) { renderStruct(d); $('an-csv').href = ppath() + '&format=csv'; })

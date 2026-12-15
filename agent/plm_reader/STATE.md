@@ -18,6 +18,20 @@
 > подъём до V240 — по плану на Этапе 4. Индекс не перестраивался: `geo_sig`/`topo_sig` уже заполнены
 > (Этап 1), процент считается при запросе.
 
+> **Обновлено:** 15.12.2026 13:10 · **V240 (Этап 3, план `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`)**
+> · на диске: `plm_web_api.py` — расчёт вынесен в `_score_breakdown()` (тот же процент Этапа 2), плюс
+> пофакторное разложение: `parts` (`factor`/`weight`/`score`/`share`/`used`/`reason`), покрытие
+> `used/live` и `conf` (затухание ×0.5 при 1 факторе); `_score_parts()` — совместимая обёртка.
+> API `/api/plm/analog` отдаёт `factors` по строке и `live` (6 факторов) по ответу. Карточка
+> `ui\plm\plm.js` + `plm.css`: доли по 6 факторам полосами, «факторов N/6», `badge warn`
+> «затухание ×0.5»; фильтрация (`f-depth`, `channels()`, `.ch/.kd/.st`) не тронута.
+> · в git: коммит по pathspec на этом шаге; работает: `node --check plm.js` OK, `py_compile` OK,
+> `tests\test_analog_breakdown_v240.py` ОК, `test_analog_weights_v240.py` ОК, `test_analog_geo_topo_v240.py` ОК,
+> `test_analog_index_v235.py` ОК, `test_geo_similarity_v237.py` ОК, `test_schema_parity.py` ОК (35/35),
+> `test_ui_tabs_v218.py` / `test_ui_home_v236.py` ОК, `smoke_plm_reader.py` SMOKE OK (8/8).
+> APP_VERSION не поднимана (V239): подъём до V240 — Этап 4. Живой маршрут 8765 пока отвечает старым
+> кодом (по строке: `model,pct,reason`) — `factors` появятся после перезапуска `plm_http` на Этапе 4.
+
 > **Обновлено:** 15.12.2026 11:40 · **V240 (Этап 1 плана `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`)**
 > · на диске: `geo_sig`/`topo_sig`/`gt_hash` в `plm_analog_sig` (схема **V10**, `_mig_9_to_10`), пишет
 > `analog_index_worker.py` — эти три колонки только `UPDATE`, потому что `INSERT OR REPLACE`

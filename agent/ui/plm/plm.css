@@ -118,3 +118,18 @@ tr.row-ADD td{background:rgba(63,185,80,.08)}tr.row-DEL td{background:rgba(248,8
 .cardtabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
 .cardtabs button{background:var(--bg3);border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:4px 7px;font-size:11px;cursor:pointer}
 .cardtabs button.active{color:var(--fg);border-color:var(--accent);background:#10263f}
+
+.anagrid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.acard{min-height:0}
+.acard .hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.acard .pct{font-weight:700;font-variant-numeric:tabular-nums}
+.acard .sub{margin-top:6px;font-size:11.5px;color:var(--muted);line-height:1.35}
+.fbars{display:flex;flex-direction:column;gap:3px;margin:7px 0 0}
+.fbar{display:flex;align-items:center;gap:6px;font-size:11px}
+.fbar .fname{width:66px;color:var(--muted);white-space:nowrap}
+.fbar .ftrack{flex:0 0 70px;height:5px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.fbar .ffill{display:block;height:100%;background:var(--accent)}
+.fbar .fval{width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.fbar .fwhy{flex:1 0 110px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbar.off .fname,.fbar.off .fval,.fbar.off .fwhy{color:var(--muted);opacity:.6}
+.fbar.off .ffill{background:var(--line)}
