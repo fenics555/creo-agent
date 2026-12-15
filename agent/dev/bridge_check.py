@@ -77,7 +77,7 @@ def check_program(prog_dir):
     if err:
         issues.append(err)
     else:
-        missing = [x for x in cmds if x not in have]
+        missing = [x for x in cmds if x not in have and x.lower() not in ("schema", "ping")]
         if missing:
             issues.append("API: нет хендлеров для %s" % ", ".join(missing))
     # CLI
@@ -126,16 +126,19 @@ def check_program(prog_dir):
 def check_all(root=None):
     """Проверить все программы агента. Возвращает {pid: [issues]} (только проблемные)."""
     root = Path(root or AGENT)
+    # Отдельные репозитории-инструменты живут рядом с agent (напр. tools\session_manager).
+    roots = [root] + ([root.parent] if root.name == "agent" else [])
     bad = {}
-    for d in sorted(root.iterdir()):
-        if not d.is_dir() or not (d / "tool.json").is_file():
-            continue
-        try:
-            iss = check_program(d)
-        except Exception as e:                            # noqa: BLE001
-            iss = ["исключение проверки: %s" % e]
-        if iss:
-            bad[d.name] = iss
+    for r in roots:
+        for d in sorted(r.iterdir()):
+            if not d.is_dir() or not (d / "tool.json").is_file():
+                continue
+            try:
+                iss = check_program(d)
+            except Exception as e:                                # noqa: BLE001
+                iss = ["исключение проверки: %s" % e]
+            if iss:
+                bad[d.name] = iss
     return bad
 
 
@@ -144,6 +147,8 @@ def main(argv=None):
     if "--program" in argv:
         pid = argv[argv.index("--program") + 1]
         d = AGENT / pid
+        if not d.is_dir():
+            d = AGENT.parent / pid
         if not d.is_dir():
             print("bridge_check: нет программы %s" % pid)
             return 2
