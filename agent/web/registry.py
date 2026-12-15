@@ -24,6 +24,7 @@ from web import routes_omni
 from web import routes_plm
 from web import routes_river
 from web import routes_sessions
+from web import routes_ui
 
 # Единственный источник контракта — таблицы ROUTES_GET / ROUTES_POST ниже: путь → (уровень, владелец).
 # Уровни: public / token / admin / role (role — проверку делает сам роутер: личный ключ, роль,
@@ -35,7 +36,7 @@ ALIASES_GET = {"/api/health": "/health"}
 # записан в таблице один раз: (уровень, владелец). Владелец — native-обработчик реестра
 # (static/health/contract/checks) или модуль-роутер из MODS, вызываемый ЯВНО по таблице.
 MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": routes_diag,
-        "sessions": routes_sessions, "river": routes_river}
+        "sessions": routes_sessions, "river": routes_river, "ui": routes_ui}
 
 # UP-017.2 (leg11, шаг 2): native-владелец "subprograms" — 5 ручек реестра по эталону
 # frame_reference.json (html_page.proposed_registry_routes), в фактическом формате записи
@@ -82,6 +83,7 @@ ROUTES_GET = {
     "/api/river/events": ("token", "river"),
     "/api/river/stream": ("token", "river"),
     "/api/flower/graph": ("token", "river"),
+    "/api/ui/settings": ("token", "ui"),
     "/api/diag/*": ("token", "diag"),
     "/api/sessions": ("token", "sessions"),
     "/api/sessions/health": ("token", "sessions"),
@@ -108,6 +110,7 @@ ROUTES_GET = {
 
 ROUTES_POST = {
     "/login": ("public", "chat"),
+    "/api/ui/settings": ("token", "ui"),
     "/api/plm/*": ("token", "plm"),
     "/api/diag/*": ("token", "diag"),
     "/api/checks/run": ("admin", "checks"),

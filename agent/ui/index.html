@@ -516,6 +516,27 @@
           <summary><span class="tri">▸</span>Группа: глобальные настройки</summary>
           <div class="gbody"><div class="list" id="settings-list"></div></div>
         </details></div>
+        <div class="card" style="margin-top:12px">
+          <h3>Витрина: Река времени / Цветок (пользовательские)</h3>
+          <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">
+            <div class="field"><label>Стартовый экран при входе</label>
+              <select id="uiset-start"><option value="river">Река времени</option><option value="flower">Цветок / Роза</option><option value="overview">Обзор</option></select></div>
+            <div class="field"><label>Глубина истории Реки, часов (0 = всё)</label>
+              <input id="uiset-hours" type="number" min="0" max="8760"></div>
+            <div class="field"><label>Событий Реки</label>
+              <input id="uiset-limit" type="number" min="20" max="1000"></div>
+            <div class="field"><label>Частота автообновления, сек</label>
+              <input id="uiset-refresh" type="number" min="1" max="120"></div>
+            <div class="field"><label>Режим потока</label>
+              <select id="uiset-stream"><option value="sse">SSE (живой)</option><option value="polling">Polling</option></select></div>
+            <div class="field"><label>Глубина логов PLM Reader, дней</label>
+              <input id="uiset-retention" type="number" min="1" max="365"></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn sm primary" id="uiset-save">Сохранить настройки витрины</button>
+            <span class="mono" id="uiset-msg" style="color:var(--muted);font-size:11.5px">—</span>
+          </div>
+        </div>
       </section>
     </main>
     <aside id="right">
@@ -573,6 +594,7 @@ setTimeout(function () {
 <script>
 /* Плейсхолдер # заполняет app.js из настройки llm_url (единый источник) — литерала порта здесь нет. */
 </script>
-<script src="/ui/app.js?v=10"></script>
+<script src="/ui/app.js?v=11"></script>
+<script src="/ui/ui_settings.js"></script>
 </body>
 </html>

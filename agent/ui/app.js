@@ -1826,10 +1826,23 @@ function initSession() {
     showLoginOnly('Сервер не ответил: ' + ((e && e.error) || 'нет связи') + '. Проверьте, что Агент запущен, и войдите.');
   });
 }
+function maybeStartScreen() {
+  try {
+    if (sessionStorage.getItem('ui_start_done')) { return; }
+    sessionStorage.setItem('ui_start_done', '1');
+  } catch (e) { return; }
+  api('/api/ui/settings', null, function (d) {
+    var s = (d && d.settings) || {};
+    if (s.start_screen === 'river') { location.replace('/ui/river.html'); }
+    else if (s.start_screen === 'flower') { location.replace('/ui/flower.html'); }
+    else if (s.start_screen === 'overview') { setTab('overview'); }
+  }, function () {});
+}
 function showApp() {
   var ls = $('login-screen'); if (ls) ls.style.display = 'none';
   var app = $('app'); if (app) app.style.display = 'flex';
   AUTH_DEAD = false;
+  maybeStartScreen();
   loginNote('');
   $('login-err').style.display = 'none';
   loadStatus();
