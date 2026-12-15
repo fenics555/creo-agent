@@ -5,15 +5,23 @@ r"""analog_index_worker.py — фоновый индексатор структ�
   features(typename) · dim_all(nominal, округление 3) · mass_props(AVG) · materials(name) · links(соседи)
 и кладёт её в `plm_analog_sig` (по строке на модель) + перевёрнутый индекс `plm_analog_sig_terms`.
 
+V240 (Этап 1, план `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`): там же пишутся `geo_sig`
+(профиль габаритов: реальные номиналы `dim_all` без шума 0.0/360.0, ratio max/min, кластер
+размера, гистограмма бакетов 1 мм) и `topo_sig` (входимость, исходная степень, виды рёбер,
+соседи `graph_edges` без мусорных имён) + `gt_hash` для инкрементности. Эти три колонки
+пишутся ТОЛЬКО `UPDATE`, чтобы `INSERT OR REPLACE` не затирал `sim_geo`/`sim_hash` (V237).
+
 Канон воркера — как `plm_db_worker.py`: состояние `<папка_базы>\.analog_worker.json`, порции
 (`batch`), commit на порцию, прогресс, безопасная остановка (`stop_cb` или файл
 `.analog_worker.stop`), инкрементность по `sig_hash` (`--rebuild` — пересчитать всё).
 Миграция схемы V8 — по канону `plm_database.migrate()` (бэкап в `db\backup\`).
-Пишет ТОЛЬКО таблицы V235; база на `Z:`/UNC не обслуживается.
+Пишет ТОЛЬКО таблицы V235/V240 (свои колонки); база на `Z:`/UNC не обслуживается.
 """
 import hashlib
 import json
+import math
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -30,6 +38,11 @@ except Exception:                                    # noqa: BLE001
     pass
 
 KINDS = ("feat", "dim", "mat", "link")
+# 🔴 V240 (Этап 1): шум `dim_all` по замеру 15.12.2026 (mode=ro, счётчик): 26 593 строк —
+# nominal = 0.0 → 11 455 строк, nominal = 360.0 → 10 607 строк. В профиль формы они НЕ входят.
+NOISE_DIM = {0.0, 360.0}
+BUCKET_MM = 1.0
+ALNUM = re.compile(r"[A-Za-z0-9\u0400-\u04FF]")   # имя узла без букв/цифр = мусор (замер: 4 891 рёбер)
 STATE_FILE = ".analog_worker.json"
 STOP_FILE = ".analog_worker.stop"
 
@@ -93,8 +106,10 @@ DDL = (
     "CREATE TABLE IF NOT EXISTS plm_analog_sig ("
     "model TEXT PRIMARY KEY, n_feat INTEGER, n_dim INTEGER, n_mat INTEGER, n_link INTEGER, "
     "mass_avg REAL, feat_json TEXT, dim_json TEXT, mat_json TEXT, link_json TEXT, "
-    "sig_hash TEXT, built_ts TEXT)",
+    "sig_hash TEXT, built_ts TEXT, sim_geo TEXT, sim_hash TEXT, "
+    "geo_sig TEXT, topo_sig TEXT, gt_hash TEXT)",
     "CREATE INDEX IF NOT EXISTS ix_analog_sig_hash ON plm_analog_sig(sig_hash)",
+    "CREATE INDEX IF NOT EXISTS ix_analog_sig_gt ON plm_analog_sig(gt_hash)",
     "CREATE TABLE IF NOT EXISTS plm_analog_sig_terms (kind TEXT, term TEXT, model TEXT)",
     "CREATE INDEX IF NOT EXISTS ix_analog_sig_terms_kind_term ON plm_analog_sig_terms(kind, term)",
 )
@@ -155,6 +170,81 @@ def _signature(con, model):
     }
 
 
+# ── V240 (Этап 1): геометрический и топологический профили ──────────────────────
+def _garbage(name):
+    return not ALNUM.search(str(name or ""))
+
+
+def _deg_cluster(d):
+    if d >= 21:
+        return "21+"
+    if d >= 6:
+        return "6-20"
+    if d >= 2:
+        return "2-5"
+    return "1" if d == 1 else "0"
+
+
+def _geo_sig(con, model):
+    """Профиль габаритов модели: только РЕАЛЬНЫЕ номиналы `dim_all` (шум NOISE_DIM отсекается).
+
+    ratio = max/min по различным значениям, cluster — порядок величины max-габарита,
+    hist — гистограмма по бакетам BUCKET_MM (тот же бакет, что в V237).
+    """
+    vals, hist, rows = [], {}, 0
+    for r in con.execute("SELECT nominal FROM dim_all WHERE model=?", (model,)):
+        rows += 1
+        try:
+            v = round(float(r[0]), 3)
+        except (TypeError, ValueError):
+            continue
+        if v <= 0 or v in NOISE_DIM:
+            continue
+        vals.append(v)
+        b = int(round(v / BUCKET_MM))
+        hist[b] = hist.get(b, 0) + 1
+    distinct = sorted(set(vals))
+    return {
+        "rows": rows, "real": len(vals), "distinct": len(distinct),
+        "min": distinct[0] if distinct else None,
+        "max": distinct[-1] if distinct else None,
+        "ratio": round(distinct[-1] / distinct[0], 3) if len(distinct) >= 2 else None,
+        "cluster": int(round(math.log10(distinct[-1]))) if distinct else None,
+        "hist": hist,
+    }
+
+
+def _topo_sig(con, model):
+    """Топология модели по `graph_edges`: входимость (рёбра НА модель) и исходная степень,
+    виды рёбер и соседи; мусорные имена-узлы (без букв/цифр) не считаются соседями."""
+    deg_in, deg_out, kinds, nbrs = 0, 0, {}, set()
+    for a, b, kind in con.execute(
+            'SELECT "from", "to", kind FROM graph_edges WHERE "from"=? OR "to"=?', (model, model)):
+        k = kind or "?"
+        kinds[k] = kinds.get(k, 0) + 1
+        if a == model and b == model:
+            continue
+        other = b if a == model else a
+        if a == model:
+            deg_out += 1
+        else:
+            deg_in += 1
+        if other and not _garbage(other):
+            nbrs.add(other)
+    if not nbrs:
+        for r in con.execute("SELECT DISTINCT child FROM links WHERE parent=?", (model,)):
+            if r[0] and not _garbage(r[0]):
+                nbrs.add(r[0])
+        for r in con.execute("SELECT DISTINCT parent FROM links WHERE child=?", (model,)):
+            if r[0] and not _garbage(r[0]):
+                nbrs.add(r[0])
+    return {
+        "in": deg_in, "out": deg_out, "degree": deg_in + deg_out,
+        "cluster": _deg_cluster(deg_in + deg_out), "kinds": kinds,
+        "nbrs": sorted(nbrs)[:50],
+    }
+
+
 def _models(con):
     """Модели базы в КАНОНЕ (`creo_read.canon_model`) — иначе ключи таблиц признаков (UPPER)
     не сходятся с `snapshots.model` в нижнем регистре (замер 13.12.2026: 128 из 9568 в UPPER)."""
@@ -199,6 +289,7 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
     c = {"db": p, "batch": int(batch), "rebuild": bool(rebuild),
          "models": 0, "written": 0, "updated": 0, "skipped": 0,
          "terms": 0, "errors": 0, "mass_models": 0, "mass_src": {},
+         "geo_written": 0, "geo_skipped": 0, "geo_models": 0, "topo_models": 0,
          "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if rebuild:
         cur0 = con.cursor()
@@ -213,9 +304,13 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
         total = len(models)
         state["total"] = total
         cur = con.cursor()
-        upsert = ("INSERT OR REPLACE INTO plm_analog_sig(model,n_feat,n_dim,n_mat,n_link,mass_avg,"
-                  "feat_json,dim_json,mat_json,link_json,sig_hash,built_ts) "
-                  "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        # 🔴 V240: структурная часть — INSERT только для новой строки, UPDATE для существующей:
+        # `INSERT OR REPLACE` затирал бы колонки V237 (`sim_geo`/`sim_hash`) на живой базе.
+        ins = ("INSERT INTO plm_analog_sig(model,n_feat,n_dim,n_mat,n_link,mass_avg,"
+               "feat_json,dim_json,mat_json,link_json,sig_hash,built_ts) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+        upd = ("UPDATE plm_analog_sig SET n_feat=?,n_dim=?,n_mat=?,n_link=?,mass_avg=?"
+               ",feat_json=?,dim_json=?,mat_json=?,link_json=?,sig_hash=?,built_ts=? WHERE model=?")
         for i, m in enumerate(models):
             if stop_cb and stop_cb():
                 stopped = True
@@ -225,30 +320,52 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
                 break
             try:
                 sig = _signature(con, m)
+                geo = _geo_sig(con, m)
+                topo = _topo_sig(con, m)
             except sqlite3.Error:
                 c["errors"] += 1
                 continue
+            if geo["real"]:
+                c["geo_models"] += 1
+            if topo["degree"]:
+                c["topo_models"] += 1
+            gt = hashlib.sha256(json.dumps([geo, topo], sort_keys=True,
+                                           ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
             if sig["mass"] is not None:
                 c["mass_models"] += 1
                 c["mass_src"][sig["mass_src"]] = c["mass_src"].get(sig["mass_src"], 0) + 1
-            old = cur.execute("SELECT sig_hash FROM plm_analog_sig WHERE model=?", (m,)).fetchone()
+            old = cur.execute("SELECT sig_hash, gt_hash FROM plm_analog_sig WHERE model=?",
+                              (m,)).fetchone()
+            vals = (len(sig["feat"]), len(sig["dim"]), len(sig["mat"]), len(sig["link"]),
+                    sig["mass"],
+                    json.dumps(sig["feat"], ensure_ascii=False, sort_keys=True),
+                    json.dumps(sig["dim"], ensure_ascii=False, sort_keys=True),
+                    json.dumps(sig["mat"], ensure_ascii=False, sort_keys=True),
+                    json.dumps(sig["link"], ensure_ascii=False, sort_keys=True),
+                    sig["hash"], time.strftime("%Y-%m-%dT%H:%M:%S"))
             if old and old[0] == sig["hash"]:
                 c["skipped"] += 1
             else:
-                cur.execute(upsert, (m, len(sig["feat"]), len(sig["dim"]), len(sig["mat"]),
-                                     len(sig["link"]), sig["mass"],
-                                     json.dumps(sig["feat"], ensure_ascii=False, sort_keys=True),
-                                     json.dumps(sig["dim"], ensure_ascii=False, sort_keys=True),
-                                     json.dumps(sig["mat"], ensure_ascii=False, sort_keys=True),
-                                     json.dumps(sig["link"], ensure_ascii=False, sort_keys=True),
-                                     sig["hash"], time.strftime("%Y-%m-%dT%H:%M:%S")))
+                if old:
+                    cur.execute(upd, vals + (m,))
+                    c["updated"] += 1
+                else:
+                    cur.execute(ins, (m,) + vals)
+                    c["written"] += 1
                 cur.execute("DELETE FROM plm_analog_sig_terms WHERE model=?", (m,))
                 for kind in KINDS:
                     for term in sig[kind]:
                         cur.execute("INSERT INTO plm_analog_sig_terms(kind,term,model) VALUES (?,?,?)",
                                     (kind, term, m))
                         c["terms"] += 1
-                c["updated" if old else "written"] += 1
+            # 🔴 V240: только UPDATE по своим колонкам — иначе затирается V237 (`sim_geo`).
+            if old and old[1] == gt:
+                c["geo_skipped"] += 1
+            else:
+                cur.execute("UPDATE plm_analog_sig SET geo_sig=?, topo_sig=?, gt_hash=? WHERE model=?",
+                            (json.dumps(geo, ensure_ascii=False, sort_keys=True),
+                             json.dumps(topo, ensure_ascii=False, sort_keys=True), gt, m))
+                c["geo_written"] += 1
             c["models"] += 1
             state["cursor"] = c["models"]
             if c["models"] % int(batch) == 0:
@@ -270,7 +387,7 @@ def run(db_path=None, batch=400, rebuild=False, progress_cb=None, stop_cb=None):
         state["last_run"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         state["last_summary"] = {k: c[k] for k in
                                  ("models", "written", "updated", "skipped", "terms", "errors",
-                                  "mass_models")}
+                                  "mass_models", "geo_written", "geo_skipped")}
         _save_state(p, state)
     c["stopped"] = bool(stopped)
     c["elapsed_s"] = round(time.time() - time.mktime(time.strptime(c["started"], "%Y-%m-%dT%H:%M:%S")), 1)
@@ -295,6 +412,13 @@ def status(db_path=None):
         out["counts"]["terms_rows"] = cur.execute("SELECT COUNT(*) FROM plm_analog_sig_terms").fetchone()[0]
         out["counts"]["mass_rows"] = cur.execute(
             "SELECT COUNT(*) FROM plm_analog_sig WHERE mass_avg IS NOT NULL").fetchone()[0]
+        try:
+            out["counts"]["geo_rows"] = cur.execute(
+                "SELECT COUNT(*) FROM plm_analog_sig WHERE geo_sig IS NOT NULL").fetchone()[0]
+            out["counts"]["topo_rows"] = cur.execute(
+                "SELECT COUNT(*) FROM plm_analog_sig WHERE topo_sig IS NOT NULL").fetchone()[0]
+        except sqlite3.Error:
+            out["counts"]["geo_rows"] = out["counts"]["topo_rows"] = None
         con.close()
     except Exception as exc:                         # noqa: BLE001
         out["counts_error"] = str(exc)
@@ -324,6 +448,7 @@ def _print_status(o):
     cnt = o.get("counts") or {}
     print("  моделей %s · подписей %s · терминов %s · масса %s" % (
         cnt.get("models_total"), cnt.get("sig_rows"), cnt.get("terms_rows"), cnt.get("mass_rows")))
+    print("  geo_sig %s · topo_sig %s" % (cnt.get("geo_rows"), cnt.get("topo_rows")))
     if o.get("counts_error"):
         print("  ошибка чтения:", o["counts_error"])
     print("=" * 68)
