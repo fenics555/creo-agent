@@ -2,7 +2,7 @@
  "version": "V239",
  "version_num": 239,
  "date": "15.12.2026",
- "notes": "V239 scheduler: settings v4 + plm_http ticker + workers schedule API + UI",
+ "notes": "V239: STATE.md updated",
  "schema_version": 9,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -59,7 +59,7 @@
   "plm_bridges.py": "899c84d2470f004432e9c0b34bbb90e91554561fbcb7388b12e334b433fc35da",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "edc6cbc558360c431fd12fac868a133d27d9cdab93ed7b1da7c835d79a5a12c8",
+  "STATE.md": "475d44eb0caa9ac65a1aecbe4969f3e03316a27fb3dcf922399399f2110e18ec",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
