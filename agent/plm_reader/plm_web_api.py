@@ -1526,22 +1526,25 @@ def _fmt_mass(v):
     return "%.3f" % v if abs(v) >= 0.001 else "%.4g" % v
 
 
-def _score_parts(b, o):
+def _score_breakdown(b, o):
     """V240 (Этап 2): процент = Σ(вес·сходство) / Σ(вес) по факторам, доступным у обеих сторон.
-    Мёртвый `features` (вес 0.00) в знаменатель не входит, но остаётся информацией в reasons."""
+    Мёртвый `features` (вес 0.00) в знаменатель не входит, но остаётся информацией в reasons.
+    Этап 3 плана `PLAN_ANALOGS_GEOMETRY_V2`: тот же расчёт отдаёт разложение по факторам
+    (`parts`: вес, сходство, доля вклада `share`), покрытие `used/live` и признак затухания."""
     GW = _agent_mod("geo_similarity_worker")
     num = den = 0.0
-    used, reasons = [], []
+    parts = []
 
     def put(name, score, reason):
         nonlocal num, den
         w = _AW[name]
-        if w > 0 and score is not None:
+        used = w > 0 and score is not None
+        if used:
             num += w * score
             den += w
-            used.append(name)
-        if reason:
-            reasons.append(reason)
+        parts.append({"factor": name, "weight": round(w, 3),
+                      "score": None if score is None else round(score, 3),
+                      "used": used, "share": 0.0, "reason": reason})
 
     if b["features"] and o["features"]:
         sh = b["features"] & o["features"]
@@ -1573,11 +1576,24 @@ def _score_parts(b, o):
         sh = b["links"] & o["links"]
         put("links", GW.jaccard(b["links"], o["links"]),
             "links-окружение: %d общих" % len(sh) if sh else "")
+    used_n = sum(1 for p in parts if p["used"])
     if den <= 0:
-        return 0.0, "—"
-    conf = 1.0 if len(used) >= _MIN_FACTORS else 0.5
-    reasons.append("по %d/%d факторам" % (len(used), len(_LIVE)))
-    return round(num / den * conf * 100, 1), "; ".join(reasons)
+        return {"pct": 0.0, "reason": "—", "parts": [], "used": 0,
+                "live": len(_LIVE), "conf": None}
+    conf = 1.0 if used_n >= _MIN_FACTORS else 0.5
+    for p in parts:
+        if p["used"]:
+            p["share"] = round(p["weight"] * p["score"] / den * 100, 1)
+    reasons = [p["reason"] for p in parts if p["reason"]]
+    reasons.append("по %d/%d факторам" % (used_n, len(_LIVE)))
+    return {"pct": round(num / den * conf * 100, 1), "reason": "; ".join(reasons),
+            "parts": parts, "used": used_n, "live": len(_LIVE), "conf": conf}
+
+
+def _score_parts(b, o):
+    """Совместимость с Контуром 1 и тестами V240: только процент и причина."""
+    d = _score_breakdown(b, o)
+    return d["pct"], d["reason"]
 
 
 def _nbr_models(con, model):
