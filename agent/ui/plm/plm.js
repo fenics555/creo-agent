@@ -733,7 +733,7 @@
       }).join('') + '</div>';
     }
     function renderStruct(d) {
-      var live = d.live || 6;
+      var live = (d.live && d.live.length) || 6;
       var cards = (d.results || []).map(function (r) {
         var warn = r.conf === 0.5 ? '<span class="badge warn">затухание ×0.5</span>' : '';
         return '<div class="tcard acard" data-model="' + esc(r.model) + '">' +
