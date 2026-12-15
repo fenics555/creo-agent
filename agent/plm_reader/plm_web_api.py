@@ -1645,6 +1645,11 @@ def workers_status():
                                     "measured_at": s.get("measured_at")})
     except Exception as e:
         out["sessions_error"] = str(e)
+    try:
+        import plm_scheduler as PS
+        out["schedule"] = PS.state()
+    except Exception as e:
+        out["schedule_error"] = str(e)
     return out
 
 
@@ -1812,6 +1817,21 @@ def handle_post(handler, p, body):
         _home("PLM", "ACTION", "exchange_import",
               "package=%s apply=%s matched=%s" % (r.get("package_id"), r.get("apply"), r.get("matched")))
         return auth.json_response(handler, r)
+    if p == "/api/plm/workers/schedule":
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "запись расписания без apply=true"}, 403)
+        import plm_scheduler as PS
+        return auth.json_response(handler, PS.set_schedule(data))
+    if p == "/api/plm/workers/schedule/run":
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "запуск расписания без apply=true"}, 403)
+        import plm_scheduler as PS
+        try:
+            return auth.json_response(handler, PS.run_schedule())
+        except Exception as e:
+            return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
     if p == "/api/plm/schedule":
         import plm_scheduler as PS
         return auth.json_response(handler, PS.add_schedule(data.get("time") or "",

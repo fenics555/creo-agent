@@ -24,7 +24,7 @@ def log_line(msg):
     except (ImportError, ModuleNotFoundError):
         print(f"[plm_settings] {msg}")
 
-CURRENT_SETTINGS_VERSION = 3   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
+CURRENT_SETTINGS_VERSION = 4   # увеличивать при КАЖДОМ структурном изменении настроек (см. _settings_migrations)
 DEFAULT_SETTINGS = {
     "max_size_mb": 24,
     "recurse": True,
@@ -38,6 +38,15 @@ DEFAULT_SETTINGS = {
     # (быстро). При вкл. сканер считает SHA-256 файла и сверяет с сохранённым в `meta`
     # (`sha:<путь>`): ловит правки, не изменившие размер/время (копия с сохранением меток).
     "scan_verify_hash": False,
+    # V239: РАСПИСАНИЕ скана (фоновый тикер plm_http, проверка раз в минуту; дом state —
+    # plm_scheduler data\plm_schedule.json). Дни недели ISO: 1=пн … 7=вс.
+    "schedule_enabled": False,
+    "schedule_time": "02:00",
+    "schedule_days": [1, 2, 3, 4, 5],
+    "schedule_scan_mode": "normal",       # normal = инкрементальный скан; full = полный
+    "schedule_recalc_indexes": True,      # после скана: analog_index + FTS
+    "schedule_quiet_hours": False,        # защита часов: в рабочее время не запускать
+    "schedule_work_hours": "09:00-18:00",
     "columns": ["Файл", "Обозначение", "Наименование", "Материал", "Объём, мм³",
                 "Роль", "Родитель", "Ревизия", "Записей", "Версий", "Дата",
                 "Создан", "Изменён", "Пользователь", "Версия Creo"],
@@ -164,6 +173,17 @@ SETTINGS_SPEC = [
     # спрашивают конфиг.про!!! НАСТРОЙКИ ВСЁ В ОДНОМ МЕСТЕ». Причина была в типе `text`:
     # цикл `gvars` рисовал ВТОРОЕ поле того же ключа, а оба поля писали в один ключ по очереди.
     ("СКАН", "config_pro", "config.pro Creo (папки шаблонов и библиотеки)", "special", None, None),
+    # --- группа: РАСПИСАНИЕ (V239, планировщик скана) ---
+    ("РАСПИСАНИЕ", "schedule_enabled", "расписание скана: включено", "bool", None, None),
+    ("РАСПИСАНИЕ", "schedule_time", "расписание скана: время (HH:MM)", "text", None, None),
+    ("РАСПИСАНИЕ", "schedule_days", "расписание скана: дни недели (1=пн … 7=вс)", "list", None, None),
+    ("РАСПИСАНИЕ", "schedule_scan_mode", "расписание скана: режим (normal = инкрементальный)",
+     "choice", ["normal", "full"], None),
+    ("РАСПИСАНИЕ", "schedule_recalc_indexes", "расписание: после скана пересчитать analog_index и FTS",
+     "bool", None, None),
+    ("РАСПИСАНИЕ", "schedule_quiet_hours", "расписание: не запускать в рабочие часы (защита часов)",
+     "bool", None, None),
+    ("РАСПИСАНИЕ", "schedule_work_hours", "расписание: рабочие часы (HH:MM-HH:MM)", "text", None, None),
     # --- группа: ПОКАЗ ---
     # V113: СТРОЙ — ПЕРВЫМ ДЕЛОМ (владелец не находил настройку: она была В КОНЦЕ списка,
     # а панель прокручивается — «не нашёл переключение горизонтальная связь или вертикальная»).
@@ -360,7 +380,28 @@ def _settings_migrations():
         d["db_mirror"] = out
         return d
 
-    return {2: v1_to_v2, 3: v2_to_v3}
+    def v3_to_v4(d):
+        # v3 -> v4 (V239): расписание скана. Мягкая нормализация: дни — целые 1..7,
+        # время и часы — строки HH:MM, флаги — bool; чужой тип не роняет окно.
+        for k in ("schedule_time", "schedule_work_hours"):
+            v = d.get(k)
+            d[k] = v.strip() if isinstance(v, str) and v.strip() else DEFAULT_SETTINGS[k]
+        d["schedule_enabled"] = bool(d.get("schedule_enabled", DEFAULT_SETTINGS["schedule_enabled"]))
+        d["schedule_recalc_indexes"] = bool(d.get("schedule_recalc_indexes",
+                                                   DEFAULT_SETTINGS["schedule_recalc_indexes"]))
+        d["schedule_quiet_hours"] = bool(d.get("schedule_quiet_hours", DEFAULT_SETTINGS["schedule_quiet_hours"]))
+        raw = d.get("schedule_days")
+        if isinstance(raw, str):
+            raw = [x for x in raw.replace("-", ",").split(",")]
+        if not isinstance(raw, list):
+            raw = DEFAULT_SETTINGS["schedule_days"]
+        days = sorted({int(float(x)) for x in raw if str(x).strip().isdigit() and 1 <= int(float(x)) <= 7})
+        d["schedule_days"] = days or list(DEFAULT_SETTINGS["schedule_days"])
+        if d.get("schedule_scan_mode") not in ("normal", "full"):
+            d["schedule_scan_mode"] = DEFAULT_SETTINGS["schedule_scan_mode"]
+        return d
+
+    return {2: v1_to_v2, 3: v2_to_v3, 4: v3_to_v4}
 def _validate_settings(out):
     """Мягкая проверка типов: что не число — умолчание + строка в лог (битый файл не роняет окно).
 

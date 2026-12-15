@@ -1,13 +1,19 @@
 # -*- coding: utf-8 -*-
 """plm_scheduler.py — суточное расписание PLM-действий (локальная БД, без Z:/UNC).
 
-Хранение: data/plm_schedule.json. Тикер Агента запускает задания в HH:MM один раз в сутки.
-Задания: scan, build_links, graph_build, db_worker, auto_maintain, doctor.
+Хранение: data/plm_schedule.json. Тикер Агента/витрины plm_http запускает задания в HH:MM
+один раз в сутки (V239: проверка раз в минуту; защита от повтора в те же сутки, отказ в
+рабочие часы при защите часов, мягкий пропуск при недоступном Z: или занятом воркере).
+V239: профиль расписания — из настроек PLM Reader (plm_settings), состояние state
+(last_run_at/last_result/next_run_at/enabled/schedule_time) — в plm_schedule.json.
+Задания: scan, build_links, graph_build, db_worker, auto_maintain, doctor; пайплайн V239:
+scan -> links -> graph -> analog_index -> FTS.
 """
 import argparse
 import datetime
 import json
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -32,15 +38,18 @@ def _read():
     try:
         d = json.loads(SCHED_FILE.read_text(encoding="utf-8-sig"))
         items = d.get("items") if isinstance(d, dict) else []
-        return {"items": [x for x in (items or []) if isinstance(x, dict)]}
+        state = d.get("state") if isinstance(d, dict) else {}
+        return {"items": [x for x in (items or []) if isinstance(x, dict)],
+                "state": state if isinstance(state, dict) else {}}
     except Exception:
-        return {"items": []}
+        return {"items": [], "state": {}}
 
 
 def _write(d):
     SCHED_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = SCHED_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"items": d.get("items") or []}, ensure_ascii=False, indent=2) + "\n",
+    payload = {"items": d.get("items") or [], "state": d.get("state") or {}}
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                    encoding="utf-8")
     os.replace(str(tmp), str(SCHED_FILE))
 
@@ -93,7 +102,7 @@ def _run_task(task):
                 pass
             if not roots:
                 roots = [r"D:\AI\PROBA\models"]
-            r = nav.scan_start(roots, full=False, max_mb=64)
+            r = nav.scan_start(roots, full=(profile().get("mode") == "full"), max_mb=64)
             return str(r.get("msg") or r.get("error") or r)
         if task in ("build_links", "graph_build", "auto_maintain", "doctor"):
             import subprocess
@@ -114,6 +123,17 @@ def _run_task(task):
             import plm_nav_api as nav
             r = nav.worker_run(True)
             return str(r.get("msg") or r.get("error") or r)
+        if task in ("analog_index", "fts"):
+            import subprocess
+            import sys
+            script = "analog_index_worker.py" if task == "analog_index" else "geo_similarity_worker.py"
+            args = [sys.executable, "-X", "utf8", str(PLM / script)]
+            args += (["run", "--db", str(DB)] if task == "analog_index" else ["--run", "--db", str(DB)])
+            r = subprocess.run(args, cwd=str(PLM), env=_env(), capture_output=True,
+                               text=True, timeout=1800,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            tail = ((r.stdout or "") + (r.stderr or "")).strip().splitlines()
+            return "OK" if r.returncode == 0 else ("rc=%s %s" % (r.returncode, (tail[-1] if tail else "")))
     except Exception as e:
         return "FAIL: %s" % e
     return "—"
@@ -136,6 +156,205 @@ def run_now(sid):
                 x["last_status"] = status[:500]
         _write(d)
     return {"ok": True, "id": sid, "status": status}
+
+
+# ── V239: профиль расписания из настроек PLM Reader + состояние state ──
+PIPELINE = ("scan", "build_links", "graph_build", "analog_index", "fts")
+DEFAULTS = {"enabled": False, "time": "02:00", "days": [1, 2, 3, 4, 5],
+            "mode": "normal", "recalc": True, "quiet_hours": False,
+            "work_hours": "09:00-18:00"}
+SET_KEYS = {"enabled": "schedule_enabled", "time": "schedule_time",
+            "days": "schedule_days", "mode": "schedule_scan_mode",
+            "recalc_indexes": "schedule_recalc_indexes",
+            "quiet_hours": "schedule_quiet_hours", "work_hours": "schedule_work_hours"}
+
+
+def _plm_mod(name):
+    p = str(PLM)
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    return __import__(name)
+
+
+def _hhmm(s):
+    try:
+        h, m = str(s).split(":")
+        i, j = int(h), int(m)
+        if 0 <= i <= 23 and 0 <= j <= 59:
+            return (i, j)
+    except Exception:
+        pass
+    return None
+
+
+def _norm_days(raw):
+    if isinstance(raw, str):
+        raw = raw.replace("-", ",").split(",")
+    if not isinstance(raw, list):
+        raw = DEFAULTS["days"]
+    return sorted({int(float(x)) for x in raw if str(x).strip().isdigit() and 1 <= int(float(x)) <= 7})
+
+
+def profile(s=None):
+    try:
+        s = s if s is not None else (_plm_mod("plm_settings").load_settings_file() or {})
+    except Exception:
+        s = {}
+    time_s = str(s.get("schedule_time") or DEFAULTS["time"]).strip()
+    if not _hhmm(time_s):
+        time_s = DEFAULTS["time"]
+    days = _norm_days(s.get("schedule_days")) or list(DEFAULTS["days"])
+    return {"enabled": bool(s.get("schedule_enabled")), "time": time_s, "days": days,
+            "mode": s.get("schedule_scan_mode") if s.get("schedule_scan_mode") in ("normal", "full") else "normal",
+            "recalc": bool(s.get("schedule_recalc_indexes", True)),
+            "quiet_hours": bool(s.get("schedule_quiet_hours")),
+            "work_hours": str(s.get("schedule_work_hours") or DEFAULTS["work_hours"])}
+
+
+def z_roots(s=None):
+    try:
+        s = s if s is not None else (_plm_mod("plm_settings").load_settings_file() or {})
+    except Exception:
+        s = {}
+    return [str(r) for r in (s.get("folders") or []) if str(r).upper().startswith("Z:")]
+
+
+def z_available():
+    """Доступность диска Z: — только проверка корня (содержимое не читается)."""
+    try:
+        return os.path.isdir("Z:\\")
+    except Exception:
+        return False
+
+
+def in_work_hours(prof, now=None):
+    s = str(prof.get("work_hours", ""))
+    if "-" not in s:
+        return False
+    a, b = (_hhmm(x.strip()) for x in s.split("-", 1))
+    if not a or not b:
+        return False
+    now = now or datetime.datetime.now()
+    cur = now.hour * 60 + now.minute
+    return (a[0] * 60 + a[1]) <= cur < (b[0] * 60 + b[1])
+
+
+def busy():
+    try:
+        W = _plm_mod("plm_web_api")
+        return str((W.process_status() or {}).get("status")) == "running"
+    except Exception:
+        return False
+
+
+def next_run_at(prof=None, now=None):
+    prof = prof or profile()
+    now = now or datetime.datetime.now()
+    hm = _hhmm(prof["time"])
+    if not hm:
+        return ""
+    for i in range(8):
+        day = now + datetime.timedelta(days=i)
+        if day.isoweekday() not in prof["days"]:
+            continue
+        cand = day.replace(hour=hm[0], minute=hm[1], second=0, microsecond=0)
+        if cand > now:
+            return cand.strftime("%Y-%m-%d %H:%M:%S")
+    return ""
+
+
+def state(s=None, now=None):
+    prof = profile(s)
+    st = _read().get("state") or {}
+    return {"enabled": prof["enabled"], "schedule_time": prof["time"], "days": prof["days"],
+            "mode": prof["mode"], "recalc_indexes": prof["recalc"],
+            "quiet_hours_protection": prof["quiet_hours"], "work_hours": prof["work_hours"],
+            "last_run_at": st.get("last_run_at") or "", "last_result": st.get("last_result") or "",
+            "next_run_at": next_run_at(prof, now)}
+
+
+def set_schedule(partial, path=None):
+    """POST-настройки расписания: enabled/time/days/mode/recalc_indexes/quiet_hours/work_hours."""
+    if not isinstance(partial, dict):
+        return {"ok": False, "error": "ожидался dict"}
+    clean = {}
+    for k, v in partial.items():
+        key = SET_KEYS.get(k)
+        if not key:
+            continue
+        if k == "time":
+            if not _hhmm(str(v).strip()):
+                return {"ok": False, "error": "время HH:MM"}
+            clean[key] = str(v).strip()
+        elif k == "days":
+            days = _norm_days(v)
+            if not days:
+                return {"ok": False, "error": "дни — список 1..7"}
+            clean[key] = days
+        elif k == "mode":
+            if str(v) not in ("normal", "full"):
+                return {"ok": False, "error": "режим: normal или full"}
+            clean[key] = str(v)
+        elif k == "work_hours":
+            s = str(v).strip()
+            if "-" not in s or not all(_hhmm(x.strip()) for x in s.split("-", 1)):
+                return {"ok": False, "error": "рабочие часы HH:MM-HH:MM"}
+            clean[key] = s
+        else:
+            clean[key] = bool(v)
+    if not clean:
+        return {"ok": False, "error": "нечего применять"}
+    r = _plm_mod("plm_settings").merge_settings(clean, path=path, augment=False)
+    if not r.get("ok"):
+        return r
+    return {"ok": True, "changed": r.get("changed"), "path": r.get("path"), "schedule": state()}
+
+
+def _run_pipeline(now=None):
+    prof = profile()
+    tasks = list(PIPELINE[:3])
+    if prof["recalc"]:
+        tasks += ["analog_index", "fts"]
+    results = ["%s=%s" % (t, _run_task(t)) for t in tasks]
+    status = "; ".join(results)
+    with _LOCK:
+        d = _read()
+        d["state"] = d.get("state") or {}
+        d["state"]["last_run_at"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        d["state"]["last_result"] = status[:500]
+        _write(d)
+    return status
+
+
+def run_schedule(now=None):
+    """Ручной «запустить по расписанию сейчас»: guards занятого воркера и недоступного Z:."""
+    if busy():
+        return {"ok": False, "error": "другой воркер работает — пропуск"}
+    if z_roots() and not z_available():
+        return {"ok": False, "error": "Z: недоступна — пропуск"}
+    status = _run_pipeline(now)
+    return {"ok": True, "result": status, "schedule": state(now=now)}
+
+
+def tick_once(now=None):
+    prof = profile()
+    if not prof["enabled"]:
+        return None
+    now = now or datetime.datetime.now()
+    if now.isoweekday() not in prof["days"]:
+        return None
+    if now.strftime("%H:%M") != prof["time"]:
+        return None
+    st = _read().get("state") or {}
+    if str(st.get("last_run_at", "")).startswith(now.strftime("%Y-%m-%d")):
+        return "skip: уже запускалось в эти сутки"
+    if prof["quiet_hours"] and in_work_hours(prof, now):
+        return "skip: рабочие часы (защита часов)"
+    if busy():
+        return "skip: другой воркер работает"
+    if z_roots() and not z_available():
+        return "skip: Z: недоступна"
+    return _run_pipeline(now)
 
 
 def _tick_once():
@@ -165,9 +384,10 @@ def start_ticker():
         while True:
             try:
                 _tick_once()
+                tick_once()
             except Exception:
                 pass
-            time.sleep(20)
+            time.sleep(60)
 
     t = threading.Thread(target=loop, name="plm_scheduler", daemon=True)
     _TICK["thread"] = t

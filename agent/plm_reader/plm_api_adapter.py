@@ -538,6 +538,17 @@ def h_schedule_list(cmd, api):
     return _scheduler().list_schedule()
 
 
+def h_schedule_status(cmd, api):
+    return _scheduler().state()
+
+
+def h_schedule_set(cmd, api):
+    partial = {k: cmd.get(k) for k in ("enabled", "time", "days", "mode",
+                                       "recalc_indexes", "quiet_hours", "work_hours")
+               if cmd.get(k) is not None}
+    return _scheduler().set_schedule(partial)
+
+
 def h_schedule_run(cmd, api):
     sid = str(cmd.get('id') or '')
     if not sid:
@@ -632,6 +643,10 @@ def build_api(base_dir=None, log=None):
             doc='A2: blended-топ по готовым отпечаткам (read)',
             meta={'model': 'модель', 'top': 'число|10'})
     api.add('schedule_list', h_schedule_list, doc='суточное расписание PLM (read)')
+    api.add('schedule_status', h_schedule_status, doc='V239: состояние расписания скана (read)', read=True)
+    api.add('schedule_set', h_schedule_set, doc='V239: профиль расписания скана (apply)',
+            read=False, meta={'enabled': 'bool', 'time': 'HH:MM', 'days': '1..7',
+                              'mode': 'normal|full', 'apply': 'true'})
     api.add('schedule_run', h_schedule_run, doc='запустить задание расписания (apply)',
             read=False, meta={'id': 'sched-...', 'apply': 'true'})
     # V236 bridge commands: rules, analog search, analog-index, health — тот же движок.

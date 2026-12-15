@@ -15,6 +15,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PARENT = os.path.dirname(HERE)  # корень агента: дом plm_scheduler.py (V239)
+
+
+def _scheduler():
+    """plm_scheduler — мягкий импорт: plm_http работает и без планировщика."""
+    if PARENT not in sys.path:
+        sys.path.insert(0, PARENT)
+    import plm_scheduler
+    return plm_scheduler
 # 14.12.2026 (владелец): витрина PLM имеет ОДИН дом — agent\ui\plm (свежая V236, вкладки
 # «Правила»/«Аналоги»). plm_http раздаёт именно его; web_ui остаётся только fallback,
 # если дом недоступен. Порт 8767 и 8765 отдают теперь один и тот же свежий UI.
@@ -245,6 +254,11 @@ def serve(port=None, open_browser=True):
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = "http://127.0.0.1:%d/plm/" % port
     print("plm_http: /plm/ на %s (база: %s)" % (url, _db_dir()))
+    try:
+        _scheduler().start_ticker()
+        print("plm_http: тикер расписания скана (проверка раз в минуту)")
+    except Exception as e:
+        print("plm_http: тикер расписания не запущен: %s" % e)
     if open_browser:
         try:
             webbrowser.open(url)
