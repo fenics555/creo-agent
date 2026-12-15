@@ -2,8 +2,8 @@
  "version": "V239",
  "version_num": 239,
  "date": "15.12.2026",
- "notes": "V239: STATE.md updated",
- "schema_version": 9,
+ "notes": "Etap 1 V240 plan ANALOGS_GEOMETRY_V2: geo_sig/topo_sig by dim_all+graph_edges, schema V10, UPDATE-only write",
+ "schema_version": 10,
  "repo": "fenics555/creo-agent",
  "remove": [
   "_probe_scan137.py",
@@ -48,18 +48,18 @@
   "plm_queries.py": "867a14f6845340ebc786cbdb5634c3b336b3b6ebf76ba9ec40ffeb11ae8e31aa",
   "plm_links.py": "5a2290fb1f56602db38d37d1f615b717d868f8abb8dc263320241d5aa18431cc",
   "plm_build_links.py": "d7e82f8d6b14e04c870bbec8499bdf01f50f7232213f8b37c0b643cd844b97a9",
-  "plm_database.py": "33a64181ecd39b15775f7c09aee95e18d677a7b40f878a2f3ee9f7df6d2744fb",
+  "plm_database.py": "20df40962af049e7b39a98e7e3396a579a63fa752e8904e31e595a00b7f84b3a",
   "plm_graph_build.py": "4c6a9bc663423754932429b7ba6f5929505955134b104b1ee3d183239ab9556e",
   "plm_scanner.py": "4ef2dac6502378175a6f35b3edb2ce8464c612865b9ecba9d323589588f962c9",
   "plm_db_admin_win.py": "bb69ebca24b912545a4e68c56b3d7eddf9a6b6a47df08eab2ed7abbe7206a15f",
   "plm_db_worker.py": "fbbe180482ec398dda1c926b05fdb0c24bfc44eb93fde1553b74df145bfdcbb2",
-  "analog_index_worker.py": "03d81b6eae748babca95b9c2e31f89a3705939962a7c06e3c16e66434251d657",
+  "analog_index_worker.py": "a434ac627d78f5b2fb43539f6504acc2b3c1269f272987e1138695a8b7f1b87e",
   "plm_api.py": "c65dc6f133803f2853ea128582e1eae62148b342a1d91984b0302cddd4201c20",
   "plm_api_adapter.py": "67207e1f6789a66f7678115c3701fbc9fb6900afd55c80225b9b579f755e0e9c",
   "plm_bridges.py": "899c84d2470f004432e9c0b34bbb90e91554561fbcb7388b12e334b433fc35da",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "475d44eb0caa9ac65a1aecbe4969f3e03316a27fb3dcf922399399f2110e18ec",
+  "STATE.md": "a9042bee2b3db212a089a53c80e1e2654e179138802abb0869fc6306fab66066",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
