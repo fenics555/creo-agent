@@ -35,11 +35,17 @@ STATIC_EXT = {".html": "text/html; charset=utf-8", ".js": "text/javascript; char
               ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml",
               ".json": "application/json; charset=utf-8", ".md": "text/plain; charset=utf-8"}
 
-_UI_DIR = Path(__file__).resolve().parent.parent / "ui"
+_UI_DIR = Path(__file__).resolve().parent.parent / "ui"          # витрина Агента (главные страницы)
+import plm_bridge as _BR                                         # noqa: E402  (V242: дом витрины PLM — проект)
+PLM_UI_DIR = _BR.UI_DIR                                          # самостоятельный проект plm_reader/ui/plm
 
 
 def _page(handler, name):
-    b = (_UI_DIR / name).read_bytes()
+    # V242 (Этап 2): страницы витрины PLM — в доме проекта (`ui/plm`); остальные — витрина Агента.
+    if name.startswith("plm/"):
+        b = (PLM_UI_DIR / name[len("plm/"):]).read_bytes()
+    else:
+        b = (_UI_DIR / name).read_bytes()
     handler.send_response(200)
     handler.send_header("Content-Type", "text/html; charset=utf-8")
     handler.send_header("Content-Length", str(len(b)))
@@ -53,7 +59,7 @@ def _plm_file(handler, rel):
     ext = os.path.splitext(rel)[1].lower()
     if ".." in rel or ext not in _PLM_STATIC_EXT:
         return auth.json_response(handler, {"error": "плохой путь: %s" % rel}, 400)
-    p = _UI_DIR / "plm" / rel.replace("/", os.sep)
+    p = PLM_UI_DIR / rel.replace("/", os.sep)
     if not p.is_file():
         return auth.json_response(handler, {"error": "нет файла ui\\plm\\%s" % rel}, 404)
     b = p.read_bytes()

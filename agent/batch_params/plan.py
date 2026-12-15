@@ -23,10 +23,13 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _AGENT = _HERE.parent
-_PLM_READER = _AGENT / "plm_reader"
-for _p in (_AGENT, _HERE, _PLM_READER):
+for _p in (_AGENT, _HERE, _AGENT.parent):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+import plm_bridge as _BR              # noqa: E402  (V242: пути PLM Reader — один хозяин)
+_PLM_READER = _BR.program_dir()       # самостоятельный проект plm_reader
+if str(_PLM_READER) not in sys.path:
+    sys.path.insert(0, str(_PLM_READER))
 
 import creo_read as CR   # noqa: E402
 

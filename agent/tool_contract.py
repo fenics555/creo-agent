@@ -65,9 +65,26 @@ def resolve(path_str, base):
     return p if p.is_absolute() else (Path(base) / p)
 
 
+def program_dir(name, root=None):
+    """Папка программы — ЕДИНЫЙ источник: `data/programs.json` (`cwd`), иначе `AGENT/<name>`.
+
+    V242 (Этап 2): `plm_reader` переехал из папки Агента в самостоятельный проект,
+    поэтому имя больше не равно папке; резолвер читает реестр программ (один хозяин путей).
+    """
+    pj = AGENT / "data" / "programs.json"
+    try:
+        for p in json.loads(pj.read_text(encoding="utf-8-sig")):
+            if p.get("id") == str(name):
+                cwd = str(p.get("cwd") or "")
+                return (AGENT / cwd).resolve() if cwd else (Path(root or AGENT) / str(name))
+    except Exception:                                # noqa: BLE001
+        pass
+    return Path(root or AGENT) / str(name)
+
+
 def contract(name, root=None):
     """Единственный источник истины о программе: её контракт tool.json по имени."""
-    return load_dir(Path(root or AGENT) / str(name))
+    return load_dir(program_dir(name, root))
 
 
 CANON_SETTINGS = "settings/settings.json"

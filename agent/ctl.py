@@ -28,6 +28,7 @@ if not getattr(subprocess, "_nw_patched", False) and hasattr(subprocess, "CREATE
 
 TOOLS = r"D:\AI\tools"
 AG = TOOLS + r"\agent"
+import plm_bridge as _BR          # V242 (Этап 2): plm_reader — самостоятельный проект, путь даёт резолвер
 
 
 def _cfg(key, defl):
@@ -214,7 +215,7 @@ def start_plm_http():
   # --nobrowser: штатный пуск не открывает браузер; PID пишется в plm_http.pid.
   env = dict(os.environ)
   env["PLM_PREVIEW_PORT"] = str(_plm_http_port())
-  p = _spawn([_PYW, os.path.join("plm_reader", "plm_http.py"), "--nobrowser"], AG, "plm_http", env=env)
+  p = _spawn([_PYW, os.path.join(str(_BR.program_dir()), "plm_http.py"), "--nobrowser"], AG, "plm_http", env=env)
   try:
     with open(PLM_HTTP_PID, "w", encoding="utf-8") as f:
       f.write(str(p.pid))

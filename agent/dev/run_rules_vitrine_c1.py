@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, str(Path(r"D:\AI\tools\agent\plm_reader")))
+sys.path.insert(0, str(Path(r"D:\AI\tools\plm_reader")))   # V242 (Этап 2): самостоятельный проект
 sys.path.insert(0, str(Path(r"D:\AI\tools\agent")))
 import plm_web_api as API
 import rules_tools as RT

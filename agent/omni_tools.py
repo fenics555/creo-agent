@@ -45,7 +45,8 @@ def _corrupt_copy(path, text):
 
 
 def _dbs():
-    plm = sorted((AGENT_DIR / "plm_reader" / "db").glob("plm_reader*.db"),
+    import plm_bridge as _BR              # V242: пути PLM Reader — один хозяин
+    plm = sorted(_BR.DB_DIR.glob("plm_reader*.db"),
                  key=lambda p: p.stat().st_mtime)
     return {
         "agent.sqlite": DB,

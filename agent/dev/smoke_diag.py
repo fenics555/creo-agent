@@ -8,8 +8,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
-os.environ.setdefault("PLM_DATA_DIR", str(HERE / "plm_reader" / "db"))
-os.environ.setdefault("PLM_DB", str(HERE / "plm_reader" / "db" / "plm_reader.db"))
+sys.path.insert(0, str(HERE.parent))
+import plm_bridge as _BR  # noqa: E402  (V242: пути PLM Reader — один хозяин)
+os.environ.setdefault("PLM_DATA_DIR", str(_BR.DB_DIR))
+os.environ.setdefault("PLM_DB", str(_BR.DB_PATH))
 
 import home_log as H  # noqa: E402
 import diag_report as D  # noqa: E402

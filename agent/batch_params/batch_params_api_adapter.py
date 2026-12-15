@@ -26,11 +26,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PARENT = os.path.dirname(HERE)   # корень агента
 # Движок plan.py импортирует `creo_read`, который живёт в plm_reader (находка 30.11.2026:
 # сам `python plan.py` падает с ModuleNotFoundError — дефект движка; адаптер даёт путь явно).
-PLM = os.path.join(PARENT, 'plm_reader')
+# V242 (Этап 2): plm_reader — самостоятельный проект, путь даёт plm_bridge (один хозяин).
+if PARENT not in sys.path:
+    sys.path.insert(0, PARENT)
+import plm_bridge as _BR           # noqa: E402
+PLM = str(_BR.program_dir())
+TOOLS = str(_BR.TOOLS_DIR)
 
 
 def _load(name):
-    for p in (HERE, PARENT, PLM):
+    for p in (HERE, PARENT, TOOLS, PLM):
         if p not in sys.path:
             sys.path.insert(0, p)
     path = os.path.join(HERE, name + '.py')

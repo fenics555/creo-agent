@@ -21,8 +21,14 @@ import sys
 from pathlib import Path
 
 AGENT = Path(__file__).resolve().parent
-_PLM_READER = AGENT / "plm_reader"
-for _p in (AGENT, _PLM_READER):
+TOOLS = AGENT.parent
+for _p in (AGENT, TOOLS):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import plm_bridge as _BR                 # noqa: E402  (V242: пути PLM Reader — один хозяин)
+_PLM_READER = _BR.program_dir()          # самостоятельный проект D:\AI\tools\plm_reader
+for _p in (_PLM_READER,):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import sqlite3
+import time
 import subprocess
 import sys
 import threading
@@ -25,9 +26,10 @@ from pathlib import Path
 from web import auth
 
 AGENT_DIR = Path(__file__).resolve().parent
-PLM_DIR = AGENT_DIR / "plm_reader"
-LOCAL_DB = PLM_DIR / "db" / "plm_reader.db"
-MEDIA_DIR = LOCAL_DB.parent / "media"
+import plm_bridge as _BR                 # V242 (Этап 2): путь PLM Reader даёт проект — один хозяин
+PLM_DIR = _BR.program_dir()               # самостоятельный проект D:\AI\tools\plm_reader
+LOCAL_DB = _BR.DB_PATH
+MEDIA_DIR = _BR.DB_DIR / "media"
 PREVIEW_HTTP = "http://127.0.0.1:8767"
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FASTENER = re.compile(r"(DIN|ISO|ГОСТ|BOLT|SCREW|NUT|WASHER|БОЛТ|ГАЙК|ШАЙБ|ШПИЛЬК|ШАЙБА)", re.I)
@@ -1058,6 +1060,13 @@ def _proxy(handler, path, qs=None, body=None, method="GET"):
 
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
+    if p == "/api/plm/logs":
+        # V242 (Этап 2): журнал проекта — явный прокси на 8767, мост ничего не хранит.
+        t0 = time.time()
+        okp = _proxy(handler, p, qs)
+        _BR.emit("GET /api/plm/logs", okp, "qs=%s" % dict(qs),
+                 int((time.time() - t0) * 1000), sublayer="bridge_api")
+        return okp
     if p.startswith("/api/plm/") and not p.startswith("/api/plm/preview/"):
         if _proxy(handler, p, qs):
             return True
@@ -1175,8 +1184,15 @@ def handle_post(handler, p, body):
     except Exception as e:
         return auth.json_response(handler, {"ok": False, "error": "JSON: %s" % e}, 400)
     if p == "/api/plm/query":
+        # V242 (Этап 2): query считает ТОЛЬКО бэкенд 8767 (канон+BINARY индекс, миллисекунды);
+        # локальная копия — лишь фолбэк, если бэкенд недоступен. Иначе старый NOCASE-скан
+        # на базе 6,7 ГБ даёт >90 с на карточку.
+        if _proxy(handler, p, None, data, "POST"):
+            return True
         return auth.json_response(handler, query(data.get("filters") or data))
     if p == "/api/plm/compare":
+        if _proxy(handler, p, None, data, "POST"):
+            return True
         return auth.json_response(handler, compare(data))
     if p == "/api/plm/views":
         return auth.json_response(handler, views("save", data.get("name"), data.get("filters")))

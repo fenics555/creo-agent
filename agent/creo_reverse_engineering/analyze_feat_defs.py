@@ -4,6 +4,7 @@ import json
 
 # Настройка путей
 sys.path.insert(0, 'D:/AI/tools/agent')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # V242: корень проектов (plm_reader)
 sys.path.insert(0, os.path.join('D:/AI/tools/agent', 'creo_reverse_engineering', 'src'))
 
 from plm_reader.creo_read import read

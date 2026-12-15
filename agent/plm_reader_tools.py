@@ -31,7 +31,8 @@ from pathlib import Path
 import core
 
 HERE = Path(__file__).resolve().parent
-READER = HERE / "plm_reader"
+import plm_bridge as _BR              # noqa: E402  (V242: пути PLM Reader — один хозяин)
+READER = _BR.program_dir()            # самостоятельный проект plm_reader
 _ENGINE = None
 
 

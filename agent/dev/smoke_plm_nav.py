@@ -9,10 +9,14 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent.parent      # корень агента
+TOOLS = HERE.parent
 sys.path.insert(0, str(HERE))
-os.environ.setdefault("PLM_DATA_DIR", str(HERE / "plm_reader" / "db"))
-os.environ.setdefault("PLM_DB", str(HERE / "plm_reader" / "db" / "plm_reader.db"))
+sys.path.insert(0, str(TOOLS))
+import plm_bridge as _BR  # noqa: E402  (V242: пути PLM Reader — один хозяин)
+sys.path.insert(0, str(_BR.program_dir()))
+os.environ.setdefault("PLM_DATA_DIR", str(_BR.DB_DIR))
+os.environ.setdefault("PLM_DB", str(_BR.DB_PATH))
 
 import plm_nav_api as A  # noqa: E402
 import plm_exchange_export as X  # noqa: E402
@@ -72,8 +76,8 @@ if tops.get("items"):
         problems.append(("export_sha", "SHA пакета различается по форматам"))
     td = tempfile.mkdtemp(prefix="plm_export_cli_")
     env = dict(os.environ)
-    env["PLM_DB"] = str(HERE / "plm_reader" / "db" / "plm_reader.db")
-    env["PLM_DATA_DIR"] = str(HERE / "plm_reader" / "db")
+    env["PLM_DB"] = str(_BR.DB_PATH)
+    env["PLM_DATA_DIR"] = str(_BR.DB_DIR)
     r = subprocess.run([sys.executable, "-X", "utf8", str(HERE / "plm_exchange_export.py"),
                         "--model", m, "--format", "canonical_json", "--out", td],
                        capture_output=True, text=True, env=env, timeout=60)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """plm_exchange_export.py — Трек B: детерминированный Canonical Export из локальной БД V228.
 
-Чтение строго `mode=ro` из `D:/AI/tools/agent/plm_reader/db/plm_reader.db`.
+Чтение строго `mode=ro` из `D:/AI/tools/plm_reader/db/plm_reader.db` (проект V242, Этап 2).
 Схема 7 не меняется; `Z:/` не адресуется. Форматы: canonical_json, canonical_xml,
 canonical_csv, 3dxml (вендорский адаптер по namespace `http://www.3ds.com/xsd/3DXML`).
 
@@ -17,7 +17,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 AGENT_DIR = Path(__file__).resolve().parent
-LOCAL_DB = AGENT_DIR / "plm_reader" / "db" / "plm_reader.db"
+import plm_bridge as _BR            # noqa: E402  (V242: пути PLM Reader — один хозяин)
+LOCAL_DB = _BR.DB_PATH              # самостоятельный проект plm_reader
 NS_3DXML = "http://www.3ds.com/xsd/3DXML"
 SCHEMA_ID = "plm.canonical.v1"
 FORMATS = ("canonical_json", "canonical_xml", "canonical_csv", "3dxml")

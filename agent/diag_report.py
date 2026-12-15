@@ -18,8 +18,9 @@ import urllib.request
 from pathlib import Path
 
 AGENT = Path(__file__).resolve().parent
+import plm_bridge as _BR                # noqa: E402  (V242: пути PLM Reader — один хозяин)
 REPORTS = Path(r"D:\AI\log\reports")
-PLM_DB = AGENT / "plm_reader" / "db" / "plm_reader.db"
+PLM_DB = _BR.DB_PATH                     # самостоятельный проект plm_reader
 EXCHANGE_DB = AGENT / "data" / "exchange.db"
 LOCK = Path(r"D:\AI\log\diag_report.lock")
 SCHED = {"thread": None}

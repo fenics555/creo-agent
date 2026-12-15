@@ -12,6 +12,8 @@ import os
 import time
 from pathlib import Path
 
+import tool_contract as TC          # V242: папка программы — единый резолвер реестра
+
 AGENT = Path(__file__).resolve().parent
 
 # Носители API: id -> папка (относительно папки агента).
@@ -52,7 +54,7 @@ def _prog_dir(program):
     pid = str(program or "").strip()
     if pid not in PROGRAMS:
         return None, "неизвестная программа «%s». Есть: %s" % (pid, ", ".join(sorted(PROGRAMS)))
-    return AGENT / PROGRAMS[pid], None
+    return TC.program_dir(pid), None
 
 
 def _api_dirs(prog_dir):
