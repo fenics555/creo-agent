@@ -22,6 +22,7 @@ from web import routes_chat
 from web import routes_diag
 from web import routes_omni
 from web import routes_plm
+from web import routes_river
 from web import routes_sessions
 
 # Единственный источник контракта — таблицы ROUTES_GET / ROUTES_POST ниже: путь → (уровень, владелец).
@@ -34,7 +35,7 @@ ALIASES_GET = {"/api/health": "/health"}
 # записан в таблице один раз: (уровень, владелец). Владелец — native-обработчик реестра
 # (static/health/contract/checks) или модуль-роутер из MODS, вызываемый ЯВНО по таблице.
 MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": routes_diag,
-        "sessions": routes_sessions}
+        "sessions": routes_sessions, "river": routes_river}
 
 # UP-017.2 (leg11, шаг 2): native-владелец "subprograms" — 5 ручек реестра по эталону
 # frame_reference.json (html_page.proposed_registry_routes), в фактическом формате записи
@@ -78,6 +79,9 @@ ROUTES_GET = {
     "/plm": ("public", "plm"),
     "/plm/*": ("public", "plm"),
     "/api/plm/*": ("token", "plm"),
+    "/api/river/events": ("token", "river"),
+    "/api/river/stream": ("token", "river"),
+    "/api/flower/graph": ("token", "river"),
     "/api/diag/*": ("token", "diag"),
     "/api/sessions": ("token", "sessions"),
     "/api/sessions/health": ("token", "sessions"),
