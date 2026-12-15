@@ -1886,6 +1886,19 @@ def handle_get(handler, p, qs):
                      for n, d, nm, mat, q, c in Q.material_summary(model, depth)]
             return auth.json_response(handler, {"ok": True, "model": model, "depth": depth,
                                                 "items": items, "total": len(items)})
+        if p == "/api/plm/audit/duplicates":
+            import plm_queries as Q
+            lim = max(1, min(int((qs.get("limit") or ["100"])[0] or 100), 500))
+            return auth.json_response(handler, Q.audit_duplicates(lim))
+        if p == "/api/plm/compare":
+            try:
+                a = _safe_model((qs.get("a") or [""])[0])
+                b = _safe_model((qs.get("b") or [""])[0])
+                return auth.json_response(handler, compare({"left": a, "right": b,
+                                                            "basis": (qs.get("basis") or ["designation"])[0],
+                                                            "depth": max(1, min(int((qs.get("depth") or ["6"])[0] or 6), 10))}))
+            except ValueError as e:
+                return auth.json_response(handler, {"ok": False, "error": str(e)})
         if p == "/api/plm/variants":
             return auth.json_response(handler, variants((qs.get("model") or [""])[0]))
         if p == "/api/plm/revisions":

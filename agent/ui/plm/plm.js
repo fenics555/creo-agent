@@ -898,7 +898,7 @@
   }
 
   function loadCompare() {
-    crumb('Сравнение структур · ADD / DEL / MOD');
+    crumb('Аудит КД и Сравнение · ADD / DEL / MOD');
     api('/api/plm/tops?limit=200').then(function (d) {
       S.roots = d.items || [];
       return api('/api/plm/query', { method: 'POST', body: { filters: { limit: 300 } } });
@@ -907,7 +907,40 @@
       (S.roots || []).concat((q && q.items) || []).forEach(function (x) { if (x && x.model) by[x.model] = x; });
       S.compareItems = Object.keys(by).map(function (k) { return by[k]; });
       renderCompare();
+      loadAudit();
     }).catch(function (e) { $('content').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function loadAudit() {
+    api('/api/plm/audit/duplicates?limit=50').then(function (d) {
+      var c1 = d.class1 || {}, c2 = d.class2 || {};
+      var r1 = (c1.rows || []).map(function (r) {
+        var m = r.entries && r.entries[0] ? r.entries[0][0] : '';
+        return '<tr data-model="' + esc(m) + '"><td>' + esc(r.designation) +
+          '</td><td>' + r.paths + '</td><td>' + r.geometries + '</td><td>' + r.masses +
+          '</td><td class="mono">' + esc((r.entries[0] || []).slice(1).join(' · ')) + '</td></tr>';
+      }).join('');
+      var r2 = (c2.rows || []).map(function (r) {
+        return '<tr data-model="' + esc(r.model || '') + '"><td class="mono">' + esc(r.signature) +
+          '</td><td>' + r.designations + '</td><td>' + r.models + '</td><td>' +
+          (r.strict ? 'строгая' : 'суффиксы') + '</td><td>' + (r.standard ? 'стандарт' : 'изделие') +
+          '</td><td>' + esc((r.sample || []).map(function (s) { return s[0] + ' [' + s[1] + ']'; }).join(', ')) + '</td></tr>';
+      }).join('');
+      $('audit-out').innerHTML = '<h3>Класс 1 · одно обозначение — разная геометрия/масса (групп: ' +
+        (c1.groups || 0) + ')</h3><div class="tablewrap"><table><thead><tr><th>Обозначение</th><th>Путей</th>' +
+        '<th>Геометрий</th><th>Масс</th><th>Пример пути (V·A·M)</th></tr></thead><tbody>' +
+        (r1 || '<tr><td colspan="5" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>' +
+        '<h3>Класс 2 · разные обозначения — геометрические близнецы (групп: ' + (c2.groups || 0) +
+        ' · строгих: ' + (c2.strict_groups || 0) + ' · стандартных: ' + (c2.standard_groups || 0) +
+        ')</h3><div class="tablewrap"><table><thead><tr><th>Отпечаток (V|A|M)</th><th>Обозн.</th><th>Моделей</th>' +
+        '<th>Строгость</th><th>Тип</th><th>Примеры</th></tr></thead><tbody>' +
+        (r2 || '<tr><td colspan="6" class="empty">данных нет — честное «—»</td></tr>') + '</tbody></table></div>';
+      document.querySelectorAll('#audit-out tr[data-model]').forEach(function (tr) {
+        tr.classList.add('clickrow');
+        tr.addEventListener('click', function () { select(tr.dataset.model); });
+      });
+    }).catch(function (e) {
+      $('audit-out').innerHTML = '<div class="empty">аудит: ' + esc(e.message) + '</div>';
+    });
   }
   function renderCompare() {
     var items = S.compareItems || S.roots;
@@ -916,7 +949,8 @@
     }).join('');
     var left = S.selected || (S.roots[0] && S.roots[0].model) || '';
     var right = (S.roots[1] && S.roots[1].model) || left;
-    $('content').innerHTML = '<div class="cmp-controls">' +
+    $('content').innerHTML = '<div id="audit-out"><div class="empty">аудит: загрузка…</div></div>' +
+      '<div class="cmp-controls">' +
       '<b>Левая:</b><select id="cmp-left">' + opts + '</select>' +
       '<b>Правая:</b><select id="cmp-right">' + opts + '</select>' +
       '<select id="cmp-basis"><option value="designation">Match: обозначение</option>' +

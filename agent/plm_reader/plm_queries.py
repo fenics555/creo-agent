@@ -468,6 +468,83 @@ def material_summary(model, depth=40, limit=500):
             for n, d, nm, mat, q, c in rows if (n or "").upper() not in svc]
 
 
+GEO_SIG_SQL = ("ROUND(b.volume,6)||'|'||ROUND(b.surfarea,6)||'|'||ROUND(b.mass,6)")
+
+
+def audit_duplicates(limit=100, entries=6, db=None):
+    """Аудит КД: два класса аномалий на полной базе (V241, Этап 2). Только чтение.
+
+    1) «Одно обозначение — разная геометрия/масса»: обозначение записано в нескольких
+       путях, отпечаток `(volume, surfarea, mass)` по `bodies` различается.
+    2) «Разные обозначения — геометрические близнецы»: группы с одним отпечатком;
+       «строгая» — разные базы обозначения (без суффиксов `-VAR`/`_`); «стандарт» —
+       префикс DIN/ISO/ГОСТ (размерные ряды отделяются признаком, по §5.2 отчёта).
+    Дедуп и флаги — в SQL, не пост-фильтром в Python.
+    """
+    limit = max(1, min(int(limit or 100), 500))
+    entries = max(1, min(int(entries or 6), 20))
+    con = connect(ro=True, db=db)
+    try:
+        g1 = con.execute(
+            "SELECT UPPER(s.designation) AS des, COUNT(DISTINCT s.path) AS paths,"
+            " COUNT(DISTINCT " + GEO_SIG_SQL + ") AS geos,"
+            " COUNT(DISTINCT ROUND(b.mass,6)) AS masses"
+            " FROM snapshots s JOIN bodies b ON b.path = s.path"
+            " WHERE COALESCE(s.designation,'') <> '' GROUP BY des HAVING geos > 1").fetchall()
+        t1 = [(r[0], r[1], r[2], r[3]) for r in sorted(g1, key=lambda r: (-r[2], r[0]))][:limit]
+        rows1 = []
+        for des, paths, geos, masses in t1:
+            ent = [[r[0], r[1], r[2], r[3], r[4]] for r in con.execute(
+                "SELECT s.model, s.path, ROUND(b.volume,6), ROUND(b.surfarea,6), ROUND(b.mass,6)"
+                " FROM snapshots s JOIN bodies b ON b.path = s.path"
+                " WHERE UPPER(s.designation) = ? GROUP BY s.path ORDER BY s.path LIMIT ?",
+                (des, entries)).fetchall()]
+            rows1.append({"designation": des, "paths": paths, "geometries": geos,
+                          "masses": masses, "entries": ent})
+
+        base_case = ("CASE WHEN INSTR(UPPER(s.designation),'-VAR') > 0"
+                     " THEN SUBSTR(UPPER(s.designation),1,INSTR(UPPER(s.designation),'-VAR')-1)"
+                     " WHEN INSTR(UPPER(s.designation),'_') > 0"
+                     " THEN SUBSTR(UPPER(s.designation),1,INSTR(UPPER(s.designation),'_')-1)"
+                     " ELSE UPPER(s.designation) END")
+        std_case = ("CASE WHEN UPPER(s.designation) LIKE 'DIN%' OR UPPER(s.designation) LIKE 'ISO%'"
+                    " OR UPPER(s.designation) LIKE 'ГОСТ%' THEN 1 ELSE 0 END")
+        g2 = con.execute(
+            "WITH geo AS ("
+            " SELECT UPPER(s.designation) AS des, s.model AS model, " + GEO_SIG_SQL + " AS sig,"
+            "        " + base_case + " AS base, " + std_case + " AS std"
+            " FROM snapshots s JOIN bodies b ON b.path = s.path"
+            " WHERE COALESCE(s.designation,'') <> '')"
+            " SELECT sig, COUNT(DISTINCT des), COUNT(DISTINCT model), COUNT(DISTINCT base),"
+            "        MAX(std) FROM geo GROUP BY sig HAVING COUNT(DISTINCT des) > 1").fetchall()
+        t2 = sorted(g2, key=lambda r: (-r[1], r[0]))[:limit]
+        rows2 = []
+        for sig, des_cnt, model_cnt, base_cnt, std in t2:
+            sample = [[r[0], r[1]] for r in con.execute(
+                "SELECT DISTINCT UPPER(s.designation), COALESCE(g.kind,'—')"
+                " FROM snapshots s JOIN bodies b ON b.path = s.path"
+                " LEFT JOIN graph_nodes g ON g.model = s.model"
+                " WHERE " + GEO_SIG_SQL + " = ? AND COALESCE(s.designation,'') <> ''"
+                " ORDER BY 1 LIMIT ?", (sig, entries)).fetchall()]
+            first_model = con.execute(
+                "SELECT s.model FROM snapshots s JOIN bodies b ON b.path = s.path"
+                " WHERE " + GEO_SIG_SQL + " = ? ORDER BY UPPER(s.designation) LIMIT 1",
+                (sig,)).fetchone()
+            rows2.append({"signature": sig, "designations": des_cnt, "models": model_cnt,
+                          "strict": base_cnt > 1, "standard": bool(std),
+                          "model": first_model[0] if first_model else None, "sample": sample})
+        out = {"ok": True, "db": db or str(active_db()),
+               "class1": {"groups": len(g1), "rows": rows1},
+               "class2": {"groups": len(g2),
+                          "designations": sum(r[1] for r in g2),
+                          "strict_groups": sum(1 for r in g2 if r[3] > 1),
+                          "standard_groups": sum(1 for r in g2 if r[4]),
+                          "rows": rows2}}
+    finally:
+        con.close()
+    return out
+
+
 # ------------------------------------------------------------------------------------------------
 def plm_up_data(model, depth=8):
     """ВХОДИМОСТЬ ВВЕРХ одним заходом: {модель: [(родитель, кол-во)]} по всей цепочке сборок.
