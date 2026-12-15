@@ -2,7 +2,7 @@
  "version": "V238",
  "version_num": 238,
  "date": "15.12.2026",
- "notes": "V238 D1: workers tab in agent UI 8765 - workers_status + key_rule zones, GET /api/plm/workers, test_workers_d1",
+ "notes": "V238 D1: workers tab in agent UI (8765) - workers_status + zones by key_rule bands, GET /api/plm/workers, features_backfill status(), test_workers_d1 green, smoke green, manifest verify green",
  "schema_version": 9,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -38,7 +38,7 @@
   "plm_graph_page.html": "3f104be4c45580479bac2e2610bbdacb0ca3250edbf28048f0146cc189cc9a53",
   "plm_http.py": "228a0478c620e80450b4c286222c16baa5b7c651b8a3dd14e6d2dbb9b2d7bb29",
   "plm_web_api.py": "8c1b5b74b85187936652058ffd2ae92e821bdb5baad9cac8833479139f0759f8",
-  "tool.json": "1094a545588b06c487910c7e410f15c12a6b8d6dbb0c1aa78cc875a9a459a76b",
+  "tool.json": "d1745581b33594c849d9e0aa329da2a624d01dedaccb8c2c1e5b4a89c37b6441",
   "smoke_plm_reader.py": "6f411a41352f9dcc8e66f9130f06d1a119db79248fd1a95316e2924811863172",
   "__init__.py": "efac386d84fc6744fafea436c0687c455b0b55c92c042df4b264e4fabf535c8e",
   "STRATEGY_PLM.md": "046ac18a556e2714185b0bac0b3066c5e2ac53ea9187a3bf15a46e2bd2098a90",
