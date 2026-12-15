@@ -374,6 +374,20 @@
           <div id="workers-zone" class="sub">—</div>
           <div id="workers-sessions" class="sub">—</div>
         </div>
+        <div class="card">
+          <h3 style="margin:0 0 6px">Расписание скана (V239)</h3>
+          <div id="workers-schedule" class="sub">—</div>
+          <div class="row" style="margin-top:6px">
+            <label class="sub" style="display:flex;align-items:center;gap:6px">Включено
+              <input id="workers-sch-enabled" type="checkbox"></label>
+            <input id="workers-sch-time" type="text" placeholder="02:00" style="width:64px">
+            <input id="workers-sch-days" type="text" placeholder="1,2,3,4,5" style="width:72px">
+            <label class="sub" style="display:flex;align-items:center;gap:6px">защита часов
+              <input id="workers-sch-quiet" type="checkbox"></label>
+            <button class="btn sm primary" id="workers-sch-apply">Применить</button>
+            <button class="btn sm primary" id="workers-sch-run">Запустить по расписанию сейчас</button>
+          </div>
+        </div>
       </section>
       <section class="screen" id="screen-diag">
         <div class="screen-head"><h2>Логи, отчёты и диагностика</h2>

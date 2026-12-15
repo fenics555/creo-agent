@@ -1,6 +1,19 @@
 # STATE — ЖИВОЕ СОСТОЯНИЕ PLM READER (обновлять при КАЖДОМ шаге)
 
-> Правило: «Сессия смертна. Всё, что не в файле — потеряно».
+> Правило: «Сессия смертна. Всё, что не в файле — потеряно».
+
+> **Обновлено:** 15.12.2026 · **V239** (планировщик) · ТЕМА: автоматическое обновление базы по
+> расписанию — профиль из настроек (settings v4), неблокирующий тикер в `plm_http` (проверка
+> раз в минуту), guards: повтор в те же сутки / рабочие часы (защита часов) / занятый воркер /
+> недоступная `Z:`; пайплайн scan→links→graph→analog_index→FTS; state (`last_run_at`,
+> `last_result`, `next_run_at`, `enabled`, `schedule_time`) — `data\plm_schedule.json`;
+> `GET /api/plm/workers` отдаёт `schedule`, `POST /api/plm/workers/schedule` (+run) по apply,
+> кнопка «Запустить по расписанию сейчас» во вкладке «Воркеры».
+> в git: коммит по pathspec на этом шаге; работает: `tests\test_scheduler_v239.py` — 17/17 OK
+> (без реального обхода `Z:`), `smoke_plm_reader.py` SMOKE OK (8/8), `test_settings_flow_v233`
+> OK (цепочка до v4), `test_settings_spec` OK, bridge_check OK, `make_version_json --verify` —
+> манифест совпадает (49 файлов, V239); plm_http перезапущен `ctl.py down/up` (8767 PID 1180),
+> живая проверка через 8765: `schedule` в ответе, POST без apply → 403, сторож PID 20360 жив.
 > **Обновлено:** 14.12.2026 · **V237** (Этап A2) · ТЕМА: blended-близость — `geo_similarity_worker.py`
 > на диске: `sim_geo`/`sim_hash` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, FTS
 > `plm_search_content` заполнена (9571/9571 канон-моделей), CLI `geo-index`, API `geo_index_run`/

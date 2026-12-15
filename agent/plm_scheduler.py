@@ -188,11 +188,22 @@ def _hhmm(s):
 
 
 def _norm_days(raw):
+    # «1,2,3» или «1-5» (диапазон) -> [1,2,3,4,5]; вне 1..7 — отбрасываем.
+    out = []
     if isinstance(raw, str):
-        raw = raw.replace("-", ",").split(",")
-    if not isinstance(raw, list):
-        raw = DEFAULTS["days"]
-    return sorted({int(float(x)) for x in raw if str(x).strip().isdigit() and 1 <= int(float(x)) <= 7})
+        for tok in raw.split(","):
+            tok = tok.strip()
+            if "-" in tok:
+                a, _, b = tok.partition("-")
+                if a.isdigit() and b.isdigit():
+                    out.extend(range(int(a), int(b) + 1))
+            elif tok.isdigit():
+                out.append(int(tok))
+    elif isinstance(raw, list):
+        for x in raw:
+            if str(x).strip().isdigit():
+                out.append(int(float(x)))
+    return sorted({d for d in out if 1 <= d <= 7})
 
 
 def profile(s=None):

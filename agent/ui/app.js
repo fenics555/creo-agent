@@ -364,6 +364,22 @@ function loadWorkers() {
                (s.pct == null ? '?' : s.pct + '%') + ' — ' + (s.zone || 'UNKNOWN');
       }).join('\n') || (d.sessions_error || '—');
     }
+    var sc = d.schedule;
+    var sd = $('workers-schedule');
+    if (sd) {
+      sd.textContent = sc ? ((sc.enabled ? 'включено' : 'выключено') + ' · время ' + sc.schedule_time +
+        ' · дни ' + (sc.days || []).join(',') + ' · режим ' + sc.mode +
+        ' · пересчёт индексов: ' + (sc.recalc_indexes ? 'да' : 'нет') +
+        ' · защита часов: ' + (sc.quiet_hours_protection ? 'да' : 'нет') +
+        ' · след. ' + (sc.next_run_at || '—') + ' · последний ' + (sc.last_run_at || '—') +
+        ' · ' + (sc.last_result || '—')) : (d.schedule_error || 'нет данных');
+    }
+    if (sc) {
+      var en = $('workers-sch-enabled'); if (en) en.checked = !!sc.enabled;
+      var tm = $('workers-sch-time'); if (tm) tm.value = sc.schedule_time || '';
+      var dy = $('workers-sch-days'); if (dy) dy.value = (sc.days || []).join(',');
+      var qt = $('workers-sch-quiet'); if (qt) qt.checked = !!sc.quiet_hours_protection;
+    }
   });
 }
 function togglePanel(id) {
@@ -1975,6 +1991,23 @@ window.addEventListener('DOMContentLoaded', function () {
   $('chart-col').addEventListener('change', renderChart);
   $('diag-refresh').addEventListener('click', loadDiag);
   if ($('workers-refresh')) $('workers-refresh').addEventListener('click', loadWorkers);
+  if ($('workers-sch-apply')) $('workers-sch-apply').addEventListener('click', function () {
+    var days = ((($('workers-sch-days') || {}).value) || '').split(',').map(function (x) { return parseInt(x, 10); }).filter(function (n) { return n >= 1 && n <= 7; });
+    api('/api/plm/workers/schedule', { apply: true,
+      enabled: !!(($('workers-sch-enabled') || {}).checked),
+      time: ((($('workers-sch-time') || {}).value) || '').trim(),
+      days: days,
+      quiet_hours: !!(($('workers-sch-quiet') || {}).checked) }, function (d) {
+      showModal('Расписание скана', d.ok ? 'применено: ' + (d.changed || []).join(', ') : (d.error || 'ошибка'));
+      loadWorkers();
+    });
+  });
+  if ($('workers-sch-run')) $('workers-sch-run').addEventListener('click', function () {
+    api('/api/plm/workers/schedule/run', { apply: true }, function (d) {
+      showModal('Расписание скана', d.ok ? (d.result || 'запущено') : (d.error || 'ошибка'));
+      loadWorkers();
+    });
+  });
   var dh = $('diag-home-refresh'); if (dh) dh.addEventListener('click', loadHomeLogs);
   var dk = $('diag-keep-apply'); if (dk) dk.addEventListener('click', applyLogKeep);
   var drp = $('diag-report-btn'); if (drp) drp.addEventListener('click', runDiagReport);

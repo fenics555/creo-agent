@@ -391,11 +391,19 @@ def _settings_migrations():
                                                    DEFAULT_SETTINGS["schedule_recalc_indexes"]))
         d["schedule_quiet_hours"] = bool(d.get("schedule_quiet_hours", DEFAULT_SETTINGS["schedule_quiet_hours"]))
         raw = d.get("schedule_days")
+        days = []
         if isinstance(raw, str):
-            raw = [x for x in raw.replace("-", ",").split(",")]
-        if not isinstance(raw, list):
-            raw = DEFAULT_SETTINGS["schedule_days"]
-        days = sorted({int(float(x)) for x in raw if str(x).strip().isdigit() and 1 <= int(float(x)) <= 7})
+            for tok in raw.split(","):
+                tok = tok.strip()
+                if "-" in tok:
+                    a, _, b = tok.partition("-")
+                    if a.isdigit() and b.isdigit():
+                        days.extend(range(int(a), int(b) + 1))
+                elif tok.isdigit():
+                    days.append(int(tok))
+        elif isinstance(raw, list):
+            days = [int(float(x)) for x in raw if str(x).strip().isdigit()]
+        days = sorted({x for x in days if 1 <= x <= 7})
         d["schedule_days"] = days or list(DEFAULT_SETTINGS["schedule_days"])
         if d.get("schedule_scan_mode") not in ("normal", "full"):
             d["schedule_scan_mode"] = DEFAULT_SETTINGS["schedule_scan_mode"]
