@@ -196,7 +196,9 @@ def plm_tree_data():
             # V134: СОСТАВ = физические связи. `mentions` (упоминание имени в байтах детали/чертежа)
             # и `family` (исполнения — виртуальные варианты генерика, НЕ детали состава) сюда не идут.
             # Иначе дерево производства мусорилось: 1375 исполнений DIN912 выглядели деталями.
-            rows = con.execute("SELECT parent, child, SUM(qty) FROM links "
+            # V241: по паре `(parent, child)` берём МАКСИМУМ, а не сумму: каждая пара
+            # записана дважды (`asm_comp` и `plm_tree`) — `SUM` завышал количество в 2 раза.
+            rows = con.execute("SELECT parent, child, MAX(qty) FROM links "
                                "WHERE source IS NULL OR source NOT IN ('mentions','family') "
                                "GROUP BY parent, child").fetchall()
             kids = set()
@@ -304,13 +306,15 @@ def plm_children(model, sources=None):
         try:
             if sources:
                 q = ",".join("?" * len(sources))
-                rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                # V241: `MAX(qty)` по паре (дедуп двух источников), не `SUM`.
+                rows = con.execute("SELECT child, MAX(qty) FROM links WHERE parent=? "
                                    "AND source IN (%s) GROUP BY child ORDER BY child" % q,
                                    (m,) + tuple(sources)).fetchall()
             else:
                 # БЕЗ `family` и БЕЗ `mentions`: исполнения — НЕ состав (они отдельным разделом),
                 # а `mentions` — просто УПОМИНАНИЕ имени в байтах детали/чертежа, тоже не состав.
-                rows = con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                # V241: `MAX(qty)` по паре (дедуп двух источников), не `SUM`.
+                rows = con.execute("SELECT child, MAX(qty) FROM links WHERE parent=? "
                                    "AND (source IS NULL OR source NOT IN ('family','mentions')) "
                                    "GROUP BY child ORDER BY child", (m,)).fetchall()
         finally:
@@ -342,7 +346,7 @@ def plm_instances(model, limit=5000):
             except Exception:                          # таблицы family может не быть — не беда
                 pass
             try:
-                for inst, q in con.execute("SELECT child, SUM(qty) FROM links WHERE parent=? "
+                for inst, q in con.execute("SELECT child, MAX(qty) FROM links WHERE parent=? "
                                            "AND source='family' GROUP BY child ORDER BY child", (m,)):
                     if inst and inst not in seen:
                         seen.add(inst)
@@ -371,7 +375,9 @@ def plm_parents(model):
     try:
         con = connect()
         try:
-            rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
+            # V241: `MAX(qty)` по паре — пара `(родитель, изделие)` пишется двумя
+            # источниками (`asm_comp` + `plm_tree`), `SUM` удваивал количество.
+            rows = con.execute("SELECT parent, MAX(qty) FROM links WHERE child=? "
                                "AND (source IS NULL OR source<>'mentions') "
                                "GROUP BY parent ORDER BY parent", (m,)).fetchall()
         finally:
@@ -379,6 +385,88 @@ def plm_parents(model):
         return [(p, q or 1) for p, q in rows if (p or "").upper() not in svc]
     except Exception:
         return []
+
+# ------------------------------------------------------------------------------------------------
+def dedup_pairs_sql(exclude_built=False):
+    """Дедуп пар состава: одна строка `(parent, child, qty)` по максимуму из двух источников.
+
+    V241 (Этап 1): `asm_comp` и `plm_tree` пишут каждую связь дважды ⇒ `SUM(qty)` удваивает.
+    Одна реализация — отсюда её используют `where_used`, `material_summary` и API-маршруты
+    (`plm_web_api.py`, `plm_nav_api.py`) — закон «один факт — один дом».
+    """
+    sql = ("SELECT parent, child, MAX(qty) AS qty FROM links "
+           "WHERE kind='состав' AND (source IS NULL OR source NOT IN ('mentions','family'))")
+    if exclude_built:
+        sql += " AND (origin IS NULL OR origin<>'built')"
+    return sql + " GROUP BY parent, child"
+
+
+def where_used(model, depth=40, limit=500):
+    """Многоуровневый Where-Used ВВЕРХ: [(обозначение, глубина, qty_total, путей)]. V241, Этап 1.
+
+    Три обязательных элемента (по `REPORT_deep_rnd_code_2026-12-15.md` §4.1):
+      1) дедуп пары по источнику — `_dedup_pairs`;
+      2) перемножение входимости по пути: `qty_total = qty1 * qty2 * …` (на корне = 1);
+      3) `instr`-защита от цикла (в `graph_edges` 61 циклический SCC, пример
+         `000-CHERVYAK1-00 ↔ 000-SK1-00`) плюс потолок глубины `depth < 40`.
+    Служебные шаблоны (`service_stems`) в список не идут.
+    """
+    m = stem(model)
+    svc = service_stems()
+    depth = max(1, min(int(depth or 40), 40))
+    try:
+        con = connect(ro=True)
+        try:
+            rows = con.execute(
+                "WITH RECURSIVE up(root, node, qty_total, depth, path) AS ("
+                " SELECT ?, ?, 1, 0, ',' || ? || ','"
+                " UNION ALL"
+                " SELECT u.root, l.parent, u.qty_total * COALESCE(NULLIF(l.qty, 0), 1),"
+                "        u.depth + 1, u.path || ',' || l.parent || ','"
+                "  FROM up u JOIN (%s) l ON l.child = u.node"
+                "  WHERE instr(u.path, ',' || l.parent || ',') = 0 AND u.depth < ?"
+                ") SELECT node, MAX(depth), SUM(qty_total), COUNT(*) FROM up WHERE depth > 0"
+                " GROUP BY node ORDER BY SUM(qty_total) DESC LIMIT ?" % dedup_pairs_sql(),
+                (m, m, m, depth, int(limit))).fetchall()
+        finally:
+            con.close()
+    except Exception:
+        return []
+    return [(n, d, q or 0, c or 0) for n, d, q, c in rows if (n or "").upper() not in svc]
+
+
+def material_summary(model, depth=40, limit=500):
+    """Сводная ведомость материалов/компонентов сборки: [(обозначение, наименование, материал, qty_total, путей)].
+
+    V241, Этап 1: обход ВНИЗ по дедуп-парам с той же `instr`-защитой, свёртка по обозначению.
+    Материал/наименование — из `snapshots` (самый полный файл изделия).
+    """
+    m = stem(model)
+    svc = service_stems()
+    depth = max(1, min(int(depth or 40), 40))
+    try:
+        con = connect(ro=True)
+        try:
+            rows = con.execute(
+                "WITH RECURSIVE bom(root, node, qty_total, depth, path) AS ("
+                " SELECT ?, ?, 1, 0, ',' || ? || ','"
+                " UNION ALL"
+                " SELECT b.root, l.child, b.qty_total * COALESCE(NULLIF(l.qty, 0), 1),"
+                "        b.depth + 1, b.path || ',' || l.child || ','"
+                "  FROM bom b JOIN (%s) l ON l.parent = b.node"
+                "  WHERE instr(b.path, ',' || l.child || ',') = 0 AND b.depth < ?"
+                ") SELECT b.node, MAX(s.designation), MAX(s.name), MAX(s.material),"
+                "        SUM(b.qty_total), COUNT(*) FROM bom b"
+                "  LEFT JOIN snapshots s ON s.model = b.node"
+                "  WHERE b.depth > 0 GROUP BY b.node ORDER BY SUM(b.qty_total) DESC LIMIT ?"
+                % dedup_pairs_sql(), (m, m, m, depth, int(limit))).fetchall()
+        finally:
+            con.close()
+    except Exception:
+        return []
+    return [(n, d or n, nm or "", mat or "", q or 0, c or 0)
+            for n, d, nm, mat, q, c in rows if (n or "").upper() not in svc]
+
 
 # ------------------------------------------------------------------------------------------------
 def plm_up_data(model, depth=8):
@@ -400,7 +488,8 @@ def plm_up_data(model, depth=8):
                     break
                 q = ",".join("?" * len(frontier))
                 # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
-                rows = con.execute("SELECT child,parent,SUM(qty) FROM links WHERE child IN (%s) "
+                # V241: `MAX(qty)` по паре — `SUM` удваивал количество (два источника).
+                rows = con.execute("SELECT child,parent,MAX(qty) FROM links WHERE child IN (%s) "
                                    "AND (source IS NULL OR source<>'mentions') "
                                    "GROUP BY child,parent" % q, frontier).fetchall()
                 nxt = []
@@ -436,7 +525,8 @@ def plm_down_data(model, depth=2):
                 if not frontier:
                     break
                 q = ",".join("?" * len(frontier))
-                rows = con.execute("SELECT parent,child,SUM(qty) FROM links WHERE parent IN (%s) "
+                # V241: `MAX(qty)` по паре — `SUM` удваивал количество (два источника).
+                rows = con.execute("SELECT parent,child,MAX(qty) FROM links WHERE parent IN (%s) "
                                    "GROUP BY parent,child" % q, frontier).fetchall()
                 nxt = []
                 for par, ch, qty in rows:
@@ -469,8 +559,10 @@ def full_tree_lines(model, depth=6, show_internal=False):
         # V134: `mentions` (упоминание имени в байтах детали/чертежа) и `family` (исполнения —
         # виртуальные варианты генерика) в ДЕРЕВО не идут: иначе 1375 исполнений DIN912
         # показывались как детали состава, а ложные «связи по параметру» мусорили входимость.
-        for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
-                                        "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
+        # V241: `MAX(qty)` по паре — без дедупа каждая связь всплывала дважды (два источника).
+        for par, ch, qty in con.execute("SELECT parent, child, MAX(qty) FROM links "
+                                        "WHERE source IS NULL OR source NOT IN ('mentions','family') "
+                                        "GROUP BY parent, child"):
             if (par or "").upper() in svc or (ch or "").upper() in svc:
                 continue
             kids[par].append((ch, qty or 1))
@@ -635,9 +727,10 @@ def do_where(model):
     con = connect()
     try:
         # V134: `mentions` (упоминание имени в байтах детали/чертежа) — НЕ входимость
-        rows = con.execute("SELECT parent, SUM(qty) FROM links WHERE child=? "
+        # V241: `MAX(qty)` по паре — `SUM` удваивал количество (пара пишется дважды).
+        rows = con.execute("SELECT parent, MAX(qty) FROM links WHERE child=? "
                            "AND (source IS NULL OR source<>'mentions') "
-                           "GROUP BY parent ORDER BY SUM(qty) DESC",
+                           "GROUP BY parent ORDER BY MAX(qty) DESC",
                            (stem(model),)).fetchall()
     finally:
         con.close()
@@ -651,8 +744,10 @@ def do_tree(model, depth):
     try:
         kids, parents = defaultdict(list), set()
         # V134: без `mentions` (упоминания в байтах) и `family` (исполнения) — это не состав
-        for par, ch, qty in con.execute("SELECT parent, child, qty FROM links "
-                                        "WHERE source IS NULL OR source NOT IN ('mentions','family')"):
+        # V241: `MAX(qty)` по паре — без дедупа каждая связь всплывала дважды (два источника).
+        for par, ch, qty in con.execute("SELECT parent, child, MAX(qty) FROM links "
+                                        "WHERE source IS NULL OR source NOT IN ('mentions','family') "
+                                        "GROUP BY parent, child"):
             kids[par].append((ch, qty))
             parents.add(ch)
         snap = {r[0]: r for r in con.execute("SELECT model, name, volume, rev FROM snapshots")}

@@ -2,6 +2,29 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 15.12.2026 17:16 · **V241 (Этап 1, план `D:\AI\ЭСТАФЕТЫ\PLAN_PLM_V241_AND_GUARDIAN.md`)**
+> · на диске: `plm_queries.py` — `SUM(qty)` → `MAX(qty)` по паре `(parent, child)` во всех
+>   построителях (двойной счёт из-за двух источников `asm_comp` + `plm_tree`) + новые
+>   `dedup_pairs_sql()`, `where_used()` (Recursive CTE вверх: перемножение входимости,
+>   `instr`-защита от цикла, потолок глубины 40) и `material_summary()` (сводная ведомость);
+>   маршруты `/api/plm/where_used` и `/api/plm/summary` в `plm_web_api.py` и `plm_nav_api.py`
+>   (прокси 8767); карточка `/plm/` — вкладка «Сводка» (дом `agent/ui/plm/plm.js`,
+>   fallback `web_ui/plm.js`).
+> · замер read-only: `000-CHERVYAK1-00` было `SUM = 2 762` → дедуп = `1 381`; по пути
+>   `000-SK1-00` = 1 150, `SBORCA_ESKD` = 96, `A625-E1-23_02` = 16 на глубине 3.
+> · тесты: `tests/test_where_used_v241.py` — зелёный; `smoke_plm_reader.py` — `SMOKE OK` (8/8);
+>   `test_v195_names.py`, `test_links_channels.py`, `test_ui_tabs_v218.py`, `test_ui_home_v236.py`,
+>   `test_graph_geometry.py`, `test_graph_symmetry.py`, `test_analog_index_v235.py`,
+>   `test_schema_parity.py` (35/35) — зелёные; `py_compile` чистый.
+> · `version.json` пересобран по факту диска (V240, 49 файлов), `--verify` — совпадает.
+>   `APP_VERSION` НЕ поднималась (релиз V241 — Этап 3).
+> · в git: коммит по pathspec (`agent/plm_reader/plm_queries.py`, `agent/plm_reader/plm_web_api.py`,
+>   `agent/plm_nav_api.py`, `agent/ui/plm/plm.js`, `agent/plm_reader/web_ui/plm.js`,
+>   `agent/plm_reader/tests/test_where_used_v241.py`, `agent/plm_reader/version.json`, `STATE.md`),
+>   `git push origin master`.
+> · живое: сервисы НЕ перезапускались (перезапуск — Этап 3), новый маршрут отдаст данные после
+>   `ctl.py down`/`up` с новым кодом.
+
 > **Обновлено:** 15.12.2026 13:25 · **V240 (Этап 4, финальный релиз, план `PLAN_ANALOGS_GEOMETRY_V2` —
 > перенесён в `D:\AI\Старые правила\`)**
 > · на диске: `APP_VERSION = "V240"` (`plm_reader.py` L37), `tool.json` → V240,

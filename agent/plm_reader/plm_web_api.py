@@ -478,7 +478,8 @@ def _structure(model, basis, fmt, depth):
         if level > depth or guard["n"] > 20000:
             return
         rows = con.execute(
-            "SELECT child, SUM(qty) FROM links WHERE parent=? COLLATE NOCASE "
+            # V241: `MAX(qty)` по паре (дедуп двух источников `asm_comp`/`plm_tree`), не `SUM`.
+            "SELECT child, MAX(qty) FROM links WHERE parent=? COLLATE NOCASE "
             "AND (origin IS NULL OR origin<>'built') "
             "AND (source IS NULL OR source NOT IN ('mentions','family')) "
             "GROUP BY child ORDER BY child", (parent,)).fetchall()
@@ -688,7 +689,8 @@ def docx_bytes(model):
     try:
         card = _node_card(con, model)
         children = con.execute(
-            "SELECT child, SUM(qty), kind FROM links WHERE parent=? COLLATE NOCASE "
+            # V241: `MAX(qty)` по паре (дедуп двух источников), не `SUM`.
+            "SELECT child, MAX(qty), kind FROM links WHERE parent=? COLLATE NOCASE "
             "AND (origin IS NULL OR origin<>'built') GROUP BY child ORDER BY child",
             (model,)).fetchall()
     finally:
@@ -738,7 +740,8 @@ def html_card(model):
     try:
         card = _node_card(con, model)
         children = con.execute(
-            "SELECT child, SUM(qty) FROM links WHERE parent=? COLLATE NOCASE "
+            # V241: `MAX(qty)` по паре (дедуп двух источников), не `SUM`.
+            "SELECT child, MAX(qty) FROM links WHERE parent=? COLLATE NOCASE "
             "AND (origin IS NULL OR origin<>'built') GROUP BY child ORDER BY child", (model,)).fetchall()
     finally:
         con.close()
@@ -795,19 +798,18 @@ def consolidated(model, depth=8, f=None):
     hide_fast = bool(f.get("hide_fasteners", False))
     con = _con()
     try:
-        rows = con.execute(
-            "WITH RECURSIVE bom(root, child, lvl, qty, path) AS ("
-            " SELECT parent, child, 1, COALESCE(qty,1), parent||'>'||child FROM links"
-            "  WHERE parent=? COLLATE NOCASE AND (source IS NULL OR source NOT IN ('mentions','family'))"
-            "   AND (origin IS NULL OR origin<>'built')"
-            " UNION ALL"
-            " SELECT b.root, l.child, b.lvl+1, b.qty*COALESCE(l.qty,1), b.path||'>'||l.child"
-            "  FROM bom b JOIN links l ON l.parent=b.child"
-            "  WHERE instr(b.path, '>'||l.child)=0 AND b.lvl < ?"
-            "   AND (l.source IS NULL OR l.source NOT IN ('mentions','family'))"
-            "   AND (l.origin IS NULL OR l.origin<>'built')"
-            ") SELECT child, SUM(qty) AS total, MAX(lvl) AS max_lvl FROM bom "
-            "GROUP BY child ORDER BY total DESC, child", (model, depth)).fetchall()
+        import plm_queries as _q
+        sql = ("WITH RECURSIVE bom(root, child, lvl, qty, path) AS ("
+               " SELECT parent, child, 1, COALESCE(qty,1), parent||'>'||child FROM links"
+               "  WHERE parent=? COLLATE NOCASE AND (source IS NULL OR source NOT IN ('mentions','family'))"
+               "   AND (origin IS NULL OR origin<>'built')"
+               " UNION ALL"
+               " SELECT b.root, l.child, b.lvl+1, b.qty*COALESCE(l.qty,1), b.path||'>'||l.child"
+               "  FROM bom b JOIN (" + _q.dedup_pairs_sql(exclude_built=True) + ") l ON l.parent=b.child"
+               "  WHERE instr(b.path, '>'||l.child)=0 AND b.lvl < ?"
+               ") SELECT child, SUM(qty) AS total, MAX(lvl) AS max_lvl FROM bom "
+               "GROUP BY child ORDER BY total DESC, child")
+        rows = con.execute(sql, (model, depth)).fetchall()
         items = []
         for r in rows:
             d = dict(r)
@@ -1867,6 +1869,23 @@ def handle_get(handler, p, qs):
             return auth.json_response(handler, res)
         if p == "/api/plm/occurrences":
             return auth.json_response(handler, occurrences((qs.get("model") or [""])[0]))
+        if p == "/api/plm/where_used":
+            import plm_queries as Q
+            model = _safe_model((qs.get("model") or [""])[0])
+            depth = max(1, min(int((qs.get("depth") or ["40"])[0] or 40), 40))
+            items = [{"model": n, "depth": d, "qty_total": q, "paths": c}
+                     for n, d, q, c in Q.where_used(model, depth)]
+            return auth.json_response(handler, {"ok": True, "model": model, "depth": depth,
+                                                "items": items, "total": len(items)})
+        if p == "/api/plm/summary":
+            import plm_queries as Q
+            model = _safe_model((qs.get("model") or [""])[0])
+            depth = max(1, min(int((qs.get("depth") or ["40"])[0] or 40), 40))
+            items = [{"model": n, "designation": d, "name": nm, "material": mat,
+                      "qty_total": q, "paths": c}
+                     for n, d, nm, mat, q, c in Q.material_summary(model, depth)]
+            return auth.json_response(handler, {"ok": True, "model": model, "depth": depth,
+                                                "items": items, "total": len(items)})
         if p == "/api/plm/variants":
             return auth.json_response(handler, variants((qs.get("model") or [""])[0]))
         if p == "/api/plm/revisions":

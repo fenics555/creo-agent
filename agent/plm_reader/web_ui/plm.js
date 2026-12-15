@@ -130,6 +130,7 @@
       '<button data-ct="passport" class="active">Паспорт</button>' +
       '<button data-ct="variants">Исполнения</button>' +
       '<button data-ct="occurrences">Вхождения</button>' +
+      '<button data-ct="summary">Сводка</button>' +
       '<button data-ct="revisions">История ревизий</button></div>' +
       '<div id="ct-body"></div>' +
       '<div class="btnrow"><button class="btn primary" id="c-tree">Дерево вниз</button>' +
@@ -177,6 +178,23 @@
             return [x.parent, x.child, x.instance_path, x.refset, x.load_state, x.qty];
           }));
         }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      } else if (which === 'summary') {
+        var enc = encodeURIComponent(m);
+        Promise.all([api('/api/plm/summary?model=' + enc), api('/api/plm/where_used?model=' + enc)])
+          .then(function (rs) {
+            var s = rs[0] || {}, w = rs[1] || {};
+            body.innerHTML = '<div class="rel">' +
+              '<div class="relbox"><b>' + (s.total || 0) + '</b><span>компонентов</span></div>' +
+              '<div class="relbox"><b>' + (w.total || 0) + '</b><span>куда входит</span></div></div>' +
+              table(['Обозначение', 'Наименование', 'Материал', 'Кол-во на изделие', 'Путей'],
+                (s.items || []).map(function (x) {
+                  return [x.designation, x.name, x.material, x.qty_total, x.paths];
+                })) +
+              table(['Верховое изделие', 'Глубина', 'qty_total', 'Путей'],
+                (w.items || []).slice(0, 20).map(function (x) {
+                  return [x.model, x.depth, x.qty_total, x.paths];
+                }));
+          }).catch(function (e) { body.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
       } else if (which === 'revisions') {
         api('/api/plm/revisions?model=' + encodeURIComponent(m)).then(function (d) {
           body.innerHTML = table(['Дата', 'Тип', 'Кто', 'Ревизия', 'Что'], (d.items || []).map(function (x) {
