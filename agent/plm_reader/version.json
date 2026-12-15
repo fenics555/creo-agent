@@ -2,7 +2,7 @@
  "version": "V240",
  "version_num": 240,
  "date": "15.12.2026",
- "notes": "Этап 1 V241: дедуп qty по паре (MAX вместо SUM) + многоуровневый Where-Used CTE с instr-защитой + сводная ведомость; версия не поднималась (релиз — Этап 3)",
+ "notes": "Этап 1 V241: дедуп qty по паре + Where-Used CTE с instr-защитой + сводная ведомость; версия не поднималась (релиз — Этап 3)",
  "schema_version": 10,
  "repo": "fenics555/creo-agent",
  "remove": [
@@ -59,7 +59,7 @@
   "plm_bridges.py": "899c84d2470f004432e9c0b34bbb90e91554561fbcb7388b12e334b433fc35da",
   "self_diag.py": "be1b7d19e412bd7b5080bcbad5efa2c5dadca4ab993ebca0986f0839ef0ff25d",
   "README_API_SECTION.md": "f3978d13620bde09e39ca021238395c4e890142a558bb19845522c80a6601636",
-  "STATE.md": "b7ae56d654410d3348ced547f539258a9e09be0bedc3ade43ab0620167503f12",
+  "STATE.md": "cf6afc588027d5c773114663c26dbacfd3907f02c23dde77e330e4c47875a7f6",
   "CONCEPT_PLM.md": "6addb5c97847d55b261a2890e8f08a6efc4a2ca468c8d090f357b1b8c2c4ab61"
  }
 }
