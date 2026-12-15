@@ -74,6 +74,13 @@ def _save_state(db_path, st):
         pass
 
 
+def status(db_path=None):
+    """D1: сводка состояния fill-in (state-файл) — только чтение."""
+    st = _load_state(db_path) or {}
+    return {"ok": True, "state": st, "state_file": _state_path(db_path),
+            "stop_requested": os.path.isfile(_stop_path(db_path))}
+
+
 def sources(db_path):
     out = []
     if os.path.exists(MANIFEST):

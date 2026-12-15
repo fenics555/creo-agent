@@ -332,7 +332,39 @@ function setTab(tabId) {
   if (tabId === 'router') loadRouter();
   if (tabId === 'db') loadDb();
   if (tabId === 'diag') loadDiag();
+  if (tabId === 'workers') loadWorkers();
   if (tabId === 'chat') { var ci = $('chat-input'); if (ci) ci.focus(); }
+}
+function loadWorkers() {
+  api('/api/plm/workers', null, function (d) {
+    var up = $('workers-updated'); if (up) up.textContent = d.ok ? new Date().toLocaleTimeString() : 'ошибка';
+    var box = $('workers-box');
+    if (box) {
+      box.textContent = (d.workers || []).map(function (w) {
+        var parts = [w.name, w.running ? 'работает' : 'ожидает'];
+        if (w.progress) parts.push(w.progress);
+        if (w.counts) parts.push('rows=' + (w.counts.models_total || w.counts.models || w.counts.row_count || '?'));
+        if (w.stop_requested) parts.push('стоп-файл запрошен');
+        if (w.error) parts.push('ошибка: ' + w.error);
+        return parts.join(' · ');
+      }).join('\n') || '—';
+    }
+    var z = $('workers-zone');
+    if (z) {
+      var b = d.bands || {};
+      z.textContent = Object.keys(b).filter(function (k) { return k !== 'counter_fallback'; }).map(function (k) {
+        var v = b[k];
+        return k + ': зелёная ≤' + v.green_max + '%, жёлтая до ' + v.downshift + '%, красная >' + v.stop + '%';
+      }).join(' | ') || 'bands нет';
+    }
+    var ss = $('workers-sessions');
+    if (ss) {
+      ss.textContent = (d.sessions || []).slice(0, 40).map(function (s) {
+        return s.sid + ' ' + (s.kind || '') + ' ' + (s.status || '') + ' ' +
+               (s.pct == null ? '?' : s.pct + '%') + ' — ' + (s.zone || 'UNKNOWN');
+      }).join('\n') || (d.sessions_error || '—');
+    }
+  });
 }
 function togglePanel(id) {
   var el = $(id);
@@ -1942,6 +1974,7 @@ window.addEventListener('DOMContentLoaded', function () {
   $('chart-kind').addEventListener('change', renderChart);
   $('chart-col').addEventListener('change', renderChart);
   $('diag-refresh').addEventListener('click', loadDiag);
+  if ($('workers-refresh')) $('workers-refresh').addEventListener('click', loadWorkers);
   var dh = $('diag-home-refresh'); if (dh) dh.addEventListener('click', loadHomeLogs);
   var dk = $('diag-keep-apply'); if (dk) dk.addEventListener('click', applyLogKeep);
   var drp = $('diag-report-btn'); if (drp) drp.addEventListener('click', runDiagReport);

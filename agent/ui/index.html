@@ -64,6 +64,7 @@
       <button class="sb-item" data-tab="db"><span class="ico">🗄</span><span class="lbl">Инспектор БД</span></button>
       <button class="sb-item" data-tab="people"><span class="ico">👥</span><span class="lbl">Люди</span></button>
       <button class="sb-item" data-tab="diag"><span class="ico">🩺</span><span class="lbl">Логи / Диагностика</span></button>
+      <button class="sb-item" data-tab="workers"><span class="ico">🏗</span><span class="lbl">Воркеры</span></button>
       <div class="sb-sep"></div>
       <button class="sb-item" data-tab="maint"><span class="ico">🛠</span><span class="lbl">Обслуживание</span></button>
       <button class="sb-item" data-tab="rules"><span class="ico">📕</span><span class="lbl">Правила</span></button>
@@ -359,6 +360,21 @@
       </section>
 
       <!-- ЛОГИ / ДИАГНОСТИКА -->
+      <section class="screen" id="screen-workers">
+        <div class="screen-head"><h2>Воркеры</h2>
+          <span class="sub" id="workers-updated">—</span>
+          <span class="spacer"></span>
+          <button class="btn sm" id="workers-refresh">Обновить</button></div>
+        <div class="card" style="margin-bottom:10px">
+          <h3 style="margin:0 0 6px">Фоновые процессы индексации БД</h3>
+          <div id="workers-box" class="sub">—</div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 6px">Зоны окна (key_rule.json)</h3>
+          <div id="workers-zone" class="sub">—</div>
+          <div id="workers-sessions" class="sub">—</div>
+        </div>
+      </section>
       <section class="screen" id="screen-diag">
         <div class="screen-head"><h2>Логи, отчёты и диагностика</h2>
           <span class="sub" id="diag-updated">—</span>

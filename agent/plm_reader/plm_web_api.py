@@ -1585,6 +1585,69 @@ def analog_semantic(model, q="", top=10):
     return {"ok": True, "rows": ST.find_similar(**params), "via": "direct"}
 
 
+def _zone_of(bands, limit, pct):
+    """D1: зона по bands(limit) — дом шкалы key_rule.json, здесь только применение."""
+    b = bands.get("ge_262144") if (limit or 0) >= 262144 else bands.get("le_131072")
+    if not b:
+        return "UNKNOWN"
+    p = float(pct or 0)
+    if p > float(b.get("stop") or 0):
+        return "КРАСНАЯ"
+    if p >= float(b.get("downshift") or 0):
+        return "ОРАНЖЕВАЯ"
+    if p > float(b.get("green_max") or 0):
+        return "ЖЁЛТАЯ"
+    return "ЗЕЛЁНАЯ"
+
+
+def workers_status():
+    """D1 (15.12.2026): фоновые воркеры plm_reader + зоны окна по key_rule.json.
+    Только чтение (индексы, state-файлы, реестр сторожа); ничего не запускает и не пишет."""
+    out = {"ok": True, "workers": [], "bands": {}, "sessions": []}
+    try:
+        kr = json.loads((AGENT_ROOT / "loop_watch" / "key_rule.json").read_text(encoding="utf-8"))
+        out["bands"] = kr.get("bands") or {}
+    except Exception as e:
+        out["bands_error"] = str(e)
+    try:
+        ai = dict(index_status())
+        ai["name"] = "analog_index"
+        out["workers"].append(ai)
+    except Exception as e:
+        out["workers"].append({"name": "analog_index", "error": str(e)})
+    try:
+        pr = dict(process_status())
+        pr["name"] = "scan_process"
+        out["workers"].append(pr)
+    except Exception as e:
+        out["workers"].append({"name": "scan_process", "error": str(e)})
+    for name, mod, fn in (("geo", "geo_similarity_worker", "status"),
+                          ("db_worker", "plm_db_worker", "diagnose"),
+                          ("features", "features_backfill_worker", "status")):
+        try:
+            m = _agent_mod(mod)
+            d = dict(getattr(m, fn)(_db())) if callable(getattr(m, fn, None)) else {}
+            d["name"] = name
+            if name == "geo":
+                d["stop_requested"] = bool(_agent_mod("geo_similarity_worker")._stop_path(_db())
+                                           and os.path.isfile(_agent_mod("geo_similarity_worker")._stop_path(_db())))
+            out["workers"].append(d)
+        except Exception as e:
+            out["workers"].append({"name": name, "error": str(e)})
+    try:
+        reg = json.loads(Path(r"D:\AI\log\urn\cline\sessions_registry.json").read_text(encoding="utf-8-sig"))
+        ent = reg.get("entries") if isinstance(reg, dict) else reg
+        for s in ent or []:
+            out["sessions"].append({"sid": s.get("sid"), "kind": s.get("kind"),
+                                    "status": s.get("status"), "pct": s.get("pct"),
+                                    "limit": s.get("limit"),
+                                    "zone": _zone_of(out["bands"], s.get("limit"), s.get("pct")),
+                                    "measured_at": s.get("measured_at")})
+    except Exception as e:
+        out["sessions_error"] = str(e)
+    return out
+
+
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
     try:
@@ -1669,6 +1732,8 @@ def handle_get(handler, p, qs):
             return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
         if p == "/api/plm/rules":
             return auth.json_response(handler, rules_get())
+        if p == "/api/plm/workers":
+            return auth.json_response(handler, workers_status())
         if p == "/api/plm/analog":
             model = (qs.get("model") or [""])[0]
             top = int((qs.get("top") or ["10"])[0] or 10)
