@@ -34,8 +34,9 @@ if __name__ == "__main__":
     import sys as _sys
     _sys.modules.setdefault("plm_reader", _sys.modules["__main__"])
 
-APP_VERSION = "V239"      # 🔴 V239 (15.12.2026): планировщик скана — профиль из настроек, тикер plm_http, guards, state в workers API и вкладка «Воркеры»
+APP_VERSION = "V240"      # 🔴 V240 (15.12.2026, план PLAN_ANALOGS_GEOMETRY_V2): аналоги — `geo_sig`/`topo_sig` (Этап 1), живые веса `_AW` (Этап 2), пофакторное разложение сходства в API и карточке `/plm/` (Этап 3)
 APP_VERSION_LEGACY = "V237"      # 🔴 V237 (14.12.2026, Этап A2): blended-близость — `sim_geo`/`sim_hash` в `plm_analog_sig` (схема V9), формула 0.5·текст + 0.3·гео + 0.2·топология, воркер `geo_similarity_worker.py`, наполнение FTS `plm_search_content`, маршрут `/api/plm/geo`, CLI `geo-index`
+                           # 🔴 V239 (15.12.2026, предыдущий релиз): планировщик скана — профиль из настроек, тикер plm_http, guards, state в workers API и вкладка «Воркеры»
                           # 🔴 V236 (13.12.2026): масса подписей из фактических источников — `bodies` / `params.PRO_UNIT_MASS` (цепочка mass_props → bodies → params), покрытие показано замером
                           # 🔴 V235 (13.12.2026): фоновый индексатор структурных подписей аналогов — таблица `plm_analog_sig` (+перевёрнутый индекс), воркер `analog_index_worker.py`, маршруты `/api/plm/analog/index/start|status|stop`, Контур 1 читает готовый индекс (фолбэк на прямой SQL)
                           # 🔴 V234 (12.12.2026): вкладки «Конструктор правил IF…THEN» и «Поисковик аналогов» (plm_web_api + ui/plm); V233: настройки — локально, сквозные миграции 1→N, merge/export/import; V232: web-СТАРТ

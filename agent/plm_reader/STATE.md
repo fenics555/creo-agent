@@ -2,6 +2,25 @@
 
 > Правило: «Сессия смертна. Всё, что не в файле — потеряно».
 
+> **Обновлено:** 15.12.2026 13:25 · **V240 (Этап 4, финальный релиз, план `PLAN_ANALOGS_GEOMETRY_V2` —
+> перенесён в `D:\AI\Старые правила\`)**
+> · на диске: `APP_VERSION = "V240"` (`plm_reader.py` L37), `tool.json` → V240,
+> `ui/plm/index.html` (title и `.ver`) → V240, шапка `README.md` → V240;
+> `version.json` пересобран: V240 (num=240), schema=10, файлов 49, `--verify` — совпадает с диском.
+> · живой контур после `ctl.py down` → `up`: `plm_http` PID 15052 (старт 13:21:28), витрина 8765 PID 17692;
+> GET `http://127.0.0.1:8765/api/plm/analog?model=DF-MV-171-01&top=2` → 200, `live` =
+> `dims,geo,topo,materials,mass,links`, поля строки: `model,pct,reason,factors,used,live,conf`
+> (доли по факторам); пример: mass 42.6 % + materials 26.7 % при 2/6 факторов (затухание ×0.5).
+> GET `/plm/` → заголовок `V240`.
+> · тесты: `checks.py` — ВЕРДИКТ: все проверки пройдены (отчёт
+> `D:\AI\log\reports\REPORT_checks_run_2026-12-15_132056.md`); `smoke_plm_reader.py` SMOKE OK (8/8);
+> `test_analog_breakdown_v240.py` / `test_analog_weights_v240.py` / `test_analog_geo_topo_v240.py` /
+> `test_analog_index_v235.py` / `test_geo_similarity_v237.py` / `test_schema_parity.py` (35/35) /
+> `test_ui_home_v236.py` / `test_ui_tabs_v218.py` / `test_v236_bridges_health.py` — зелёные.
+> · в git: коммит по pathspec на этом шаге (`plm_reader.py`, `tool.json`, `README.md`,
+> `version.json`, `ui/plm/index.html`, `STATE.md`), `git push origin master`.
+> План закрыт: Этапы 1–4 — [x].
+
 > **Обновлено:** 15.12.2026 12:15 · **V240 (Этап 2, план `D:\AI\ЭСТАФЕТЫ\PLAN_ANALOGS_GEOMETRY_V2.md`)**
 > · на диске: `_AW` в `plm_web_api.py` — мёртвый вес `features` снят (0.30 → 0.00, признак остался
 > только в reasons), 100 % на живые: dims 0.14 + geo 0.22 + topo 0.20 + materials 0.16 + mass 0.14 +
