@@ -17,6 +17,8 @@ window.__AGENT_UI = 1;
     }
   } catch (e) { /* приватный режим — не мешаем */ }
 })();
+var q = new URLSearchParams(location.search);            // V243: ?token= — автоподстановка токена
+if (q.get('token')) localStorage.setItem('agent_token', q.get('token'));
 var TK = localStorage.getItem('agent_token') || '';
 var ME = null;
 var AUTH_DEAD = false;
