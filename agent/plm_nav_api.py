@@ -1232,6 +1232,16 @@ def handle_post(handler, p, body):
             return auth.json_response(handler, {"ok": False,
                                                 "error": "запись запрещена без apply=true"}, 403)
         return auth.json_response(handler, worker_run(True, data.get("phases"), data.get("batch") or 200))
+    if p == "/api/plm/settings":
+        # V249: настройки — файл пишет ТОЛЬКО бэкенд 8767 (один хозяин settings.json).
+        # Мост: apply-гейт + сквозной прокси POST; GET /api/plm/settings идёт общим
+        # префикс-прокси выше. Без бэкенда — честный 404, локально файл не трогаем.
+        if not data.get("apply"):
+            return auth.json_response(handler, {"ok": False,
+                                                 "error": "запись настроек без apply=true"}, 403)
+        if _proxy(handler, p, None, data, "POST"):
+            return True
+        return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
     # Сквозной прокси POST: ручки, которых нет у навигатора (rules*, analog/index/*, tk),
     # идут на plm_http (8767); локальные ручки реестра — без изменений.
     if p.startswith("/api/plm/") and _proxy(handler, p, None, data, "POST"):
