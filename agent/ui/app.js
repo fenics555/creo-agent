@@ -336,6 +336,13 @@ function setTab(tabId) {
   if (tabId === 'diag') loadDiag();
   if (tabId === 'workers') loadWorkers();
   if (tabId === 'chat') { var ci = $('chat-input'); if (ci) ci.focus(); }
+  if (tabId === 'river' || tabId === 'flower') { ensureEmbed(tabId); }
+}
+function ensureEmbed(tabId) {
+  var f = $('embed-' + tabId);
+  if (f && !f.getAttribute('src') && f.getAttribute('data-src')) {
+    f.setAttribute('src', f.getAttribute('data-src'));
+  }
 }
 function loadWorkers() {
   api('/api/plm/workers', null, function (d) {

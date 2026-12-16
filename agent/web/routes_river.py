@@ -153,6 +153,10 @@ def _home_events(limit=120):
                 ts = ts / 1000.0
             event = str(d.get("event") or d.get("event_name") or d.get("op") or "")
             msg = str(d.get("msg") or d.get("message") or "")
+            # V250: поллинг Chrome-моста — технический спам, в Реку не попадает
+            # (значимые ошибки BRIDGE остаются).
+            if level not in ("ERROR", "FATAL") and (event == "ext_poll" or "/api/ext/poll" in msg):
+                continue
             title = (event + (" · " + msg if msg else "")).strip()[:200] or program or "PLM"
             evs.append({"ts": float(ts or time.time()),
                         "iso": time.strftime("%Y-%m-%d %H:%M", time.localtime(ts or time.time())),

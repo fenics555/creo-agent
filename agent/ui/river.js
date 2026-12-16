@@ -114,9 +114,30 @@
     function x(ts) { return padL + (ts - tmin) / (tmax - tmin) * iw; }
     function laneY(t) { return padT + types.indexOf(t) * laneH; }
     var out = ['<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#fbfbfb"/>'];
+    function bedPath(pts) {
+      /* V250: русло реки — гладкая кривая (Catmull-Rom → кубические Безье) по времени. */
+      if (pts.length < 2) { return ""; }
+      var d = "M" + pts[0][0].toFixed(1) + " " + pts[0][1].toFixed(1);
+      for (var i = 0; i < pts.length - 1; i++) {
+        var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+        var c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        var c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        d += "C" + c1x.toFixed(1) + " " + c1y.toFixed(1) + " " + c2x.toFixed(1) + " " + c2y.toFixed(1) +
+          " " + p2[0].toFixed(1) + " " + p2[1].toFixed(1) + " ";
+      }
+      return d.trim();
+    }
     types.forEach(function (t) {
       var y = laneY(t);
       out.push('<rect x="' + padL + '" y="' + y + '" width="' + iw + '" height="' + (laneH - 2) + '" fill="#eef3f6"/>');
+      var pts = evs.filter(function (e) { return (e.type || "plm") === t; })
+        .map(function (e) { return [x(e.ts), laneY(t) + laneH / 2]; })
+        .sort(function (a, b) { return a[0] - b[0]; });
+      if (pts.length > 1) {
+        out.push('<path class="bed" d="' + bedPath(pts) + '" fill="none" stroke="' + TYPE_COLOR[t] +
+          '" stroke-width="' + Math.max(2, Math.min(10, laneH * 0.4)).toFixed(1) +
+          '" stroke-opacity="0.35" stroke-linecap="round" stroke-linejoin="round"/>');
+      }
       out.push('<text x="8" y="' + (y + laneH / 2) + '" fill="#4a5b66" font-size="11">' + (TYPE_LABEL[t] || t) + "</text>");
     });
     evs.forEach(function (e) {
