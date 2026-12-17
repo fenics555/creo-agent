@@ -171,6 +171,14 @@ ROUTES_DELETE = {
     "/api/plm/*": ("token", "plm"),
 }
 
+# V252 (слово владельца 17.12.2026): свободный заводской доступ просмотра — GET витрины
+# (поиск, деревья, BOM, «Где применяется», 3D-меши, аналоги, превью) работают без
+# обязательного токена Агента; административные действия (настройки, скан, миграции,
+# планировщик, обновление) остаются на авторизации и требуют apply=true в POST.
+PLM_PUBLIC_GET = {"search", "tops", "facets", "views", "children", "parents", "node",
+                  "preview", "mesh", "bom", "occurrences", "where_used", "summary",
+                  "geo", "variants", "revisions"}
+
 
 _SEQ = {}  # UP-017.10: монотонный счётчик очереди run/apply на pid
 _SEQ_LOCK = threading.Lock()  # П1.1: ThreadingHTTPServer — инкремент под Lock
@@ -212,6 +220,9 @@ def resolve_get(p):
     if p.startswith("/ui/"):
         return ROUTES_GET.get("/ui/*")
     if p.startswith("/api/plm/"):
+        sub = p[len("/api/plm/"):].split("/")[0]
+        if sub in PLM_PUBLIC_GET:
+            return ("public", "plm")            # V252: свободный просмотр
         return ROUTES_GET.get("/api/plm/*")
     if p.startswith("/api/diag/"):
         return ROUTES_GET.get("/api/diag/*")
