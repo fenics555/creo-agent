@@ -10,7 +10,9 @@ if "%MSG%"=="" set "MSG=autosave %date% %time%"
 cd /d "%ROOT%"
 echo ===== %date% %time% ===== >> "%SLOG%"
 echo message: %MSG% >> "%SLOG%"
-git add -A
+rem SAFE MODE: pathspec add, nested repos never swept (SKILL_core_parallel_legs.md §3.1)
+set "ADDPATHS=. :(exclude)agent_settings :(exclude)llm_router :(exclude)chrome_kilo_bridge :(exclude)session_manager :(exclude)plm_reader"
+git add -- %ADDPATHS%
 git diff --cached --quiet
 if %errorlevel% equ 0 echo nothing to commit, working tree clean >> "%SLOG%"
 if %errorlevel% equ 0 exit /b 0

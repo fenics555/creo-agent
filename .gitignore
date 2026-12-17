@@ -45,3 +45,11 @@ chrome_kilo_bridge/
 # JDK 17 (бинарники, jdk17/lib/modules = 123 МБ > лимита GitHub; поставляется отдельно)
 jdk17/
 
+
+# Nested independent repos (own .git) - excluded from creo-agent (17.12.2026, owner word)
+agent_settings/
+session_manager/
+plm_reader/
+llm_router/
+chrome_kilo_bridge/
+FENnotKVN/android/app/src/main/jni/hev-socks5-tunnel/
