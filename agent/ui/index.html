@@ -70,8 +70,6 @@
       <button class="sb-item" data-tab="rules"><span class="ico">📕</span><span class="lbl">Правила</span></button>
       <button class="sb-item" data-tab="settings"><span class="ico">⚙</span><span class="lbl">Настройки</span></button>
       <a class="sb-item" href="/plm/" target="_blank" rel="noopener"><span class="ico">◈</span><span class="lbl">PLM Navigator</span></a>
-      <button class="sb-item" data-tab="river"><span class="ico">🌊</span><span class="lbl">Река времени</span></button>
-      <button class="sb-item" data-tab="flower"><span class="ico">🌹</span><span class="lbl">Цветок / Роза</span></button>
       <div class="sb-sep"></div>
       <div class="sb-hint">Ctrl+K — поиск инструмента<br>Ctrl+Enter — отправить<br>Esc — стоп ответа</div>
     </nav>
@@ -520,7 +518,7 @@
           <h3>Витрина: Река времени / Цветок (пользовательские)</h3>
           <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">
             <div class="field"><label>Стартовый экран при входе</label>
-              <select id="uiset-start"><option value="river">Река времени</option><option value="flower">Цветок / Роза</option><option value="overview">Обзор</option></select></div>
+              <select id="uiset-start"><option value="overview">Обзор</option></select></div>
             <div class="field"><label>Глубина истории Реки, часов (0 = всё)</label>
               <input id="uiset-hours" type="number" min="0" max="8760"></div>
             <div class="field"><label>Событий Реки</label>
@@ -537,18 +535,6 @@
             <span class="mono" id="uiset-msg" style="color:var(--muted);font-size:11.5px">—</span>
           </div>
         </div>
-      </section>
-      <!-- РЕКА ВРЕМЕНИ (V250: встроена в пульт, не отдельная страница) -->
-      <section class="screen" id="screen-river">
-        <div class="screen-head"><h2>Река времени</h2>
-          <span class="sub">внутри пульта 8765 · значимые события (спам поллинга моста отсеян)</span></div>
-        <iframe id="embed-river" data-src="/ui/river.html?embed=1&v=V251" title="Река времени"></iframe>
-      </section>
-      <!-- ЦВЕТОК / РОЗА (V250: встроена в пульт) -->
-      <section class="screen" id="screen-flower">
-        <div class="screen-head"><h2>Цветок / Роза</h2>
-          <span class="sub">внутри пульта 8765 · лепестки программ дома</span></div>
-        <iframe id="embed-flower" data-src="/ui/flower.html?embed=1&v=V251" title="Цветок / Роза"></iframe>
       </section>
     </main>
     <aside id="right">

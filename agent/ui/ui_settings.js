@@ -6,7 +6,7 @@
 
   function apply(s) {
     if (!s) { return; }
-    if ($("uiset-start")) { $("uiset-start").value = s.start_screen || "river"; }
+    if ($("uiset-start")) { $("uiset-start").value = s.start_screen || "overview"; }
     if ($("uiset-hours")) { $("uiset-hours").value = (s.river_hours != null ? s.river_hours : 72); }
     if ($("uiset-limit")) { $("uiset-limit").value = (s.river_limit != null ? s.river_limit : 200); }
     if ($("uiset-refresh")) { $("uiset-refresh").value = (s.refresh_sec != null ? s.refresh_sec : 5); }

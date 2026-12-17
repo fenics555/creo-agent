@@ -336,7 +336,9 @@ function setTab(tabId) {
   if (tabId === 'diag') loadDiag();
   if (tabId === 'workers') loadWorkers();
   if (tabId === 'chat') { var ci = $('chat-input'); if (ci) ci.focus(); }
-  if (tabId === 'river' || tabId === 'flower') { ensureEmbed(tabId); }
+  // 17.12.2026 (слово владельца): Река/Цветок-Роза — вкладки окна PLM, в навигации пульта их нет.
+  // ensureEmbed ниже не переписан: он оставался вызываемым только из пульта (setTab), вызов снят;
+  // из окна PLM работает свой loadEmbed в plm.js (факт: ensureEmbed из PLM не вызывался).
 }
 function ensureEmbed(tabId) {
   var f = $('embed-' + tabId);
@@ -1844,9 +1846,10 @@ function maybeStartScreen() {
   } catch (e) { return; }
   api('/api/ui/settings', null, function (d) {
     var s = (d && d.settings) || {};
-    if (s.start_screen === 'river') { location.replace('/ui/river.html'); }
-    else if (s.start_screen === 'flower') { location.replace('/ui/flower.html'); }
-    else if (s.start_screen === 'overview') { setTab('overview'); }
+    // Река/Роза — не экраны пульта (слово владельца 17.12.2026): стартовый экран —
+    // оставшаяся вкладка пульта; устаревшее сохранённое значение (river/flower) -> overview.
+    var st = (s.start_screen && $('screen-' + s.start_screen)) ? s.start_screen : 'overview';
+    setTab(st);
   }, function () {});
 }
 function showApp() {
