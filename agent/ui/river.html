@@ -4,37 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-store">
-<title>Река времени — витрина дома (8765)</title>
+<title>Река времени — пульт 8765 (V251)</title>
 <style>
-:root{--bg:#0f1418;--bg2:#161d23;--card:#1b242b;--line:#28343d;--text:#e6edf3;--muted:#8aa0ad;--accent:#4ab0b0}
+:root{--bg:#0a1015;--bg2:#121b23;--card:#141f28;--line:#25343f;--text:#eaf2f7;--muted:#8fa5b3;--accent:#38b6ff}
 *{box-sizing:border-box}
-body{margin:0;font:13px/1.5 "Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text)}
+body{margin:0;font:13px/1.5 "Segoe UI",Arial,sans-serif;background:radial-gradient(1100px 520px at 18% -10%,#13202b,#0a1015 70%);color:var(--text)}
 header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--bg2);border-bottom:1px solid var(--line);flex-wrap:wrap}
 h1{font-size:15px;margin:0;letter-spacing:.3px}
+.meta{color:var(--muted);font-size:12px}
 .spacer{flex:1}
 a.back{color:var(--accent);text-decoration:none}
-.ctrl{display:flex;gap:8px;flex-wrap:wrap;padding:8px 16px;align-items:center;background:var(--bg2);border-bottom:1px solid var(--line)}
-.ctrl label{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px}
-input,select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 8px;font:inherit}
-input[type=search]{min-width:220px}
-.chip{cursor:pointer;user-select:none;border:1px solid var(--line);border-radius:20px;padding:3px 10px;font-size:12px;color:var(--muted)}
+.chip{cursor:pointer;user-select:none;border:1px solid var(--line);border-radius:20px;padding:4px 11px;font-size:12px;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .chip.on{background:var(--card);color:var(--text);border-color:var(--accent)}
-main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px 16px;align-items:start}
-.riverwrap{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;overflow:auto}
+.chip b{color:var(--text);font-weight:600}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;padding:9px 16px;align-items:center;background:var(--bg2);border-bottom:1px solid var(--line)}
+input,select{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit}
+input[type=search]{min-width:230px}
+main{display:grid;grid-template-columns:1fr 360px;gap:12px;padding:12px 16px;align-items:start}
+.riverwrap{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
 svg{display:block;width:100%;height:auto}
-.list{background:var(--card);border:1px solid var(--line);border-radius:12px;max-height:74vh;overflow:auto}
-.ev{display:flex;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.d-cat{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.d-title{font-size:14px;font-weight:600;margin:6px 0 8px;word-break:break-word}
+.d-row{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;border-bottom:1px solid var(--line)}
+.d-row span:last-child{color:var(--muted);text-align:right;word-break:break-word}
+.card pre{white-space:pre-wrap;margin:10px 0 0;color:var(--muted);font-size:11.5px}
+.list{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;max-height:70vh;overflow:auto}
+.ev{display:flex;gap:9px;padding:7px 11px;border-bottom:1px solid var(--line);cursor:pointer}
 .ev:hover{background:var(--bg2)}
-.ev .dot{width:10px;height:10px;border-radius:50%;flex:0 0 auto;margin-top:4px}
+.ev.sel{background:#132a3c;outline:1px solid var(--accent)}
+.ev .dot{width:11px;height:11px;border-radius:50%;flex:0 0 auto;margin-top:4px}
 .ev .t{flex:1;min-width:0}
-.ev .ttl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev .ttl{word-break:break-word}
 .ev .meta{color:var(--muted);font-size:11px}
-.detail{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;grid-column:1 / -1}
-.detail pre{white-space:pre-wrap;margin:0;color:var(--muted);font-size:12px}
-.legend{display:flex;flex-wrap:wrap;gap:10px;padding:6px 16px;color:var(--muted);font-size:11.5px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
-.empty{color:var(--muted);padding:16px}
-/* V250: внутри пульта 8765 страница не притворяется отдельной — ссылки «на витрину» прячем */
+.empty{color:var(--muted);padding:14px}
 body.embedded a.back{display:none}
 </style>
 </head>
@@ -42,11 +46,11 @@ body.embedded a.back{display:none}
 <script>if (window.self !== window.top) { document.body.classList.add("embedded"); }</script>
 <header>
   <h1>Река времени</h1>
-  <span class="meta" id="stat" style="color:var(--muted);font-size:12px">—</span>
+  <span class="meta" id="stat">—</span>
   <span class="spacer"></span>
   <span class="chip on" id="live" title="Живой поток SSE; при недоступности — опрос">● live</span>
-  <a class="back" href="/">← на витрину</a>
-  <a class="back" href="/ui/flower.html">Цветок →</a>
+  <a class="back" href="/">← пульт</a>
+  <a class="back" href="/ui/flower.html?embed=1">Цветок / Роза →</a>
 </header>
 <div class="ctrl">
   <input type="search" id="q" placeholder="поиск по событиям…">
@@ -57,16 +61,17 @@ body.embedded a.back{display:none}
     <option value="72">3 суток</option>
     <option value="168">неделя</option>
   </select>
-  <span id="repos" class="ctrl" style="padding:0;gap:6px;background:none;border:0"></span>
-  <span class="spacer"></span>
   <label>лимит <input type="number" id="limit" value="200" min="20" max="1000" style="width:74px"></label>
+  <span class="spacer"></span>
+  <span id="chips"></span>
 </div>
-<div class="legend" id="legend"></div>
 <main>
-  <div class="riverwrap"><svg id="river" viewBox="0 0 900 320" preserveAspectRatio="none" aria-label="поток событий"></svg></div>
-  <div class="list" id="list"></div>
-  <div class="detail" id="detail"><pre>Выберите событие — здесь появятся детали.</pre></div>
+  <div>
+    <div class="riverwrap"><svg id="river" viewBox="0 0 960 430" aria-label="река событий"></svg></div>
+    <div class="list" id="list"></div>
+  </div>
+  <aside class="card" id="detail"><pre>Выберите событие — здесь появятся детали.</pre></aside>
 </main>
-<script src="/ui/river.js"></script>
+<script src="/ui/river.js?v=V251"></script>
 </body>
 </html>

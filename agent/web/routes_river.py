@@ -29,6 +29,11 @@ TYPE_COLOR = {
     "commit": "#5b8db8", "edit": "#6fbf7c", "plm": "#b07cd1", "worker": "#4ab0b0",
     "error": "#d16a8a", "watch": "#e8a33d",
 }
+# V251 (слово владельца): Река — только осмысленные события (коммиты, правки, операции
+# сканера/БД, запуски и ошибки). Технический мусор отсекается: строки статуса окна `[VIEW]`,
+# квитации `[ACK]`, имена эстафет, поллинг Chrome-моста (`ext_poll`, `/api/ext/poll`).
+JUNK_RE = re.compile(r"^\[VIEW\]|^\[ACK\]|ESTAFETA_|ext_poll|/api/ext/poll", re.I)
+MEANINGFUL_RE = re.compile(r"КРАХ|ЗАЩИТА|ПЕТЛЯ|ВЫЛЕТЕЛ|ОШИБКА|ERROR|FATAL", re.I)
 # Цвета колец Розы/DOWN/UP/MFG — из отчёта Этапа 1 (plm_toolwin.py:4338–4339,4356).
 FLOWER_DOWN = ["#7cb87c", "#99cba9", "#b8ddc4", "#d4ecdc"]
 FLOWER_UP = ["#7cb4dc", "#9cc9e8", "#bcdcee", "#d8ecf6"]
@@ -196,8 +201,10 @@ def _watch_events(limit=40):
         evs = []
         for line in _tail_lines(INBOX, 80):
             line = line.strip()
-            if not line or "[VIEW]" not in line:
-                continue
+            if not line or JUNK_RE.search(line):
+                continue          # V251: `[VIEW]`/`[ACK]`/эстафеты — технический мусор, не событие
+            if not MEANINGFUL_RE.search(line):
+                continue          # только осмысленное: крах, защита, петля, ошибка
             etype = "error" if ("КРАХ" in line or "ЗАЩИТА" in line) else "watch"
             m = re.search(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})", line)
             ts = time.time()
@@ -227,12 +234,14 @@ def _all_events():
         except Exception:
             pass
     evs.sort(key=lambda e: e.get("ts") or 0, reverse=True)
-    return evs
+    # V251: финальная чистка — в поток не попадают технические строки.
+    return [e for e in evs if not JUNK_RE.search(str(e.get("title") or ""))]
 
 
 def river_events(qs):
     repos = (qs.get("repos") or ["all"])[0]
     layers = (qs.get("layers") or ["all"])[0]
+    types = (qs.get("types") or ["all"])[0]
     q = (qs.get("q") or [""])[0].lower().strip()
     try:
         limit = max(1, min(int((qs.get("limit") or ["200"])[0] or 200), 1000))
@@ -245,6 +254,7 @@ def river_events(qs):
     cutoff = time.time() - hours * 3600 if hours > 0 else 0
     rset = set() if repos in ("", "all") else set(repos.split(","))
     lset = set() if layers in ("", "all") else set(layers.split(","))
+    tset = set() if types in ("", "all") else set(types.split(","))
     out = []
     for e in _all_events():
         if cutoff and (e.get("ts") or 0) < cutoff:
@@ -252,6 +262,8 @@ def river_events(qs):
         if rset and e.get("repo") not in rset:
             continue
         if lset and e.get("layer") not in lset:
+            continue
+        if tset and e.get("type") not in tset:
             continue
         if q and q not in ((e.get("title") or "") + " " + (e.get("who") or "")).lower():
             continue

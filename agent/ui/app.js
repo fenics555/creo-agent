@@ -341,7 +341,9 @@ function setTab(tabId) {
 function ensureEmbed(tabId) {
   var f = $('embed-' + tabId);
   if (f && !f.getAttribute('src') && f.getAttribute('data-src')) {
-    f.setAttribute('src', f.getAttribute('data-src'));
+    var u = f.getAttribute('data-src');
+    u += (u.indexOf('?') >= 0 ? '&' : '?') + 'v=V251&token=' + encodeURIComponent(TK || '');
+    f.setAttribute('src', u);
   }
 }
 function loadWorkers() {
