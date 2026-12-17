@@ -874,15 +874,28 @@ def scan_status():
 
 
 def _safe_roots(roots):
+    """Единый дом разрешённых корней — реестр (`allowed_roots` из `plm_settings`:
+    settings.json / DEFAULT_SETTINGS), а не литерал в коде (тест V211, слово владельца 17.12.2026).
+    Политика дисков: чтение Z: — только с разрешения владельца · запись — только в локальную
+    базу · UNC запрещён. Список здесь не дублируется."""
     good, bad = [], []
+    try:
+        if str(PLM_DIR) not in sys.path:
+            sys.path.insert(0, str(PLM_DIR))
+        import plm_settings as _S
+        house = _S.DEFAULT_SETTINGS
+        st = _S.load_settings_file() or {}
+    except Exception:                                        # noqa: BLE001 — реестр не читается — закрыто
+        house, st = {}, {}
+    allowed = {str(d).strip().upper() for d in (st.get("allowed_roots") or house.get("allowed_roots") or [])}
     for r in roots or []:
         s = str(r or "").strip()
         if not s:
             continue
-        if re.match(r"^[Zz]:", s) or s.upper().startswith("\\\\"):
+        if s.upper().startswith("\\\\"):
             bad.append(s)
             continue
-        if re.match(r"^[Dd]:[\\/]", s):
+        if s[:2].upper() in allowed:
             good.append(s)
         else:
             bad.append(s)
@@ -893,7 +906,7 @@ def scan_start(roots=None, full=False, max_mb=8):
     roots = roots or []
     good, bad = _safe_roots(roots)
     if bad or not good:
-        return {"ok": False, "error": "скан запрещён: только локальные D:\\ пути; Z:/UNC не трогаем",
+        return {"ok": False, "error": "скан запрещён: корни вне политики `allowed_roots` (реестр) · чтение Z: — только с разрешения владельца · запись — только в локальную базу · UNC запрещён",
                 "bad": bad, "allowed": good}
     if _RUN["scan"] and _RUN["scan"].is_alive():
         return {"ok": False, "error": "скан уже идёт"}
