@@ -3,13 +3,21 @@ import com.ptc.pfc.pfcSession.*;
 import com.ptc.pfc.pfcModel.*;
 import com.ptc.pfc.pfcExport.*;
 import com.ptc.pfc.pfcAsyncConnection.*;
+import com.ptc.pfc.pfcAssembly.*;
+import com.ptc.pfc.pfcModelItem.*;
+import com.ptc.pfc.pfcComponentFeat.*;
+import com.ptc.pfc.pfcBase.*;
 import java.io.File;
 
 /**
  * CREO Export (JLINK) - exports a model from a RUNNING Creo into STEP / IGES / VRML / PDF / NEUTRAL / DXF3D / STL.
  * No CREOSON needed. Creo stays alive (Disconnect only).
  *
- * Usage:  CreoExport <format> <modelName> [outDir]
+ *   Usage:  CreoExport <format> <modelName> [outDir] [stateName]
+    stateName activates the exploded state (JLINK Assembly API) before export;
+    names verified in pfcasync.jar via javap: GetDefaultExplodedState /
+    GetActiveExplodedState / Explode / GetIsExploded / ExplodedState.Activate /
+    ModelItemOwner.GetItemByName(ITEM_EXPLODED_STATE, name).
  *   format : step | iges | vrml | pdf | neutral | dxf3d | stl
  *   model  : file name, e.g. "pin_splitk.prt" or "amf75838.asm" (must be resolvable from Creo cwd;
  *            a FULL PATH is preferred - the engine switches to its folder itself)
@@ -44,14 +52,28 @@ public class CreoExport {
 
     try {
       System.loadLibrary("pfcasyncmt");
-      AsyncConnection c = pfcAsyncConnection.AsyncConnection_Connect(null, null, null, 60);
+      // 6-й аргумент — connection option: "PID=<pid>" или "spawn". При нескольких живых
+      // Creo Connect(null) даёт XToolkitAmbiguous, а Spawn привязывает соединение к
+      // СВОЕМУ скрытому инстансу (паттерн MpProbe: Spawn сам поднимает parametric.exe).
+      String copt = (a.length > 4 ? a[4] : null);
+      AsyncConnection c;
+      if (copt != null && copt.toLowerCase().startsWith("spawn")) {
+        // Program для Start — из источника истины (bat --dump даёт CREO_INSTALL),
+        // путь не зашиваем (SKILL_creo_jlink_direct, среда 02.10.2026).
+        String prog = System.getenv("CREO_INSTALL");
+        prog = (prog == null || prog.isEmpty()) ? "parametric" : prog + "\\bin\\parametric.exe";
+        c = pfcAsyncConnection.AsyncConnection_Start(prog, "-g:no_graphics -i:rpc_input");
+        System.out.println("started hidden instance: " + prog);
+      } else {
+        c = pfcAsyncConnection.AsyncConnection_Connect(null, null, copt, 60);
+      }
       Session s = c.GetSession();
       System.out.println("cwd=" + s.GetCurrentDirectory());
       ModelType t = ext.equals("asm") ? ModelType.MDL_ASSEMBLY
                   : (ext.equals("drw") ? ModelType.MDL_DRAWING : ModelType.MDL_PART);
       // Path support: a full/relative path -> ChangeDirectory + CreateFromFileName.
       // Needed for DRAWINGS: the referenced part must be resolvable from the drawing's folder.
-      Model m;
+      Model m = null;
       if (model.indexOf('\\') >= 0 || model.indexOf('/') >= 0) {
         File mf = new File(model);
         String pdir = mf.getParent();
@@ -59,9 +81,11 @@ public class CreoExport {
           try { s.ChangeDirectory(pdir); System.out.println("cd=" + s.GetCurrentDirectory()); }
           catch (Throwable tc) { System.out.println("cd FAIL: " + tc); }
         }
-        m = s.RetrieveModel(pfcModel.ModelDescriptor_CreateFromFileName(model));
+        try { m = s.RetrieveModel(pfcModel.ModelDescriptor_CreateFromFileName(model)); }
+        catch (Throwable rt) { m = modelByName(s, base); if (m == null) throw rt; }
       } else {
-        m = s.RetrieveModel(pfcModel.ModelDescriptor_Create(t, model, null));
+        try { m = s.RetrieveModel(pfcModel.ModelDescriptor_Create(t, model, null)); }
+        catch (Throwable rt) { m = modelByName(s, base); if (m == null) throw rt; }
       }
       System.out.println("model=" + m.GetFileName() + " fullname=" + m.GetFullName());
       System.out.println("format=" + fmt + " out=" + out);
@@ -80,8 +104,97 @@ public class CreoExport {
             pfcExport.IGES3DNewExportInstructions_Create(AssemblyConfiguration.EXPORT_ASM_SINGLE_FILE, f));
         rep(out + base + ".igs");
       } else if (fmt.equals("vrml")) {
-        m.Export("", pfcModel.VRMLModelExportInstructions_Create(out));
-        listExt(out, ".wrl");
+        // Список состояний через ";" (напр. "base;JPEG;KATALOG;default") — один прогон,
+        // каждый экспорт в подпапку outDir; "base" — без активации, "default" —
+        // GetDefaultExplodedState (кириллица через cmd искажается, имя резолвим по API).
+        String stateArg = (a.length > 3 ? a[3] : "");
+        String[] names = stateArg.contains(";") ? stateArg.split(";") : new String[]{stateArg};
+        for (String nm : names) {
+          String state = nm.trim();
+          if (!state.isEmpty() && !state.equals("base")) {
+            try {
+              Assembly asm = (Assembly) m;
+              ExplodedState st;
+              if (state.equals("default")) {
+                st = asm.GetDefaultExplodedState();
+              } else {
+                try {
+                  st = (ExplodedState) asm.GetItemByName(ModelItemType.ITEM_EXPLODED_STATE, state);
+                } catch (Throwable g) {
+                  System.out.println("  state '" + state + "' not found by name: " + g);
+                  st = asm.GetDefaultExplodedState();
+                }
+              }
+              if (st == null) {
+                System.out.println("  ERR: no exploded state found");
+                fails++;
+                continue;
+              }
+              System.out.println("  state=" + st.GetName());
+            try { asm.SetDynamicPositioning(true); } catch (Throwable dp) { System.out.println("  dynamic warn: " + dp); }
+            try { st.Activate(); } catch (Throwable ax) { System.out.println("  activate FAIL: " + ax); }
+              if (!asm.GetIsExploded()) {
+                try { asm.Explode(); } catch (Throwable xe) { System.out.println("  explode FAIL: " + xe); }
+              }
+              System.out.println("  exploded=" + asm.GetIsExploded());
+            } catch (Throwable xa) {
+              System.out.println("  ERR: assembly/state API failed: " + xa);
+              fails++;
+              continue;
+            }
+          }
+          String sub = out;
+          if (stateArg.contains(";")) {
+            String safe = state.isEmpty() ? "base" : state.replaceAll("[^A-Za-z0-9._-]", "_");
+            File sd = new File(outDir, safe);
+            if (!sd.mkdirs()) { System.out.println("  ERR subfolder: " + sd); fails++; continue; }
+            sub = sd.getPath() + File.separator;
+          }
+          m.Export("", pfcModel.VRMLModelExportInstructions_Create(sub));
+          listExt(sub, ".wrl");
+        }
+      } else if (fmt.equals("inst")) {
+        // Инстансы сборки: рекурсивный обход ЛИСТОВЫХ компонентов.
+        // Факты API (javap pfcasync.jar): pfcAssembly.CreateComponentPath(Assembly, intseq)
+        // -> ComponentPath; ComponentPath.GetTransform(boolean) -> Transform3D (Matrix3D+Point3D);
+        // enum pfc читается через jxenum.getValue() (toString не помогает).
+        if (!(m instanceof Assembly)) { System.out.println("ERR: inst требует сборку (.asm)"); fails++; }
+        else {
+          Model sm = modelByName(s, base);          // модель может быть уже открыта в живом инстансе
+          if (sm instanceof Assembly) m = sm;
+          Assembly asm = (Assembly) m;
+          System.out.println("#MODELS " + sessionModels(s));
+          java.util.ArrayList<String> order = new java.util.ArrayList<String>();
+          String want = (a.length > 3 ? a[3] : "");
+          if (want.isEmpty()) {
+            order.add("base");
+            try {
+              ModelItems sts = ((ModelItemOwner) m).ListItems(ModelItemType.ITEM_EXPLODED_STATE);
+              for (int k = 0; k < sts.getarraysize(); k++)
+                order.add(((ModelItem) sts.get(k)).GetName());
+            } catch (Throwable se) { System.out.println("  ERR state list: " + se); }
+          } else {
+            for (String w : want.split(";")) { String q = w.trim(); if (!q.isEmpty()) order.add(q); }
+          }
+          System.out.println("#STATES " + String.join(";", order));
+          for (String nm : order) {
+            if (nm.equals("base")) {
+              try { asm.UnExplode(); } catch (Throwable ue) { System.out.println("  unexplode warn: " + ue); }
+            } else {
+              ExplodedState st = null;
+              try { st = (ExplodedState) ((ModelItemOwner) m).GetItemByName(ModelItemType.ITEM_EXPLODED_STATE, nm); }
+              catch (Throwable ge) { System.out.println("  state '" + nm + "' not found: " + ge); continue; }
+              if (st == null) { System.out.println("  ERR: no exploded state found: " + nm); fails++; continue; }
+            try { st.Activate(); } catch (Throwable ax) { System.out.println("  activate FAIL: " + ax); }
+            try { asm.Display(); } catch (Throwable dx) { System.out.println("  display warn: " + dx); }
+            try { System.out.println("  active=" + asm.GetActiveExplodedState().GetName()); } catch (Throwable an) {}
+            try { asm.Explode(); } catch (Throwable xe) { System.out.println("  explode FAIL: " + xe); }
+            }
+            System.out.println("#STATE " + nm + " exploded=" + asm.GetIsExploded());
+            walkLeaves(s, asm, asm, intseq.create());
+          }
+          try { asm.UnExplode(); } catch (Throwable ignored) {}
+        }
       } else if (fmt.equals("pdf")) {
         // PDF needs a DISPLAYED model (else XToolkitNotDisplayed) - and a DRAWING, not a part.
         try { m.Display(); System.out.println("displayed"); }
@@ -125,6 +238,93 @@ public class CreoExport {
 
   // Мёртвый код удалён 02.10.2026: defaultOut() возвращал зашитый абсолютный путь
   // и НИКОГДА не вызывался.
+
+  static Model modelByName(Session s, String name) {
+    try {
+      Models ms = s.ListModels();
+      String want = name.toLowerCase();
+      for (int k = 0; k < ms.getarraysize(); k++) {
+        Model x = ms.get(k);
+        try {
+          String g = x.GetGenericName();
+          if (g != null && g.toLowerCase().equals(want)) return x;
+        } catch (Throwable ignored) {}
+      }
+    } catch (Throwable ignored) {}
+    return null;
+  }
+
+  static String sessionModels(Session s) {
+    try {
+      Models ms = s.ListModels();
+      StringBuilder sb = new StringBuilder();
+      for (int k = 0; k < ms.getarraysize(); k++) {
+        Model x = ms.get(k);
+        try { sb.append(k > 0 ? " | " : "").append(x.GetGenericName()).append('#').append(x.GetInstanceName()); }
+        catch (Throwable ignored) {}
+      }
+      return sb.toString();
+    } catch (Throwable e) { return "ERR " + e; }
+  }
+
+  static Model findModel(Session s, ModelDescriptor d) {
+    try {
+      Models ms = s.ListModels();
+      for (int k = 0; k < ms.getarraysize(); k++) {
+        Model x = ms.get(k);
+        try {
+          if (d.GetGenericName().equals(x.GetGenericName()) && d.GetInstanceName().equals(x.GetInstanceName()))
+            return x;
+        } catch (Throwable ignored) {}
+      }
+    } catch (Throwable ignored) {}
+    return null;
+  }
+
+  static String idsStr(intseq ids) throws jxthrowable {
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < ids.getarraysize(); i++) sb.append(i > 0 ? "," : "").append(ids.get(i));
+    return sb.toString();
+  }
+
+  static void printTf(String tag, Transform3D t) {
+    try {
+      Matrix3D mx = t.GetMatrix();
+      Point3D o = t.GetOrigin();
+      StringBuilder sb = new StringBuilder(tag);
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+          sb.append(' ').append(String.format(java.util.Locale.ROOT, "%.6f", mx.get(i, j)));
+      for (int i = 0; i < 3; i++)
+        sb.append(' ').append(String.format(java.util.Locale.ROOT, "%.6f", o.get(i)));
+      System.out.println(sb.toString());
+    } catch (Throwable e) { System.out.println(tag + " ERR " + e); }
+  }
+
+  /** Рекурсия по дереву сборок: путь = id компонентных фич от корня; печатает листовые компоненты. */
+  static void walkLeaves(Session s, Assembly root, Assembly cur, intseq path) throws jxthrowable {
+    ModelItems items;
+    try { items = ((ModelItemOwner) cur).ListItems(ModelItemType.ITEM_FEATURE); }
+    catch (Throwable e) { System.out.println("  ERR list " + cur.GetFileName() + ": " + e); fails++; return; }
+    for (int k = 0; k < items.getarraysize(); k++) {
+      ModelItem it = items.get(k);
+      if (!(it instanceof ComponentFeat)) continue;
+      ComponentFeat cf = (ComponentFeat) it;
+      intseq np = intseq.create();
+      for (int q = 0; q < path.getarraysize(); q++) np.append(path.get(q));
+      np.append(it.GetId());
+      ModelDescriptor d = null;
+      try { d = cf.GetModelDescr(); } catch (Throwable e) { System.out.println("  ERR descr " + it.GetId() + ": " + e); continue; }
+      Model child = findModel(s, d);
+      if (child instanceof Assembly) { walkLeaves(s, root, (Assembly) child, np); continue; }
+      System.out.println("#INST " + it.GetId() + " " + it.GetName() + " " + d.GetFileName() + " " + idsStr(np));
+      try {
+        ComponentPath cp = pfcAssembly.CreateComponentPath(root, np);
+        printTf("  TF0", cp.GetTransform(false));
+        printTf("  TF1", cp.GetTransform(true));
+      } catch (Throwable e) { System.out.println("  ERR path " + idsStr(np) + ": " + e); fails++; }
+    }
+  }
 
   static void rep(String p) {
     File f = new File(p);
