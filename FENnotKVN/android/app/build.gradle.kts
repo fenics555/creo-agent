@@ -28,14 +28,30 @@ android {
         buildConfig = true
     }
 
+    // FEN_V2_ANDROID_SIGNING_20261218 — стабильный ключ, чтобы обновление поверх старого APK ставилось.
+    // Keystore НЕ в git (android/keystore в .gitignore); бэкап и отпечаток — в D:\AI\keys\README_signing.md.
+    val fenKeystore = rootProject.file("keystore/fennotkvn-debug.keystore")
+    signingConfigs {
+        if (fenKeystore.exists()) {
+            create("fennotkvn") {
+                storeFile = fenKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (fenKeystore.exists()) signingConfig = signingConfigs.getByName("fennotkvn")
             buildConfigField("String", "VERSION_NAME",  "\"${defaultConfig.versionName}\"")
 
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
+            if (fenKeystore.exists()) signingConfig = signingConfigs.getByName("fennotkvn")
             buildConfigField("String", "VERSION_NAME",  "\"${defaultConfig.versionName}-debug\"")
         }
     }
