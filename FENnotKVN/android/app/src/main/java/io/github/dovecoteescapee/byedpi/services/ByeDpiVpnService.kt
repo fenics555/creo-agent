@@ -39,6 +39,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
     private var tunFd: ParcelFileDescriptor? = null
     private val mutex = Mutex()
     private var stopping: Boolean = false
+    private var starting: Boolean = false
     private var useSingBox: Boolean = false
     private var networkMonitor: NetworkMonitor? = null
 
@@ -61,6 +62,9 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        // FEN_V2_FGS_20261218 — startForegroundService() contract: promote immediately on main,
+        // before engine/TUN init, otherwise ForegroundServiceDidNotStartInTimeException.
+        startForeground()
         return when (val action = intent?.action) {
             START_ACTION -> {
                 lifecycleScope.launch { start() }
@@ -74,6 +78,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
             else -> {
                 Log.w(TAG, "Unknown action: $action")
+                stopSelf()
                 START_NOT_STICKY
             }
         }
@@ -87,10 +92,11 @@ class ByeDpiVpnService : LifecycleVpnService() {
     private suspend fun start() {
         Log.i(TAG, "Starting")
 
-        if (status == ServiceStatus.Connected) {
-            Log.w(TAG, "VPN already connected")
+        if (status == ServiceStatus.Connected || starting) {
+            Log.w(TAG, "VPN already connected/starting")
             return
         }
+        starting = true
 
         try {
             mutex.withLock {
@@ -98,11 +104,12 @@ class ByeDpiVpnService : LifecycleVpnService() {
                 startTun2Socks()
             }
             updateStatus(ServiceStatus.Connected)
-            startForeground()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start VPN", e)
             updateStatus(ServiceStatus.Failed)
             stop()
+        } finally {
+            starting = false
         }
     }
 
@@ -140,6 +147,13 @@ class ByeDpiVpnService : LifecycleVpnService() {
         }
 
         updateStatus(ServiceStatus.Disconnected)
+        // FEN_V2_FGS_20261218 — remove notification before stopSelf
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
