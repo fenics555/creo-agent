@@ -44,6 +44,9 @@ llm_router/
 chrome_kilo_bridge/
 # JDK 17 (бинарники, jdk17/lib/modules = 123 МБ > лимита GitHub; поставляется отдельно)
 jdk17/
+# Артефакты компиляции Java и трейл-сессии Creo (18.12.2026, слово владельца): в git не идут
+*.class
+trail.txt*
 
 
 # Nested independent repos (own .git) - excluded from creo-agent (17.12.2026, owner word)
