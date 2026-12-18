@@ -93,4 +93,4 @@ D:\AI\tools\FENnotKVN\
 
 ## 10. Тестирование Android v2.0 (единый инструмент)
 `TEST_ANDROID.bat` (или `python -X utf8 test_android.py --mode pc`) — 4 проверки на ПК: JVM/Robolectric (`:app:testDebugUnitTest`), пресеты M01–M05/C02–C03 через `windows\bin\ciadpi.exe`, JSON sing-box (Reality/AnyTLS/Hy2/TUIC/hijack-dns) через `sing-box check`, `:app:assembleDebug` + проверка `versionName 2.0.0`/`CHANGE_NETWORK_STATE`. Отчёт: консоль + `data\log\test_android.log`.
-Телефон: `TEST_ANDROID.bat --mode phone` (adb install/start, logcat без FATAL, `tun0 mtu 1400`, `dumpsys connectivity` UnderlyingNetworks). Требуется JDK17: `D:\AI\tools\jdk17-temurin\jdk-17.0.21.1+2` (закреплён в `android\gradle.properties`).
+Телефон: `TEST_ANDROID.bat --mode phone` (adb install/start, logcat без FATAL, `tun0 mtu 1400`, `dumpsys connectivity` UnderlyingNetworks). Требуется JDK17: `D:\AI\tools\jdk17-temurin\jdk-17.0.21.1+2` (закреплён в `android\gradle.properties`). Свежий APK после `assembleDebug` автоматически копируется в `dist\FENnotKVN-debug.apk`.

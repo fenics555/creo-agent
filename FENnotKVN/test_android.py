@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -64,9 +65,16 @@ def gradle_task(task, timeout=600):
     if JDK.exists():
         args.append("-Dorg.gradle.java.home=" + str(JDK))
     args += [task, "--no-daemon", "--console=plain"]
-    rc, out = run(args, timeout=timeout, cwd=AND)
-    tail = "\n".join(out.strip().splitlines()[-3:])
-    return rc == 0, tail
+    last = ""
+    # FEN_V2_ANDROID_RETRY_20261218 — retry once on transient lock/daemon failures
+    for attempt in range(2):
+        rc, out = run(args, timeout=timeout, cwd=AND)
+        tail = "\n".join(out.strip().splitlines()[-6:])
+        if rc == 0:
+            return True, tail
+        last = tail
+        time.sleep(2)
+    return False, last
 
 
 def find_aapt():
@@ -176,6 +184,14 @@ def check_pc():
             }
             rec("APK versionName 2.0.0 + CHANGE_NETWORK_STATE", all(checks.values()),
                 "size=%d checks=%s" % (apk.stat().st_size, checks))
+            # FEN_V2_ANDROID_PUBLISH_20261218 — fresh APK lands in dist/ automatically
+            try:
+                dist = ROOT / "dist"
+                dist.mkdir(exist_ok=True)
+                shutil.copy2(apk, dist / "FENnotKVN-debug.apk")
+                log("[INFO] published APK -> " + str(dist / "FENnotKVN-debug.apk"))
+            except Exception as ex:
+                log("[INFO] publish APK failed: " + str(ex))
 
 
 def adb(args, timeout=60):
