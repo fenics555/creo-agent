@@ -26,3 +26,4 @@
 - Профиль W02_LUA (winws2 Lua) + скрипты `files/lua/`.
 - `googlevideo` вынесен из обязательного туннеля T01 в прямой DPI-слой.
 - Встроенный «Тест линии» и «Применить лучший режим под эту сеть».
+- **Единый тест Android (корень проекта):** `TEST_ANDROID.bat` — `--mode pc` (JVM-тесты, пресеты M01–M05/C02–C03, sing-box JSON, APK 2.0.0) и `--mode phone` (adb install/start, logcat, `tun0 mtu 1400`); лог `data\log\test_android.log`.

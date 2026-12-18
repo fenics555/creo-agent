@@ -94,3 +94,11 @@ DPI (Deep Packet Inspection) - это технология для анализа
    ./gradlew assembleRelease`
    ```
 3. APK будет лежать в `app/build/outputs/apk/release/`
+
+## Дополнения FENnotKVN v2.0 (18.12.2026)
+
+- Встроенный «Тест линии» (`diag/LineDiag.kt`) с автовыбором режима; MTU TUN 1400; `NetworkCallback` + `setUnderlyingNetworks` для бесшовного переключения Wi-Fi <-> LTE.
+- Мульти-протокол через `libbox.aar` (sing-box 1.14): VLESS Reality, AnyTLS, Hysteria2, TUIC. XHTTP требует отдельный `libv2ray.aar` (AndroidLibXrayLite).
+- Мобильные пресеты РФ `M01-M05` в `app/src/main/assets/strategies.json`.
+- 1-клик проверки из корня проекта: `TEST_ANDROID.bat` (ПК: JVM-тесты, пресеты, sing-box JSON, APK) и `TEST_ANDROID.bat --mode phone` (adb install/start, logcat, `tun0 mtu 1400`, UnderlyingNetworks).
+- Сборка требует JDK 17 (AGP 8.3 / Gradle 8.4); путь к JDK закреплён в `gradle.properties`.

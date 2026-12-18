@@ -95,3 +95,11 @@ To build the application:
    ./gradlew assembleRelease
    ```
 3. The APK will be in `app/build/outputs/apk/release/`
+
+## FENnotKVN v2.0 additions (18.12.2026)
+
+- Built-in "Test line" (`diag/LineDiag.kt`) with automatic mode selection; TUN MTU 1400; `NetworkCallback` + `setUnderlyingNetworks` for smooth Wi-Fi <-> LTE switching.
+- Multi-protocol via `libbox.aar` (sing-box 1.14): VLESS Reality, AnyTLS, Hysteria2, TUIC. XHTTP requires a separate `libv2ray.aar` (AndroidLibXrayLite).
+- RF mobile presets `M01-M05` in `app/src/main/assets/strategies.json`.
+- One-click checks from the project root: `TEST_ANDROID.bat` (PC: JVM tests, ciadpi presets, sing-box JSON, APK) and `TEST_ANDROID.bat --mode phone` (adb install/start, logcat, `tun0 mtu 1400`, UnderlyingNetworks).
+- Build requires JDK 17 (AGP 8.3 / Gradle 8.4); the JDK path is pinned in `gradle.properties`.
