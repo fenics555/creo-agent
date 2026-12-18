@@ -14,8 +14,13 @@ import io.github.dovecoteescapee.byedpi.activities.MainActivity
 import io.github.dovecoteescapee.byedpi.core.ByeDpiProxy
 import io.github.dovecoteescapee.byedpi.core.ByeDpiProxyPreferences
 import io.github.dovecoteescapee.byedpi.core.LibboxEngine
+import io.github.dovecoteescapee.byedpi.core.NetworkMonitor
 import io.github.dovecoteescapee.byedpi.core.SingBoxConfig
 import io.github.dovecoteescapee.byedpi.core.TProxyService
+import io.github.dovecoteescapee.byedpi.core.VpnTuning
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import io.github.dovecoteescapee.byedpi.data.*
 import org.json.JSONObject
 import io.github.dovecoteescapee.byedpi.utility.*
@@ -35,6 +40,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
     private val mutex = Mutex()
     private var stopping: Boolean = false
     private var useSingBox: Boolean = false
+    private var networkMonitor: NetworkMonitor? = null
 
     companion object {
         private val TAG: String = ByeDpiVpnService::class.java.simpleName
@@ -273,6 +279,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
         this.tunFd = fd
 
         TProxyService.TProxyStartService(configPath.absolutePath, fd.fd)
+        startNetworkMonitor()
 
         Log.i(TAG, "Tun2Socks started")
     }
@@ -281,6 +288,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
         Log.i(TAG, "Stopping tun2socks")
 
         TProxyService.TProxyStopService()
+        stopNetworkMonitor()
 
         try {
             File(cacheDir, "config.tmp").delete()
@@ -335,10 +343,31 @@ class ByeDpiVpnService : LifecycleVpnService() {
             ByeDpiVpnService::class.java,
         )
 
+    private fun startNetworkMonitor() {
+        // FEN_V2_ANDROID_NETCALLBACK_20261218 — Wi-Fi <-> LTE: обновляем underlying network
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (networkMonitor != null) return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        networkMonitor = NetworkMonitor(cm) { networks ->
+            try {
+                setUnderlyingNetworks(networks)
+            } catch (e: Exception) {
+                Log.w(TAG, "setUnderlyingNetworks failed", e)
+            }
+        }.also { it.start() }
+    }
+
+    private fun stopNetworkMonitor() {
+        networkMonitor?.stop()
+        networkMonitor = null
+    }
+
     private fun createBuilder(dns: String, ipv6: Boolean, bypassRu: Boolean): Builder {
         Log.d(TAG, "DNS: $dns")
         val builder = Builder()
         builder.setSession("ByeDPI")
+        // FEN_V2_ANDROID_MTU_20261218 — явный MTU для LTE/5G (избегаем PMTUD black-hole)
+        builder.setMtu(VpnTuning.TUN_MTU)
         builder.setConfigureIntent(
             PendingIntent.getActivity(
                 this,

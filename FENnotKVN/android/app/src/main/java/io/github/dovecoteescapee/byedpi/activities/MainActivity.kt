@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.dovecoteescapee.byedpi.R
+import io.github.dovecoteescapee.byedpi.diag.LineDiag
 import io.github.dovecoteescapee.byedpi.data.*
 import io.github.dovecoteescapee.byedpi.fragments.MainSettingsFragment
 import io.github.dovecoteescapee.byedpi.databinding.ActivityMainBinding
@@ -159,6 +160,8 @@ class MainActivity : AppCompatActivity() {
 
         // fennotkvn
         binding.strategyCheckButton.setOnClickListener { checkStrategies() }
+        // FEN_V2_LINE_DIAG_20261218 — тест линии и автовыбор режима под сеть оператора
+        binding.lineDiagButton.setOnClickListener { runLineDiag() }
         renderProbesHint()
 
         val preferences = getPreferences()
@@ -294,6 +297,55 @@ class MainActivity : AppCompatActivity() {
                 Log.e(TAG, "checkStrategies failed", e)
             }
         }
+    }
+
+    private fun runLineDiag() {
+        Toast.makeText(this, R.string.line_diag_running, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val res = LineDiag.run(this@MainActivity)
+            showLineDiag(res)
+        }
+    }
+
+    private fun showLineDiag(res: LineDiag.Result) {
+        val mode = res.bestMode
+        val profile = LineDiag.profileFor(mode)
+        val text = buildString {
+            appendLine("DNS: ${res.dns}")
+            appendLine("TCP:443: ${res.tcp}")
+            appendLine("TLS-SNI: ${res.tls}")
+            appendLine("UDP:53: ${res.udp53}")
+            appendLine("UDP:443 (QUIC): ${res.udp443}")
+            appendLine("IPv6: ${res.ipv6}")
+            append("Рекомендация: $mode")
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.line_diag_title)
+            .setMessage(text)
+            .setPositiveButton(android.R.string.ok) { _, _ -> applyRecommendedMode(mode, profile) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun applyRecommendedMode(mode: String, profile: String) {
+        // FEN_V2_ANDROID_BESTMODE_20261218 — Android: только ciadpi (M0x/C0x) и T01/T02
+        if (profile == "dpi") {
+            val strategy = StrategyRepository.load(this).find { it.id == mode }
+            if (strategy != null) {
+                getPreferences().edit()
+                    .putString("byedpi_cmd_args", strategy.args.joinToString(" "))
+                    .putBoolean("byedpi_enable_cmd_settings", true)
+                    .apply()
+            }
+        }
+        getPreferences().edit().putString("tunnel_profile", profile).apply()
+        val radio = when (profile) {
+            "t01" -> R.id.profile_t01
+            "t02" -> R.id.profile_t02
+            else -> R.id.profile_dpi
+        }
+        binding.profileGroup.check(radio)
+        Toast.makeText(this, "Режим: $mode", Toast.LENGTH_SHORT).show()
     }
 
     private fun promptImport(prefKey: String, titleRes: Int) {

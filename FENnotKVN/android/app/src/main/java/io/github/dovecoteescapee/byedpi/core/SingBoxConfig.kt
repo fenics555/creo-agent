@@ -13,7 +13,7 @@ object SingBoxConfig {
         ".ru", ".рф", ".su", "yandex.ru", "vk.com", "gosuslugi.ru",
         "sberbank.ru", "tbank.ru", "ozon.ru", "wildberries.ru",
     )
-    private val OUTBOUND_TYPES = setOf("wireguard", "vless", "trojan", "shadowsocks")
+    private val OUTBOUND_TYPES = setOf("wireguard", "vless", "trojan", "shadowsocks", "anytls", "hysteria2", "tuic")
 
     class Node {
         var kind: String = "wireguard"
@@ -31,6 +31,12 @@ object SingBoxConfig {
         var peerPublicKey: String = ""
         var localAddress: List<String> = emptyList()
         var allowedIps: List<String> = listOf("0.0.0.0/0", "::/0")
+        var obfs: String = ""
+        var obfsPassword: String = ""
+        var insecure: Boolean = false
+        var upMbps: Int = 0
+        var downMbps: Int = 0
+        var congestion: String = "bbr"
     }
 
     // OUTBOUND_TYPE_GUARD_20261204 — защита от sing-box 'unknown outbound type:'
@@ -44,6 +50,9 @@ object SingBoxConfig {
         return when {
             url.startsWith("vless://") -> parseVless(url)
             url.startsWith("trojan://") -> parseTrojan(url)
+            url.startsWith("anytls://") -> parseAnytls(url)
+            url.startsWith("hysteria2://") || url.startsWith("hy2://") -> parseHy2(url)
+            url.startsWith("tuic://") -> parseTuic(url)
             url.contains("PrivateKey", ignoreCase = true) ||
                 url.contains("[Interface]", ignoreCase = true) -> parseWgConf(url)
             else -> throw IllegalArgumentException("link: vless:// or trojan:// or .conf expected")
@@ -161,6 +170,80 @@ object SingBoxConfig {
         }
     }
 
+    // FEN_V2_ANDROID_MULTIPROTO_20261218 — anytls / hysteria2 / tuic links
+    private fun parseAnytls(url: String): Node {
+        val body = url.substringAfter("://")
+        val head = body.substringBefore("#")
+        val beforeQuery = head.substringBefore("?")
+        val at = beforeQuery.lastIndexOf('@')
+        val password = if (at >= 0) beforeQuery.substring(0, at) else ""
+        val hostport = if (at >= 0) beforeQuery.substring(at + 1) else beforeQuery
+        val params = queryParams(head)
+        val idx = hostport.lastIndexOf(':')
+        val host = if (idx >= 0) hostport.substring(0, idx) else hostport
+        val port = if (idx >= 0) hostport.substring(idx + 1).toIntOrNull() ?: 443 else 443
+        if (password.isEmpty() || host.isEmpty()) throw IllegalArgumentException("anytls: missing password/host")
+        return Node().apply {
+            kind = "anytls"
+            this.password = password
+            this.host = host
+            this.port = port
+            sni = params["sni"] ?: ""
+            fingerprint = params["fp"] ?: params["fingerprint"] ?: ""
+        }
+    }
+
+    private fun parseHy2(url: String): Node {
+        val body = url.substringAfter("://")
+        val head = body.substringBefore("#")
+        val beforeQuery = head.substringBefore("?")
+        val at = beforeQuery.lastIndexOf('@')
+        val auth = if (at >= 0) beforeQuery.substring(0, at) else ""
+        val hostport = if (at >= 0) beforeQuery.substring(at + 1) else beforeQuery
+        val params = queryParams(head)
+        val idx = hostport.lastIndexOf(':')
+        val host = if (idx >= 0) hostport.substring(0, idx) else hostport
+        val port = if (idx >= 0) hostport.substring(idx + 1).toIntOrNull() ?: 443 else 443
+        if (auth.isEmpty() || host.isEmpty()) throw IllegalArgumentException("hysteria2: missing auth/host")
+        return Node().apply {
+            kind = "hysteria2"
+            this.password = auth
+            this.host = host
+            this.port = port
+            sni = params["sni"] ?: ""
+            insecure = (params["insecure"] ?: "") in setOf("1", "true")
+            obfs = params["obfs"] ?: ""
+            obfsPassword = params["obfs-password"] ?: params["obfs_password"] ?: ""
+            upMbps = (params["upmbps"] ?: params["up_mbps"] ?: "0").toIntOrNull() ?: 0
+            downMbps = (params["downmbps"] ?: params["down_mbps"] ?: "0").toIntOrNull() ?: 0
+        }
+    }
+
+    private fun parseTuic(url: String): Node {
+        val body = url.substringAfter("://")
+        val head = body.substringBefore("#")
+        val beforeQuery = head.substringBefore("?")
+        val at = beforeQuery.lastIndexOf('@')
+        val userinfo = if (at >= 0) beforeQuery.substring(0, at) else ""
+        val hostport = if (at >= 0) beforeQuery.substring(at + 1) else beforeQuery
+        val params = queryParams(head)
+        val uuid = userinfo.substringBefore(":")
+        val password = userinfo.substringAfter(":", "")
+        val idx = hostport.lastIndexOf(':')
+        val host = if (idx >= 0) hostport.substring(0, idx) else hostport
+        val port = if (idx >= 0) hostport.substring(idx + 1).toIntOrNull() ?: 443 else 443
+        if (uuid.isEmpty() || host.isEmpty()) throw IllegalArgumentException("tuic: missing uuid/host")
+        return Node().apply {
+            kind = "tuic"
+            this.uuid = uuid
+            this.password = password
+            this.host = host
+            this.port = port
+            sni = params["sni"] ?: ""
+            congestion = params["congestion_control"] ?: params["congestion"] ?: "bbr"
+        }
+    }
+
     private fun keyB64(key: String): String {
         val isHex = key.length == 64 && key.all { it in "0123456789abcdefABCDEF" }
         if (!isHex) return key
@@ -265,6 +348,22 @@ object SingBoxConfig {
             }
         } else if (kind == "trojan") {
             outbound.put("password", node.password)
+        } else if (kind == "anytls") {
+            outbound.put("password", node.password)
+        } else if (kind == "hysteria2") {
+            outbound.put("password", node.password)
+            if (node.obfs.isNotEmpty()) {
+                outbound.put("obfs", JSONObject().put("type", node.obfs).put("password", node.obfsPassword))
+            }
+            if (node.upMbps > 0) outbound.put("up_mbps", node.upMbps)
+            if (node.downMbps > 0) outbound.put("down_mbps", node.downMbps)
+            tls.put("alpn", JSONArray().put("h3"))
+            tls.put("insecure", node.insecure)
+        } else if (kind == "tuic") {
+            outbound.put("uuid", node.uuid)
+            outbound.put("password", node.password)
+            outbound.put("congestion_control", node.congestion)
+            tls.put("alpn", JSONArray().put("h3"))
         }
         val outs = JSONArray().put(outbound)
         if (tunnelOnly) outs.put(JSONObject().put("type", "direct").put("tag", "direct"))

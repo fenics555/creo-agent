@@ -11,6 +11,11 @@
     {"id": "P07", "engine": "ciadpi", "mode": "user", "priority": 10, "args": ["--fake", "-1", "--ttl", "8"]},
     {"id": "P08", "engine": "ciadpi", "mode": "user", "priority": 11, "args": ["--auto", "torst", "--tlsrec", "1+s"]},
     {"id": "P09", "engine": "ciadpi", "mode": "user", "priority": 12, "args": ["--disorder", "1", "--fake", "-1"]},
-    {"id": "P10", "engine": "ciadpi", "mode": "user", "priority": 13, "args": ["--hosts", "files/list-youtube.txt", "--disorder", "3", "--auto", "none"]}
+    {"id": "P10", "engine": "ciadpi", "mode": "user", "priority": 13, "args": ["--hosts", "files/list-youtube.txt", "--disorder", "3", "--auto", "none"]},
+    {"id": "M01", "engine": "ciadpi", "mode": "user", "priority": 4, "args": ["-s", "1", "-d", "1", "-r", "1+s"]},
+    {"id": "M02", "engine": "ciadpi", "mode": "user", "priority": 4, "args": ["-s", "1+s", "-r", "1+s"]},
+    {"id": "M03", "engine": "ciadpi", "mode": "user", "priority": 5, "args": ["-d", "3+s", "-A", "t,r,s", "-T", "2.5"]},
+    {"id": "M04", "engine": "ciadpi", "mode": "user", "priority": 5, "args": ["-d", "4", "-A", "t,s", "-T", "2.5"]},
+    {"id": "M05", "engine": "ciadpi", "mode": "user", "priority": 6, "args": ["-U", "-s", "1", "-r", "1+s"]}
   ]
 }

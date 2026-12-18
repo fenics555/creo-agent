@@ -102,4 +102,7 @@
     <string name="t02_import_label">Импорт узла T02 (vless:// / trojan:// / .conf)</string>
     <string name="t02_import_hint">Введите ключ/ссылку узла T02: vless://…, trojan://… или .conf</string>
     <string name="status_profile">РЕЖИМ: %1$s</string>
+    <string name="line_diag">Тест линии</string>
+    <string name="line_diag_title">Тест линии</string>
+    <string name="line_diag_running">Проверка линии…</string>
 </resources>
