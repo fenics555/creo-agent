@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fennotkvn_win as f
 import warp_gen as wg
+import line_diag
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageTk
@@ -255,7 +256,7 @@ class LivingPlanetGalaxy:
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("FENnotKVN v1.0.1 — управление")
+        root.title("FENnotKVN v2.0.0 — управление")
         try:
             root.iconbitmap(str(Path(__file__).parent / "fennotkvn.ico"))
         except Exception:
@@ -276,7 +277,7 @@ class App:
         self.step_lbl.pack(pady=(6, 10))
         legend_card = tk.Frame(root, bg="#0B1933")
         legend_card.pack(fill="x", padx=12, pady=(0, 6))
-        self.legend_lbl = tk.Label(legend_card, text="AUTO (Гибрид) — YouTube, X, Discord + Instagram/FB (по ключу T01)\nW01 (Быстрый DPI) — YouTube, X, Discord, Telegram без сервера\nT01 (Туннель) — Instagram, Facebook и зарубежный трафик по ключу", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 9), justify="left", padx=10, pady=8)
+        self.legend_lbl = tk.Label(legend_card, text="AUTO (Гибрид) — YouTube, X, Discord + Instagram/FB (по ключу T01)\nW01 / W02_LUA (DPI) — YouTube, X, Discord, googlevideo без сервера (winws2 lua)\nT01 (Туннель) — Instagram, Facebook и зарубежный трафик по ключу\nX01 (Xray) — VLESS XHTTP/WS/gRPC через CDN (по ссылке type=xhttp)", bg="#0B1933", fg="#CBD5E1", font=("Segoe UI", 9), justify="left", padx=10, pady=8)
         self.legend_lbl.pack()
         tip_card = tk.Frame(root, bg="#0B1933")
         tip_card.pack(fill="x", padx=12, pady=(0, 8))
@@ -333,6 +334,16 @@ class App:
         self.btn_t02_auto.pack(side="left", padx=4)
         self.lbl_t02 = tk.Label(t02row, text="(T02 — отдельный туннель, напр. для Gemini/OpenRouter; T01 не трогает)", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 8))
         self.lbl_t02.pack(side="left", padx=6)
+        # FEN_V2_LINE_DIAG_20261218 — отдельная строка (SKILL_fennotkvn_grabli §9: не переполнять ряд)
+        diagrow = tk.Frame(root, bg=BG_HEX)
+        diagrow.pack(pady=(0, 6))
+        self.btn_diag = tk.Button(diagrow, text="Тест линии", command=self.line_diag_click)
+        self.btn_diag.pack(side="left", padx=4)
+        self.btn_apply_best = tk.Button(diagrow, text="Применить лучший режим под эту сеть", command=self.apply_best_mode)
+        self.btn_apply_best.pack(side="left", padx=4)
+        self.lbl_diag = tk.Label(diagrow, text="(проверка DNS/DoH, SNI drop/RST, QUIC, IPv6, CDN)", bg=BG_HEX, fg="#94A3B8", font=("Segoe UI", 8))
+        self.lbl_diag.pack(side="left", padx=6)
+        self._last_diag = None
         ind = tk.Frame(root, bg=BG_HEX)
         self.ind_frame = ind
         self.lbl_engine = tk.Label(ind, text="Движок: —", bg=GRAY, fg=WHITE)
@@ -482,8 +493,13 @@ class App:
         try:
             settings = Path(f.SETTINGS)
             wg.save_json(settings / "warp_profile.json", profile)
-            wg.save_json(settings / "warp_config.json", wg.build_singbox(profile, self.bypass_var.get()))
-            self.write("T01 saved (" + src_label + "): " + str(profile.get("kind", "?")))
+            # FEN_V2_XRAY_20261218 — vless type=xhttp/splithttp/ws/grpc -> native xray config
+            if wg.wants_xray(profile):
+                wg.save_json(settings / "xray_config.json", wg.build_xray(profile, self.bypass_var.get()))
+                self.write("T01 saved (" + src_label + "): " + str(profile.get("kind", "?")) + " -> xray")
+            else:
+                wg.save_json(settings / "warp_config.json", wg.build_singbox(profile, self.bypass_var.get()))
+                self.write("T01 saved (" + src_label + "): " + str(profile.get("kind", "?")))
             return True
         except Exception as e:
             self.write("T01 save failed: " + str(e))
@@ -549,7 +565,7 @@ class App:
         # T01_FETCHPROXY_20261204 — SOCKS :1080 есть только у ciadpi (SOCKS5) и sing-box (mixed);
         # winws/winws2 прозрачные → прокси нет, источники качаются напрямую
         eng = (getattr(self, "cur_profile", None) or {}).get("engine")
-        if self.proc is not None and self.proc.poll() is None and eng in ("ciadpi", "sing-box"):
+        if self.proc is not None and self.proc.poll() is None and eng in ("ciadpi", "sing-box", "xray"):
             return "127.0.0.1:1080"
         return None
 
@@ -600,6 +616,60 @@ class App:
             return
         self.t02_save(profile, "auto " + str(profile.get("source", "")))
         self._set_idle_status("T02 готов • нажмите СТАРТ")
+
+    def _profile_wants_xray(self):
+        try:
+            prof = json.loads((Path(f.SETTINGS) / "warp_profile.json").read_text(encoding="utf-8"))
+            return wg.wants_xray(prof)
+        except Exception:
+            return False
+
+    def line_diag_click(self):
+        # FEN_V2_LINE_DIAG_20261218 — неблокирующий тест линии (~3-4с), окно не висит
+        self.set_step("Тест линии…")
+        self.lbl_diag.config(text="Тест линии: выполняется…")
+
+        def work():
+            try:
+                res = line_diag.run_probe()
+            except Exception as e:
+                res = {"error": str(e), "best_mode": "W01", "services": []}
+            self.root.after(0, lambda: self._line_diag_done(res))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _line_diag_done(self, res):
+        self._last_diag = res
+        self.lbl_diag.config(text=line_diag.summary(res))
+        self.restore_step()
+        win = tk.Toplevel(self.root)
+        win.title("FENnotKVN — тест линии")
+        win.configure(bg=BG_HEX)
+        txt = tk.Text(win, width=96, height=26, bg="#081326", fg="#CBD5E1")
+        txt.pack(fill="both", expand=True, padx=8, pady=8)
+        txt.insert("end", line_diag.summary(res) + "\n\n")
+        txt.insert("end", "%-24s %-8s %-10s %-10s %-6s %-10s\n" % ("service", "dns", "tcp", "tls", "http", "mechanism"))
+        for s in res.get("services", []):
+            txt.insert("end", "%-24s %-8s %-10s %-10s %-6s %-10s\n" % (
+                s.get("name"), s.get("dns"), s.get("tcp"), s.get("tls"), s.get("http"), s.get("mechanism")))
+        txt.insert("end", "\nCDN: " + json.dumps(res.get("cdn", []), ensure_ascii=False) + "\n")
+        txt.insert("end", "DoH: " + json.dumps(res.get("doh", {}), ensure_ascii=False) + "\n")
+        txt.insert("end", "UDP: " + json.dumps(res.get("udp", {}), ensure_ascii=False) + "\n")
+        txt.insert("end", "IPv6: %s | ECH: %s | best: %s\n" % (res.get("ipv6"), res.get("ech"), res.get("best_mode")))
+        txt.config(state="disabled")
+
+    def apply_best_mode(self):
+        res = self._last_diag
+        if not res:
+            self.write("apply best: сначала нажмите «Тест линии»")
+            return
+        best = res.get("best_mode") or "W01"
+        ids = [p["id"] for p in self.profiles]
+        if best not in ids:
+            best = "W01" if "W01" in ids else ids[0]
+        self.var.set(best)
+        self.tip_lbl.config(text="Линия проверена: рекомендован режим " + best + ". Нажмите СТАРТ.")
+        self.write("apply best mode: " + best + " (" + line_diag.summary(res) + ")")
 
     def t01_warp(self):
         # WARP_REG_20261205 — авторегистрация WARP в фоне (через C03), окно не висит
@@ -763,6 +833,11 @@ class App:
 
     def start(self):
         p = next(x for x in self.profiles if x["id"] == self.var.get())
+        # FEN_V2_XRAY_20261218 — imported xhttp/splithttp link -> native xray profile X01
+        if p.get("id") == "T01" and self._profile_wants_xray():
+            xp = next((x for x in self.profiles if x.get("engine") == "xray"), None)
+            if xp is not None:
+                p = xp
         # HYBRID_AUTO_20261205 — AUTO: W01 + опциональный туннель T01
         if p.get("engine") == "hybrid":
             self._start_auto(p)
@@ -794,6 +869,13 @@ class App:
         self.retries = 0
         self.user_stopped = False
         self.rolled_back = False
+        # FEN_V2_XRAY_20261218 — ensure native xray config before launch
+        if p.get("engine") == "xray" and not (Path(f.SETTINGS) / "xray_config.json").exists():
+            try:
+                prof = json.loads((Path(f.SETTINGS) / "warp_profile.json").read_text(encoding="utf-8"))
+                wg.save_json(Path(f.SETTINGS) / "xray_config.json", wg.build_xray(prof, self.bypass_var.get()))
+            except Exception as e:
+                self.write("xray config generate failed: " + str(e))
         self.set_step("Прогрев драйвера...")
         # UI_ASYNC_START_20261205 — движок стартует сразу (быстрый Popen, self.proc доступен),
         # а прогрев 2.8 с, netsh и PAC-настройка уходят в фон; переход в ACTIVE — только через
@@ -826,6 +908,11 @@ class App:
                     f.set_proxy_direct(f.SOCKS_PORT)
                     f.set_autoconfig("")
                     self.write("T02 tunnel: system proxy ON 127.0.0.1:" + str(f.SOCKS_PORT) + " (весь трафик через узел)")
+                elif p.get("engine") == "xray":
+                    # FEN_V2_XRAY_20261218 — xray socks inbound handle HTTP too; direct system proxy
+                    f.set_proxy_direct(f.SOCKS_PORT)
+                    f.set_autoconfig("")
+                    self.write("xray tunnel: system proxy ON 127.0.0.1:" + str(f.SOCKS_PORT) + " (XHTTP/WS/gRPC)")
                 else:
                     f.restore_proxy(self.backup)
                     f.set_proxy(0, "")
@@ -846,6 +933,8 @@ class App:
         cp = self.cur_profile or {}
         if cp.get("id") == "T02":
             self.paint(self.lbl_proxy, "Прокси: 127.0.0.1:%d (T02)" % f.SOCKS_PORT, "on")
+        elif cp.get("engine") == "xray":
+            self.paint(self.lbl_proxy, "Прокси: 127.0.0.1:%d (XRAY)" % f.SOCKS_PORT, "on")
         elif cp.get("engine") != "ciadpi":
             self.paint(self.lbl_proxy, "Системный прокси: ВЫКЛ", "off")
         self.set_step("Защита активна", final=True)

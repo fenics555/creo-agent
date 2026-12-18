@@ -36,7 +36,9 @@ def now_iso():
 
 
 T01_MARKER = "T01_UNIVERSAL_20261204"
-OUTBOUND_TYPE_GUARD_20261204 = ("wireguard", "vless", "trojan", "shadowsocks")
+# FEN_V2_MULTIPROTO_20261218 — sing-box 1.14 outbound kinds; xray handled separately (build_xray)
+OUTBOUND_TYPE_GUARD_20261204 = ("wireguard", "vless", "trojan", "shadowsocks", "anytls", "hysteria2", "tuic")
+XRAY_TRANSPORTS = ("xhttp", "splithttp", "ws", "grpc", "h2", "httpupgrade")
 
 
 def validate_outbound_type(kind):
@@ -123,6 +125,9 @@ def parse_vless_url(url):
         "sid": params.get("sid", ""),
         "flow": params.get("flow", ""),
         "fingerprint": params.get("fp", params.get("fingerprint", "")),
+        "transport": ("xhttp" if params.get("type") in ("xhttp", "splithttp") else params.get("type", "tcp")),
+        "path": params.get("path", ""),
+        "host_header": params.get("host", ""),
         "name": name or "auto-node",
         "created": now_iso(),
     }
@@ -145,17 +150,96 @@ def parse_trojan_url(url):
         "security": params.get("security", "tls"),
         "sni": params.get("sni", ""),
         "fingerprint": params.get("fp", params.get("fingerprint", "")),
+        "transport": ("xhttp" if params.get("type") in ("xhttp", "splithttp") else params.get("type", "tcp")),
+        "path": params.get("path", ""),
+        "host_header": params.get("host", ""),
         "name": name or "auto-node",
         "created": now_iso(),
     }
 
 
+def parse_anytls_url(url):
+    # FEN_V2_ANYTLS_20261218 — anytls://password@host:port/?sni=&fp=
+    body = url.split("://", 1)[1]
+    head, _, name = body.partition("#")
+    password, _, hostport = head.partition("?")[0].partition("@")
+    params = _query_params(head)
+    host, _, port = hostport.rpartition(":")
+    if not password or not host:
+        raise ValueError("anytls: missing password/host")
+    return {
+        "kind": "anytls",
+        "password": password,
+        "host": host,
+        "port": int(port) if port.isdigit() else 443,
+        "sni": params.get("sni", ""),
+        "fingerprint": params.get("fp", params.get("fingerprint", "")),
+        "name": name or "anytls-node",
+        "created": now_iso(),
+    }
+
+
+def parse_hy2_url(url):
+    # FEN_V2_HY2_20261218 — hysteria2://auth@host:port/?sni=&insecure=1&obfs=salamander&obfs-password=
+    body = url.split("://", 1)[1]
+    head, _, name = body.partition("#")
+    auth, _, hostport = head.partition("?")[0].partition("@")
+    params = _query_params(head)
+    host, _, port = hostport.rpartition(":")
+    if not auth or not host:
+        raise ValueError("hysteria2: missing auth/host")
+    return {
+        "kind": "hysteria2",
+        "password": auth,
+        "host": host,
+        "port": int(port) if port.isdigit() else 443,
+        "sni": params.get("sni", ""),
+        "insecure": params.get("insecure", "") in ("1", "true", "True"),
+        "obfs": params.get("obfs", ""),
+        "obfs_password": params.get("obfs-password", params.get("obfs_password", "")),
+        "up_mbps": int(params.get("upmbps", params.get("up_mbps", 0)) or 0),
+        "down_mbps": int(params.get("downmbps", params.get("down_mbps", 0)) or 0),
+        "name": name or "hy2-node",
+        "created": now_iso(),
+    }
+
+
+def parse_tuic_url(url):
+    # FEN_V2_TUIC_20261218 — tuic://uuid:password@host:port/?sni=&congestion_control=bbr
+    body = url.split("://", 1)[1]
+    head, _, name = body.partition("#")
+    userinfo, _, hostport = head.partition("?")[0].rpartition("@")
+    params = _query_params(head)
+    uuid, _, password = userinfo.partition(":")
+    host, _, port = hostport.rpartition(":")
+    if not uuid or not host:
+        raise ValueError("tuic: missing uuid/host")
+    return {
+        "kind": "tuic",
+        "uuid": uuid,
+        "password": password,
+        "host": host,
+        "port": int(port) if port.isdigit() else 443,
+        "sni": params.get("sni", ""),
+        "congestion": params.get("congestion_control", params.get("congestion", "bbr")),
+        "name": name or "tuic-node",
+        "created": now_iso(),
+    }
+
+
 def parse_link(url):
-    if url.startswith("vless://"):
-        return parse_vless_url(url)
-    if url.startswith("trojan://"):
-        return parse_trojan_url(url)
-    raise ValueError("link: vless:// or trojan:// expected")
+    u = url.strip()
+    if u.startswith("vless://"):
+        return parse_vless_url(u)
+    if u.startswith("trojan://"):
+        return parse_trojan_url(u)
+    if u.startswith("anytls://"):
+        return parse_anytls_url(u)
+    if u.startswith("hysteria2://") or u.startswith("hy2://"):
+        return parse_hy2_url(u)
+    if u.startswith("tuic://"):
+        return parse_tuic_url(u)
+    raise ValueError("link: vless:// / trojan:// / anytls:// / hy2:// / tuic:// expected")
 
 
 def mock_profile():
@@ -603,21 +687,48 @@ def build_singbox(profile, bypass_ru=None, tunnel_only=None, dns_resolver="local
         "tag": "warp",
         "server": profile.get("host", ""),
         "server_port": profile.get("port", 443),
-        "tls": {"enabled": True, "server_name": profile.get("sni") or profile.get("host", "")},
     }
+    tls = {"enabled": True, "server_name": profile.get("sni") or profile.get("host", "")}
     if profile.get("fingerprint"):
-        outbound["tls"]["utls"] = {"enabled": True, "fingerprint": profile["fingerprint"]}
+        tls["utls"] = {"enabled": True, "fingerprint": profile["fingerprint"]}
     if kind == "vless":
         outbound["uuid"] = profile.get("uuid", "")
+        outbound["tls"] = tls
         if profile.get("flow"):
             outbound["flow"] = profile["flow"]
         if profile.get("security") == "reality":
-            outbound["tls"]["reality"] = {
+            tls["reality"] = {
                 "public_key": profile.get("pbk", ""),
                 "short_id": profile.get("sid", ""),
             }
     elif kind == "trojan":
         outbound["password"] = profile.get("password", "")
+        outbound["tls"] = tls
+    elif kind == "anytls":
+        # FEN_V2_ANYTLS_20261218 — sing-box anytls outbound (password + TLS)
+        outbound["password"] = profile.get("password", "")
+        outbound["tls"] = tls
+    elif kind == "hysteria2":
+        # FEN_V2_HY2_20261218 — QUIC transport (works only where UDP/QUIC is open)
+        outbound["password"] = profile.get("password", "")
+        if profile.get("obfs"):
+            outbound["obfs"] = {"type": profile.get("obfs"), "password": profile.get("obfs_password", "")}
+        if profile.get("up_mbps"):
+            outbound["up_mbps"] = profile["up_mbps"]
+        if profile.get("down_mbps"):
+            outbound["down_mbps"] = profile["down_mbps"]
+        tls["alpn"] = ["h3"]
+        tls["insecure"] = bool(profile.get("insecure"))
+        outbound["tls"] = tls
+    elif kind == "tuic":
+        # FEN_V2_TUIC_20261218 — QUIC transport (works only where UDP/QUIC is open)
+        outbound["uuid"] = profile.get("uuid", "")
+        outbound["password"] = profile.get("password", "")
+        outbound["congestion_control"] = profile.get("congestion") or "bbr"
+        tls["alpn"] = ["h3"]
+        outbound["tls"] = tls
+    else:
+        outbound["tls"] = tls
     outs = [outbound]
     if tunnel_only:
         outs.append({"type": "direct", "tag": "direct"})
@@ -629,6 +740,90 @@ def build_singbox(profile, bypass_ru=None, tunnel_only=None, dns_resolver="local
         "dns": build_dns(),
         "route": route,
         "outbounds": outs,
+    }
+
+
+def xray_transport(profile):
+    # FEN_V2_XRAY_20261218 — effective transport name for xray-core
+    t = (profile.get("transport") or profile.get("type") or "tcp").lower()
+    if t in ("xhttp", "splithttp"):
+        return "xhttp"
+    return t
+
+
+def wants_xray(profile):
+    # XHTTP/SplitHTTP/WS/gRPC -> xray-core (sing-box 1.14 has no splithttp); Reality/TCP -> sing-box
+    if profile.get("kind") not in ("vless", "trojan"):
+        return False
+    return xray_transport(profile) in XRAY_TRANSPORTS
+
+
+def build_xray(profile, bypass_ru=None, tunnel_only=None):
+    # FEN_V2_XRAY_20261218 — native xray-core config: socks inbound :1080 + vless/trojan outbound
+    if bypass_ru is None:
+        bypass_ru = load_bypass_ru()
+    if tunnel_only is None:
+        tunnel_only = load_tunnel_only()
+    host = profile.get("host", "")
+    port = int(profile.get("port", 443))
+    net = xray_transport(profile)
+    host_header = profile.get("host_header") or profile.get("sni") or host
+    path = profile.get("path") or "/"
+    inbound = {
+        "listen": "127.0.0.1", "port": 1080, "protocol": "socks",
+        "settings": {"auth": "noauth", "udp": True},
+        "sniffing": {"enabled": True, "destOverride": ["http", "tls", "quic"]},
+    }
+    stream = {"network": net, "security": "tls",
+              "tlsSettings": {"serverName": profile.get("sni") or host,
+                              "allowInsecure": bool(profile.get("insecure"))}}
+    if profile.get("fingerprint"):
+        stream["tlsSettings"]["fingerprint"] = profile["fingerprint"]
+    if net == "xhttp":
+        stream["xhttpSettings"] = {"path": path, "host": host_header}
+    elif net == "ws":
+        stream["wsSettings"] = {"path": path, "headers": {"Host": host_header}}
+    elif net == "grpc":
+        stream["grpcSettings"] = {"serviceName": path.strip("/")}
+    if profile.get("security") == "reality":
+        stream["security"] = "reality"
+        stream.pop("tlsSettings", None)
+        stream["realitySettings"] = {
+            "serverName": profile.get("sni") or host,
+            "publicKey": profile.get("pbk", ""),
+            "shortId": profile.get("sid", ""),
+            "fingerprint": profile.get("fingerprint") or "chrome",
+        }
+    elif profile.get("security") == "none":
+        stream["security"] = "none"
+        stream.pop("tlsSettings", None)
+    if profile.get("kind") == "vless":
+        user = {"id": profile.get("uuid", ""), "encryption": "none"}
+        if profile.get("flow"):
+            user["flow"] = profile["flow"]
+        outbound = {"tag": "warp", "protocol": "vless",
+                    "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+                    "streamSettings": stream}
+    else:
+        outbound = {"tag": "warp", "protocol": "trojan",
+                    "settings": {"servers": [{"address": host, "port": port,
+                                              "password": profile.get("password", "")}]},
+                    "streamSettings": stream}
+    direct = {"tag": "direct", "protocol": "freedom"}
+    outbounds = [direct, outbound] if tunnel_only else [outbound, direct]
+    rules = []
+    if tunnel_only:
+        rules.append({"type": "field", "domain": load_t01_domains(), "outboundTag": "warp"})
+    if bypass_ru:
+        dom = ["domain:" + (d[1:] if d.startswith(".") else d) for d in RU_DOMAIN_SUFFIXES]
+        rules.append({"type": "field", "domain": dom, "outboundTag": "direct"})
+        rules.append({"type": "field", "ip": ["geoip:private"], "outboundTag": "direct"})
+    return {
+        "log": {"loglevel": "warning"},
+        "dns": {"servers": ["https+local://1.1.1.1/dns-query", "localhost"], "queryStrategy": "UseIPv4"},
+        "inbounds": [inbound],
+        "outbounds": outbounds,
+        "routing": {"domainStrategy": "IPIfNonMatch", "rules": rules},
     }
 
 
@@ -682,9 +877,16 @@ def main(argv=None):
             print("no live node found; nothing saved (add a key via GUI)")
             return 2
     save_json(prof_path, profile)
-    save_json(SETTINGS / "warp_config.json", build_singbox(profile))
-    print("saved:", prof_path.name)
-    print("saved:", "warp_config.json")
+    # FEN_V2_XRAY_20261218 — XHTTP/WS/gRPC -> native xray config; else sing-box
+    if wants_xray(profile):
+        save_json(SETTINGS / "xray_profile.json", profile)
+        save_json(SETTINGS / "xray_config.json", build_xray(profile))
+        print("saved:", prof_path.name)
+        print("saved:", "xray_config.json")
+    else:
+        save_json(SETTINGS / "warp_config.json", build_singbox(profile))
+        print("saved:", prof_path.name)
+        print("saved:", "warp_config.json")
     return 0
 
 

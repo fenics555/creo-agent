@@ -1,6 +1,6 @@
-# FENnotKVN v1.0.1 — обход DPI «всё в одном окне» (Windows + Android + iOS)
+# FENnotKVN v2.0.0 — обход DPI «всё в одном окне» (Windows + Android + iOS)
 
-Инструмент дома: `D:\AI\tools\FENnotKVN\`. Версия **1.0.1** (05.12.2026).
+Инструмент дома: `D:\AI\tools\FENnotKVN\`. Версия **2.0.0** (18.12.2026).
 Закон дома — `D:\AI\.clinerules`; карта скиллов — `D:\AI\repo\SKILL_index.md`.
 
 ## 1. Что это
@@ -21,6 +21,9 @@
 | **AUTO (Гибрид)** | Всегда W01 (DPI) + при наличии ключа — sing-box в точечном режиме (в туннель только IP-блокируемые домены). |
 | **W01 (Быстрый DPI)** | Прозрачная фрагментация (`winws.exe`), без системного прокси: YouTube, X, Discord, Telegram. |
 | **T01 (Туннель)** | Только через ключ: Instagram, Facebook, Threads, LinkedIn, TikTok и зарубежный трафик. |
+| **W02_LUA (winws2)** | Локальный DPI нового поколения: `winws2.exe` + Lua-десинхронизация (`files/lua`), `--hostlist-auto` обучается под сеть. Нужны права администратора. |
+| **X01 (Xray)** | VLESS/ Trojan через XHTTP/SplitHTTP/WS/gRPC: нативный `xray.exe` и `settings/xray_config.json` (для CDN-фронтинга и обхода SNI). |
+| **T02 (полный туннель)** | Весь трафик через узел (страна узла) — для сервисов с WAF/гео-ограничением (Gemini/OpenRouter). |
 | C02/C03 и др. | Резервные DPI-профили (ciadpi), перебор по priority. |
 
 ## 4. Переключатели
@@ -31,8 +34,10 @@
 
 ## 5. Импорт ключа и замер
 - Импорт `vless://` / `trojan://` / `.conf` — кнопка «Ключ / Ссылка T01»; после вставки — автозамер отклика Instagram («Узел готов • N мс»), кнопка «Проверить ключ T01».
+- **Мульти-протокол (v2.0):** также `anytls://`, `hy2://`/`hysteria2://`, `tuic://` — генерация sing-box outbound; `vless://...type=xhttp|splithttp|ws|grpc` автоматически переключает на нативный Xray (`settings/xray_config.json`, движок `xray.exe`).
 - **WARP:** «Сгенерировать WARP» (авторегистрация Cloudflare через эндпоинт `v0a2483`).
-- Хранение: `settings\warp_profile.json` (+ `settings\warp_config.json`).
+- **Тест линии (v2.0):** кнопка «Тест линии» — неблокирующая проверка за ~3–4 с (DNS vs DoH, TCP/TLS SNI drop vs RST, UDP:53 vs UDP:443/QUIC, IPv6, ECH, CDN edge) с окном-таблицей и кнопкой «Применить лучший режим под эту сеть».
+- Хранение: `settings\warp_profile.json` (+ `settings\warp_config.json`), `settings\xray_config.json` для X01.
 
 ## 6. Структура
 ```

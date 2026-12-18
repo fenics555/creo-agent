@@ -484,5 +484,58 @@ rec(16, "win hybrid start_hybrid + t01 PAC + attempt hybrid", "def start_hybrid(
 g16 = src14(TOOL / "fennotkvn_gui.py")
 rec(16, "gui permanent legend card + AUTO start", "legend_lbl" in g16 and "AUTO (Гибрид)" in g16 and "def _start_auto(" in g16, "legend ok")
 
+# S17: v2.0 multi-protocol (Xray XHTTP, anytls/hy2/tuic, winws2, line_diag). Marker FEN_V2_20261218
+import tempfile as _tf17
+import os as _os17
+strat17 = json.loads((TOOL / "strategies.json").read_text(encoding="utf-8"))
+ids17 = {p["id"]: p for p in strat17["profiles"]}
+rec(17, "FEN_V2 strategies: X01 xray engine priority 2", (ids17.get("X01") or {}).get("engine") == "xray" and (ids17.get("X01") or {}).get("priority") == 2, "x01=%s" % (ids17.get("X01") or {}).get("engine"))
+w02l = ids17.get("W02_LUA") or {}
+rec(17, "FEN_V2 strategies: W02_LUA winws2 lua-desync + hostlist-auto", w02l.get("engine") == "winws2" and any("--lua-desync" in str(a) for a in w02l.get("args", [])) and any("--hostlist-auto" in str(a) for a in w02l.get("args", [])), "args=%d" % len(w02l.get("args", [])))
+lua17 = [TOOL / "files" / "lua" / n for n in ("zapret-lib.lua", "zapret-antidpi.lua")]
+rec(17, "FEN_V2 winws2 lua scripts present", all(p.is_file() and p.stat().st_size > 1000 for p in lua17), "lua=%s" % [p.name for p in lua17])
+w17 = w8
+u17 = {
+    "anytls": "anytls://pass@1.2.3.4:443/?sni=a.example&fp=chrome",
+    "hy2": "hysteria2://auth@1.2.3.4:443/?sni=a.example&insecure=1",
+    "tuic": "tuic://123e4567-e89b-12d3-a456-426614174000:pw@1.2.3.4:443/?sni=a.example",
+    "xhttp": "vless://123e4567-e89b-12d3-a456-426614174000@1.2.3.4:443/?type=xhttp&security=tls&sni=a.example&path=/x",
+}
+parsed17 = {k: w17.parse_link(v) for k, v in u17.items()}
+rec(17, "FEN_V2 parse anytls/hy2/tuic", [parsed17[k]["kind"] for k in ("anytls", "hy2", "tuic")] == ["anytls", "hysteria2", "tuic"], "kinds=%s" % [parsed17[k]["kind"] for k in ("anytls", "hy2", "tuic")])
+rec(17, "FEN_V2 parse vless type=xhttp -> transport xhttp + wants_xray", parsed17["xhttp"].get("transport") == "xhttp" and w17.wants_xray(parsed17["xhttp"]), "transport=%s" % parsed17["xhttp"].get("transport"))
+tmp17 = _tf17.mkdtemp(prefix="fenv2test_")
+
+
+def _sbcheck17(name, cfg):
+    fp = _os17.path.join(tmp17, name + ".json")
+    json.dump(cfg, open(fp, "w", encoding="utf-8"), ensure_ascii=False)
+    p = subprocess.run([str(TOOL / "bin" / "sing-box.exe"), "check", "-c", fp], capture_output=True, text=True, errors="replace", creationflags=f.CREATE)
+    return p.returncode
+
+
+rc17 = (_sbcheck17("anytls", w17.build_singbox(parsed17["anytls"], bypass_ru=True, tunnel_only=True)),
+        _sbcheck17("hy2", w17.build_singbox(parsed17["hy2"], bypass_ru=True, tunnel_only=True)),
+        _sbcheck17("tuic", w17.build_singbox(parsed17["tuic"], bypass_ru=True, tunnel_only=True)))
+rec(17, "FEN_V2 sing-box check anytls/hy2/tuic rc=0", rc17 == (0, 0, 0), "rc=%s" % (rc17,))
+xr17 = w17.build_xray(parsed17["xhttp"], bypass_ru=True, tunnel_only=True)
+xfp17 = _os17.path.join(tmp17, "xhttp.json")
+json.dump(xr17, open(xfp17, "w", encoding="utf-8"), ensure_ascii=False)
+xr_exe17 = TOOL / "bin" / "xray.exe"
+rec(17, "FEN_V2 xray.exe present", xr_exe17.is_file() and xr_exe17.stat().st_size > 1000000, "size=%d" % (xr_exe17.stat().st_size if xr_exe17.is_file() else 0))
+xp17 = subprocess.run([str(xr_exe17), "run", "-test", "-c", xfp17], capture_output=True, text=True, errors="replace", creationflags=f.CREATE)
+rec(17, "FEN_V2 xray check xhttp config rc=0", xp17.returncode == 0, ((xp17.stdout + xp17.stderr).strip().splitlines()[-1] if (xp17.stdout + xp17.stderr).strip() else "rc=%d" % xp17.returncode))
+rec(17, "FEN_V2 xray route: tunnel_only direct default + T01->warp", xr17["outbounds"][0]["tag"] == "direct" and any(r.get("outboundTag") == "warp" for r in xr17["routing"]["rules"]), "route ok")
+import line_diag as ld17
+m17a = ld17.best_mode({"services": [{"mechanism": "ip_block"}], "udp": {}})
+m17b = ld17.best_mode({"services": [{"mechanism": "sni_drop"}], "udp": {}})
+m17c = ld17.best_mode({"services": [{"mechanism": "ok"}], "udp": {}})
+rec(17, "FEN_V2 line_diag best_mode ip_block->T01 sni->W02_LUA ok->W01", m17a == "T01" and m17b == "W02_LUA" and m17c == "W01", "%s/%s/%s" % (m17a, m17b, m17c))
+g17 = src14(TOOL / "fennotkvn_gui.py")
+rec(17, "FEN_V2 gui line diag button + apply best + import", "Тест линии" in g17 and "Применить лучший режим" in g17 and "import line_diag" in g17, "gui ok")
+pt17 = json.loads((TOOL / "files" / "probes_top.json").read_text(encoding="utf-8"))
+gv17 = next((s for s in pt17.get("social", []) if s.get("name") == "googlevideo.com"), {})
+rec(17, "FEN_V2 googlevideo moved out of tunnel-only T01", gv17.get("supported_modes") != ["T01"] and "W01" in gv17.get("supported_modes", []), "modes=%s" % gv17.get("supported_modes"))
+
 print("\n".join(OUT))
 root.destroy()
