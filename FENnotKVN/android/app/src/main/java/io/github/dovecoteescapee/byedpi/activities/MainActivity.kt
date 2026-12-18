@@ -58,8 +58,11 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
+    private var vpnPrepareInFlight = false
+
     private val vpnRegister =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            vpnPrepareInFlight = false
             if (it.resultCode == RESULT_OK) {
                 ServiceManager.start(this, Mode.VPN)
             } else {
@@ -70,6 +73,15 @@ class MainActivity : AppCompatActivity() {
 
     private val logsRegister =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            if (it.resultCode != RESULT_OK) {
+                Log.w(TAG, "logs result not OK: ${it.resultCode}")
+                return@registerForActivityResult
+            }
+            val targetUri = it.data?.data
+            if (targetUri == null) {
+                Log.e(TAG, "No data in logs result")
+                return@registerForActivityResult
+            }
             lifecycleScope.launch(Dispatchers.IO) {
                 val logs = collectLogs()
 
@@ -80,10 +92,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    val uri = it.data?.data ?: run {
-                        Log.e(TAG, "No data in result")
-                        return@launch
-                    }
+                    val uri = targetUri
                     contentResolver.openOutputStream(uri)?.use {
                         try {
                             it.write(logs.toByteArray())
@@ -369,17 +378,22 @@ class MainActivity : AppCompatActivity() {
         when (preferences.getString("tunnel_profile", "dpi")) {
             "t01" -> "T01"
             "t02" -> "T02"
-            else -> preferences.getString("active_strategy", null)
-                ?: getString(R.string.strategy_none)
+            else -> "DPI"
         }
+
+    private fun activeStrategyLabel(preferences: android.content.SharedPreferences): String =
+        preferences.getString("active_strategy", null)
+            ?: getString(R.string.strategy_none)
 
     private fun start() {
         // ANIM_STATES_20261205 — ACTIVE_STD: при старте планета «дышит» (Подключение), затем ACTIVE
         setPlanetState("BUSY")
         when (getPreferences().mode()) {
             Mode.VPN -> {
+                if (vpnPrepareInFlight) return
                 val intentPrepare = VpnService.prepare(this)
                 if (intentPrepare != null) {
+                    vpnPrepareInFlight = true
                     vpnRegister.launch(intentPrepare)
                 } else {
                     ServiceManager.start(this, Mode.VPN)
@@ -476,8 +490,9 @@ class MainActivity : AppCompatActivity() {
         val proxyPort = preferences.getStringNotNull("byedpi_proxy_port", "1080")
         binding.proxyAddress.text = getString(R.string.proxy_address, proxyIp, proxyPort)
 
-        val activeLabel = profileLabel(preferences)
-        binding.strategyText.text = getString(R.string.strategy_result, activeLabel)
+        val modeLabel = profileLabel(preferences)
+        val strategyLabel = activeStrategyLabel(preferences)
+        binding.strategyText.text = getString(R.string.strategy_result, strategyLabel)
 
         when (status) {
             AppStatus.Halted -> {
@@ -492,7 +507,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             AppStatus.Running -> {
-                binding.statusText.text = getString(R.string.status_protecting, activeLabel)
+                binding.statusText.text = getString(R.string.status_protecting, modeLabel)
                 when (mode) {
                     Mode.VPN -> binding.statusButton.setText(R.string.vpn_disconnect)
                     Mode.Proxy -> binding.statusButton.setText(R.string.proxy_stop)
@@ -535,6 +550,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun planetFrameBitmap(name: String): android.graphics.Bitmap? = try {
         assets.open("planet/$name").use { android.graphics.BitmapFactory.decodeStream(it) }
+            ?.takeIf { it.width >= 32 && it.height >= 32 }
     } catch (e: Exception) {
         Log.e(TAG, "planet frame missing: $name", e)
         null
@@ -555,7 +571,12 @@ class MainActivity : AppCompatActivity() {
         planetState = state
         planetFrame = 0
         when (state) {
-            "BUSY", "ACTIVE" -> startPlanetLoop()
+            "BUSY" -> {
+                // FEN_V2_PLANET_20261218 — держим полную планету, пока не появится валидный fade-кадр
+                showPlanetFrame("f000.webp")
+                startPlanetLoop()
+            }
+            "ACTIVE" -> startPlanetLoop()
             else -> {
                 stopPlanetLoop()
                 showPlanetFrame("f000.webp")

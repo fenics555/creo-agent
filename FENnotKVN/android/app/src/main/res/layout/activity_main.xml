@@ -1,18 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#050D1E"
-    android:gravity="center_vertical"
+    android:fillViewport="true"
+    android:clipToPadding="false"
+    android:paddingBottom="16dp"
     tools:context=".activities.MainActivity">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical">
 
     <com.google.android.material.textview.MaterialTextView
         android:id="@+id/brand_text"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_alignParentTop="true"
         android:layout_centerHorizontal="true"
         android:layout_marginTop="16dp"
         android:text="@string/brand_name"
@@ -28,6 +35,7 @@
         android:layout_centerHorizontal="true"
         android:layout_marginTop="8dp"
         android:background="#050D1E"
+        android:scaleType="fitCenter"
         android:contentDescription="@string/brand_name"
         android:src="@mipmap/ic_launcher_foreground" />
 
@@ -222,3 +230,4 @@
         android:text="@string/t02_import_label" />
 
 </RelativeLayout>
+</ScrollView>
