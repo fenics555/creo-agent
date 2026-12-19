@@ -107,10 +107,25 @@ public class CreoExport {
         // Список состояний через ";" (напр. "base;JPEG;KATALOG;default") — один прогон,
         // каждый экспорт в подпапку outDir; "base" — без активации, "default" —
         // GetDefaultExplodedState (кириллица через cmd искажается, имя резолвим по API).
+        // "*" — перечислить состояния живым pfc ListItems(ITEM_EXPLODED_STATE): имена не
+        // передаются из консоли, поэтому кириллические состояния работают.
         String stateArg = (a.length > 3 ? a[3] : "");
-        String[] names = stateArg.contains(";") ? stateArg.split(";") : new String[]{stateArg};
-        for (String nm : names) {
-          String state = nm.trim();
+        System.out.println("stateArg=[" + stateArg + "] n=" + a.length);
+        StringBuilder argdbg = new StringBuilder();
+        for (int ai = 0; ai < a.length; ai++) argdbg.append(ai).append('=').append(a[ai]).append(' ');
+        System.out.println("ARGS " + argdbg);
+        java.util.ArrayList<String> list0 = new java.util.ArrayList<String>();
+        if (stateArg.equals("*")) {
+          list0.add("base");
+          try {
+            com.ptc.pfc.pfcModelItem.ModelItems its = ((Assembly) m).ListItems(ModelItemType.ITEM_EXPLODED_STATE);
+            for (int i = 0; i < its.getarraysize(); i++) list0.add(((ModelItem) its.get(i)).GetName());
+          } catch (Throwable le) { System.out.println("  ERR ListItems: " + le); }
+        } else {
+          for (String s0 : (stateArg.contains(";") ? stateArg.split(";") : new String[]{stateArg})) list0.add(s0.trim());
+        }
+        for (String nm : list0) {
+          String state = nm;
           if (!state.isEmpty() && !state.equals("base")) {
             try {
               Assembly asm = (Assembly) m;
@@ -144,10 +159,11 @@ public class CreoExport {
             }
           }
           String sub = out;
-          if (stateArg.contains(";")) {
+          if (stateArg.contains(";") || stateArg.equals("*")) {
             String safe = state.isEmpty() ? "base" : state.replaceAll("[^A-Za-z0-9._-]", "_");
             File sd = new File(outDir, safe);
             if (!sd.mkdirs()) { System.out.println("  ERR subfolder: " + sd); fails++; continue; }
+            System.out.println("#STATE " + safe + " = " + state);
             sub = sd.getPath() + File.separator;
           }
           m.Export("", pfcModel.VRMLModelExportInstructions_Create(sub));
