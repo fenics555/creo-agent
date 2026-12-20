@@ -24,6 +24,9 @@ input,select{padding:5px}#msg{margin-top:10px;color:#8fc}</style></head><body>
 корень (для folder) <input id="root" size="34">
 <button onclick="run()">Создать архив сейчас</button>
 <button onclick="call('verify')">Проверить целостность</button>
+<button onclick="call('restore')">Восстановить в PROBA</button>
+<button onclick="call('export')">Экспорт zip</button>
+<button onclick="call('gc')">GC (dry-run)</button>
 <button onclick="readme()">README</button></div>
 <div id="msg"></div><table id="t"></table>
 <script>
