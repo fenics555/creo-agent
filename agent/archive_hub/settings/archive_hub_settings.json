@@ -1,0 +1,50 @@
+{
+  "settings_version": 1,
+  "store_root": "D:/AI/backup/archive_hub",
+  "restore_root": "D:/AI/PROBA/archive_restore",
+  "log_dir": "D:/AI/log/archive_hub",
+  "pult_port": 11530,
+  "compress_level": 6,
+  "max_file_mb": 50,
+  "gfs": { "recent": 10, "daily": 14, "weekly": 8, "monthly": 6 },
+  "exclude": [
+    "*.exe", "*.dll", "*.aar", "*.apk", "*.so", "*.pack",
+    "jdk17*", "chrome_profile*", "dist", "__pycache__", "node_modules",
+    ".git", ".pytest_cache", "*.tmp", "*.pyc", "*.log"
+  ],
+  "profiles": {
+    "code": {
+      "roots": [
+        "D:/AI/tools",
+        "D:/AI/repo",
+        "D:/AI/ЭСТАФЕТЫ",
+        "D:/AI/tools/agent_settings"
+      ],
+      "extra_exclude": [ "plm_reader/db" ],
+      "only_ext": [
+        ".py", ".md", ".json", ".txt", ".ps1", ".bat", ".csv", ".yml", ".yaml",
+        ".htm", ".html", ".js", ".cfg", ".conf", ".template"
+      ]
+    },
+    "settings": {
+      "roots": [
+        "D:/AI/tools/agent_settings",
+        "D:/AI/tools/session_manager/config",
+        "D:/AI/tools/agent/data",
+        "D:/AI/tools/plm_reader/settings",
+        "D:/AI/log"
+      ],
+      "files": [
+        "D:/AI/settings.json",
+        "D:/AI/tool.json",
+        "D:/AI/kilo.jsonc",
+        "D:/AI/log/retention.json",
+        "D:/AI/.clinerules",
+        "D:/AI/INBOX.md"
+      ],
+      "only_ext": [ ".json", ".sqlite", ".md" ],
+      "max_file_mb": 20
+    },
+    "folder": { "roots": [], "max_file_mb": 100 }
+  }
+}
