@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.github.dovecoteescapee.byedpi.R
 import io.github.dovecoteescapee.byedpi.diag.LineDiag
+import io.github.dovecoteescapee.byedpi.core.XrayConfig
 import io.github.dovecoteescapee.byedpi.data.*
 import io.github.dovecoteescapee.byedpi.fragments.MainSettingsFragment
 import io.github.dovecoteescapee.byedpi.databinding.ActivityMainBinding
@@ -365,7 +366,17 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val value = input.text.toString().trim()
                 if (validateNodeInput(value)) {
-                    getPreferences().edit().putString(prefKey, value).apply()
+                    val prefs = getPreferences()
+                    prefs.edit().putString(prefKey, value).apply()
+                    // FEN_V2_ANDROID_XRAY_20261220 — VLESS XHTTP/SplitHTTP/WS -> native libv2ray config
+                    if (XrayConfig.isXrayLink(value)) {
+                        val cfg = XrayConfig.buildFromLink(value)
+                        if (cfg != null) {
+                            prefs.edit().putString("xray_config", cfg).putBoolean("xray_xhttp", true).apply()
+                        }
+                    } else {
+                        prefs.edit().putBoolean("xray_xhttp", false).remove("xray_config").apply()
+                    }
                 } else {
                     Toast.makeText(this, R.string.node_import_invalid, Toast.LENGTH_SHORT).show()
                 }
@@ -411,7 +422,9 @@ class MainActivity : AppCompatActivity() {
     // fennotkvn
     private fun validateNodeInput(input: String): Boolean {
         if (input.isEmpty()) return false
-        if (input.startsWith("vless://") || input.startsWith("trojan://")) return true
+        if (input.startsWith("vless://") || input.startsWith("trojan://") ||
+            input.startsWith("anytls://") || input.startsWith("hysteria2://") ||
+            input.startsWith("hy2://") || input.startsWith("tuic://")) return true
         return try {
             Base64.decode(input, Base64.DEFAULT).size == 32
         } catch (e: Exception) {

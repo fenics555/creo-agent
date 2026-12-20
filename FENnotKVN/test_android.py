@@ -166,6 +166,39 @@ def check_pc():
                 bad.append("hijack-dns:" + out.strip().splitlines()[-1][:80])
             rec("sing-box configs (Reality/AnyTLS/Hy2/TUIC/hijack-dns)", not bad,
                 ("bad=" + ", ".join(bad)) if bad else "all check rc=0")
+            # FEN_V2_ANDROID_XHTTP_CHECK_20261220 — Android XHTTP config must pass native xray -test
+            xb = BIN / "xray.exe"
+            if xb.exists():
+                xcfg = {
+                    "log": {"loglevel": "warning"},
+                    "dns": {"servers": ["https+local://1.1.1.1/dns-query", "localhost"],
+                            "queryStrategy": "UseIPv4"},
+                    "inbounds": [{"tag": "socks-in", "listen": "127.0.0.1", "port": 1081,
+                                  "protocol": "socks",
+                                  "settings": {"auth": "noauth", "udp": True},
+                                  "sniffing": {"enabled": True,
+                                               "destOverride": ["http", "tls", "quic"]}}],
+                    "outbounds": [
+                        {"tag": "proxy", "protocol": "vless",
+                         "settings": {"vnext": [{"address": "1.2.3.4", "port": 443,
+                                                   "users": [{"id": "123e4567-e89b-12d3-a456-426614174000",
+                                                              "encryption": "none"}]}]},
+                         "streamSettings": {"network": "xhttp", "security": "tls",
+                                            "tlsSettings": {"serverName": "a.example",
+                                                            "verifyPeerCertByName": "a.example",
+                                                            "fingerprint": "chrome"},
+                                            "xhttpSettings": {"path": "/x", "host": "a.example"}}},
+                        {"tag": "direct", "protocol": "freedom"},
+                    ],
+                    "routing": {"domainStrategy": "IPIfNonMatch",
+                                "rules": [{"type": "field", "ip": ["geoip:private"],
+                                           "outboundTag": "direct"}]},
+                }
+                xfp = tmp / "android_xhttp.json"
+                xfp.write_text(json.dumps(xcfg), encoding="utf-8")
+                rc, out = run([str(xb), "run", "-test", "-c", str(xfp)], timeout=60)
+                rec("android XHTTP config via xray -test", rc == 0,
+                    out.strip().splitlines()[-1][:120] if out.strip() else "rc=%d" % rc)
 
     # 4) assembleDebug + APK version/permissions
     ok, tail = gradle_task(":app:assembleDebug", timeout=900)
@@ -206,7 +239,9 @@ def check_phone():
         return
     rec("adb device", True, "connected")
 
-    apk = AND / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+    apk = ROOT / "dist" / "FENnotKVN-debug.apk"
+    if not apk.exists():
+        apk = AND / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     pkg = "io.github.dovecoteescapee.byedpi"
     if not apk.exists():
         rec("adb install", False, "APK missing; run --mode pc first")
@@ -221,8 +256,9 @@ def check_phone():
     time.sleep(4)
 
     rc, out = adb(["logcat", "-d", "-v", "time"])
-    crash = "FATAL EXCEPTION" in out or "AndroidRuntime" in out
-    rec("logcat no FATAL/AndroidRuntime", not crash, "crash found" if crash else "clean")
+    crash = ("FATAL EXCEPTION" in out or "AndroidRuntime" in out
+             or "ForegroundServiceDidNotStartInTimeException" in out)
+    rec("logcat no FATAL/FGS/AndroidRuntime", not crash, "crash found" if crash else "clean")
 
     rc, out = adb(["shell", "ip", "link", "show", "tun0"])
     if rc != 0 or "tun0" not in out:

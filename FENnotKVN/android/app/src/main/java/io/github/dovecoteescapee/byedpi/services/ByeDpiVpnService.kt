@@ -18,6 +18,7 @@ import io.github.dovecoteescapee.byedpi.core.NetworkMonitor
 import io.github.dovecoteescapee.byedpi.core.SingBoxConfig
 import io.github.dovecoteescapee.byedpi.core.TProxyService
 import io.github.dovecoteescapee.byedpi.core.VpnTuning
+import io.github.dovecoteescapee.byedpi.core.XrayBridgeEngine
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -41,6 +42,7 @@ class ByeDpiVpnService : LifecycleVpnService() {
     private var stopping: Boolean = false
     private var starting: Boolean = false
     private var useSingBox: Boolean = false
+    private var useXray: Boolean = false
     private var networkMonitor: NetworkMonitor? = null
 
     companion object {
@@ -292,7 +294,17 @@ class ByeDpiVpnService : LifecycleVpnService() {
 
         this.tunFd = fd
 
-        TProxyService.TProxyStartService(configPath.absolutePath, fd.fd)
+        // FEN_V2_ANDROID_XRAY_20261220 — if a VLESS XHTTP node is imported, libv2ray owns the TUN
+        // (functional path); canonical Variant A (libbox TUN + libv2ray SOCKS) uses XrayBridgeEngine.startSocks.
+        val xrayCfg = sharedPreferences.getString("xray_config", null)
+        if (xrayCfg != null && sharedPreferences.getBoolean("xray_xhttp", false)) {
+            useXray = true
+            if (!XrayBridgeEngine.startTun(this, xrayCfg, fd.fd)) {
+                throw IllegalStateException("Xray start failed")
+            }
+        } else {
+            TProxyService.TProxyStartService(configPath.absolutePath, fd.fd)
+        }
         startNetworkMonitor()
 
         Log.i(TAG, "Tun2Socks started")
@@ -302,6 +314,10 @@ class ByeDpiVpnService : LifecycleVpnService() {
         Log.i(TAG, "Stopping tun2socks")
 
         TProxyService.TProxyStopService()
+        if (useXray) {
+            XrayBridgeEngine.stop()
+            useXray = false
+        }
         stopNetworkMonitor()
 
         try {

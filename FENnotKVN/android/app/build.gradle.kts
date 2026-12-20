@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.dovecoteescapee.byedpi"
-        minSdk = 21
+        minSdk = 24
         targetSdk = 34
         versionCode = 3
         versionName = "2.0.0"
@@ -19,8 +19,6 @@ android {
         ndk {
             abiFilters.add("armeabi-v7a")
             abiFilters.add("arm64-v8a")
-            abiFilters.add("x86")
-            abiFilters.add("x86_64")
         }
     }
 
@@ -103,6 +101,11 @@ dependencies {
     val libboxAar = file("libs/libbox.aar")
     if (libboxAar.exists()) {
         implementation(files(libboxAar))
+    }
+    // FEN_V2_ANDROID_XRAY_20261220 — AndroidLibXrayLite (VLESS XHTTP/SplitHTTP/WS)
+    val libv2rayAar = file("libs/libv2ray.aar")
+    if (libv2rayAar.exists()) {
+        implementation(files(libv2rayAar))
     }
 }
 
