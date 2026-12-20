@@ -89,6 +89,17 @@ def main():
     check('gfs rotate to 1', len(snaps) == 1 and r4['gfs_removed'] == 3, 'removed=%d' % r4['gfs_removed'])
     check('gc dry no delete', g2['dry'] and alive, 'refcount0=%d' % g2['blobs'])
 
+    uniq_data = b'unique bytes ' * 500
+    uniq_sha = hashlib.sha256(uniq_data).hexdigest()
+    open(os.path.join(TEST_SRC, 'uniq.txt'), 'wb').write(uniq_data)
+    r5 = H.run('folder', S2, store=TEST_STORE, quiet=True)
+    os.remove(os.path.join(TEST_SRC, 'uniq.txt'))
+    r6 = H.run('folder', S2, store=TEST_STORE, quiet=True)
+    g3 = H.gc(TEST_STORE, dry=True)
+    check('gc sees refcount0', g3['blobs'] >= 1 and os.path.exists(H.blob_path(TEST_STORE, uniq_sha)), str(g3))
+    g4 = H.gc(TEST_STORE, dry=False)
+    check('gc deletes refcount0', not os.path.exists(H.blob_path(TEST_STORE, uniq_sha)), str(g4))
+
     for line in results:
         print(line)
     return 0 if all(r.startswith('PASS') for r in results) else 1

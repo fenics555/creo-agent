@@ -27,6 +27,7 @@ PROGRAMS = {
     "hol_check": "hol_check",
     "drawing_audit": "drawing_audit",
     "log_clean": "log_clean",
+    "archive_hub": "archive_hub",
     "make_lst": "make_lst",
     "purge_versions": "purge_versions",
     "navigator": "navigator",

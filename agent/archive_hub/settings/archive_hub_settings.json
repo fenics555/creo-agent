@@ -31,8 +31,7 @@
         "D:/AI/tools/agent_settings",
         "D:/AI/tools/session_manager/config",
         "D:/AI/tools/agent/data",
-        "D:/AI/tools/plm_reader/settings",
-        "D:/AI/log"
+        "D:/AI/tools/plm_reader/settings"
       ],
       "files": [
         "D:/AI/settings.json",

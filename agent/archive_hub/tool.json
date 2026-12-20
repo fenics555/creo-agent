@@ -1,0 +1,33 @@
+{
+  "id": "archive_hub",
+  "title": "Умный архив дома (дедуп по SHA-256 + GFS)",
+  "version": 1,
+  "kind": "archive",
+  "group": "файлы",
+  "needs_creo": false,
+  "class": "Р",
+  "engine": "hub_lib.py",
+  "cli": "archive_hub.py",
+  "pult": "hub_pult.py",
+  "api": "archive_hub_api.py",
+  "readme": "README.md",
+  "bat": "archive_hub.bat",
+  "inputs": [
+    {"name": "profile", "type": "enum", "default": "code", "desc": "code | settings | folder"},
+    {"name": "root", "type": "path", "default": "", "desc": "корень для профиля folder"},
+    {"name": "gfs", "type": "object", "default": {"recent": 10, "daily": 14, "weekly": 8, "monthly": 6}, "desc": "слои ротации"},
+    {"name": "exclude", "type": "list", "default": ["*.exe", "*.dll", "*.aar", "*.apk", "jdk17*", "chrome_profile*", "dist", "__pycache__", "node_modules", ".git"], "desc": "исключения по имени/маске"},
+    {"name": "max_file_mb", "type": "float", "default": 50.0, "desc": "файлы крупнее пропускаются"},
+    {"name": "store_root", "type": "path", "default": "D:/AI/backup/archive_hub", "desc": "куда кладутся blob и манифесты"},
+    {"name": "restore_root", "type": "path", "default": "D:/AI/PROBA/archive_restore", "desc": "только сюда разрешён restore"}
+  ],
+  "outputs": {"store": "D:/AI/backup/archive_hub (blobs + manifests + index)", "log": "D:/AI/log/archive_hub"},
+  "settings": "settings/archive_hub_settings.json",
+  "deps": [],
+  "approval": false,
+  "notes": "Класс Р: gc по умолчанию dry-run; удаление blob только при refcount==0 и только по --do со словом владельца. Restore — только в изолированную папку. Коммит по pathspec, store и index в .gitignore.",
+  "schema": 1,
+  "log_dir": "archive_hub",
+  "commands": ["status", "settings_get", "settings_set", "run", "list", "verify", "restore", "export", "gc", "readme"],
+  "portable": "dev/portable_check.py"
+}

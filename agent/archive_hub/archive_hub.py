@@ -51,10 +51,12 @@ def main(argv=None):
             m = H.verify_manifest(store, a.stamp)
             print('manifest %s: %s entries=%d' % (m.get('stamp', a.stamp), 'OK' if m['ok'] else 'BAD', m.get('entries', 0)))
     elif a.cmd == 'restore':
-        r = H.restore(store, a.stamp, s, to=a.to)
+        stamp = a.stamp or (H.list_snapshots(store) or [{}])[0].get('stamp')
+        r = H.restore(store, stamp, s, to=a.to)
         print('restore files=%d -> %s' % (r['files'], r['out']))
     elif a.cmd == 'export':
-        r = H.export(store, a.stamp, s, out_dir=a.out)
+        stamp = a.stamp or (H.list_snapshots(store) or [{}])[0].get('stamp')
+        r = H.export(store, stamp, s, out_dir=a.out)
         print('export zip=%s bytes=%d files=%d' % (r['zip'], r['bytes'], r['files']))
     elif a.cmd == 'gc':
         g = H.gc(store, dry=not a.do)

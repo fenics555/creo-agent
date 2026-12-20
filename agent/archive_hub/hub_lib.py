@@ -153,6 +153,7 @@ def run(profile, settings=None, root=None, store=None, quiet=False):
             bump += 1
         entries, files, logical, new_b, new_z = [], 0, 0, 0, 0
         for r in roots:
+            label = os.path.basename(r.rstrip('/\\')) or r
             for dirpath, _dn, filenames in os.walk(r):
                 for fn in filenames:
                     full = os.path.join(dirpath, fn)
@@ -166,7 +167,7 @@ def run(profile, settings=None, root=None, store=None, quiet=False):
                     c.execute('UPDATE blobs SET refcount=refcount+1 WHERE sha=?', (sha,))
                     files += 1
                     logical += size
-                    entries.append({'rel': os.path.relpath(full, r).replace(os.sep, '/'),
+                    entries.append({'rel': label + '/' + os.path.relpath(full, r).replace(os.sep, '/'),
                                     'size': size, 'sha': sha,
                                     'mtime': int(os.path.getmtime(full))})
         for f in (prof.get('files') or []):
@@ -178,7 +179,7 @@ def run(profile, settings=None, root=None, store=None, quiet=False):
                 c.execute('UPDATE blobs SET refcount=refcount+1 WHERE sha=?', (sha,))
                 files += 1
                 logical += os.path.getsize(f)
-                entries.append({'rel': os.path.basename(f), 'size': os.path.getsize(f),
+                entries.append({'rel': 'files/' + os.path.basename(f), 'size': os.path.getsize(f),
                                 'sha': sha, 'mtime': int(os.path.getmtime(f))})
         mdir = os.path.join(store, 'manifests')
         os.makedirs(mdir, exist_ok=True)
@@ -302,6 +303,7 @@ def restore(store, stamp, settings=None, to=None):
     settings = settings or load_settings()
     store = store or settings['store_root']
     c = db(store)
+    stamp = stamp or (list_snapshots(store, c) or [{}])[0].get('stamp')
     row = c.execute('SELECT manifest FROM snapshots WHERE stamp=?', (stamp,)).fetchone()
     if not row:
         raise RuntimeError('snapshot not found: ' + stamp)
@@ -333,6 +335,7 @@ def export(store, stamp, settings=None, out_dir=None):
     settings = settings or load_settings()
     store = store or settings['store_root']
     c = db(store)
+    stamp = stamp or (list_snapshots(store, c) or [{}])[0].get('stamp')
     row = c.execute('SELECT manifest FROM snapshots WHERE stamp=?', (stamp,)).fetchone()
     if not row:
         raise RuntimeError('snapshot not found: ' + stamp)
