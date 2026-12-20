@@ -24,15 +24,21 @@ class CommandError(Exception):
 
 
 class AgentApi:
-    def __init__(self, name='archive_hub', version=APP_VERSION):
+    def __init__(self, name='archive_hub', version=APP_VERSION, base_dir=None, log=None):
         self.name = name
         self.version = version
         self.cmds = {}
-        os.makedirs(os.path.join(BASE, 'in'), exist_ok=True)
-        os.makedirs(os.path.join(BASE, 'out'), exist_ok=True)
+        self.base_dir = base_dir or BASE
+        self.log = log
+        os.makedirs(os.path.join(self.base_dir, 'in'), exist_ok=True)
+        os.makedirs(os.path.join(self.base_dir, 'out'), exist_ok=True)
 
-    def add(self, name, fn, doc='', read=True):
-        self.cmds[name] = {'fn': fn, 'doc': doc, 'read': read}
+    def add(self, name, fn, doc='', read=True, meta=None):
+        self.cmds[name] = {'fn': fn, 'doc': doc, 'read': read, 'meta': meta or {}}
+
+    def schema(self):
+        return [{'cmd': k, 'doc': v['doc'], 'write': not v['read'], 'meta': v['meta']}
+                for k, v in self.cmds.items()]
 
     def execute(self, name, args=None, apply=False):
         c = self.cmds.get(name)
@@ -43,7 +49,7 @@ class AgentApi:
         return c['fn'](args or {})
 
     def pump(self):
-        inbox = os.path.join(BASE, 'in')
+        inbox = os.path.join(self.base_dir, 'in')
         for fn in sorted(os.listdir(inbox)):
             p = os.path.join(inbox, fn)
             try:
@@ -56,7 +62,7 @@ class AgentApi:
                 resp['ok'] = True
             except Exception as e:
                 resp['error'] = str(e)
-            outp = os.path.join(BASE, 'out', fn)
+            outp = os.path.join(self.base_dir, 'out', fn)
             tmp = outp + '.tmp'
             with open(tmp, 'w', encoding='utf-8') as f:
                 json.dump(resp, f, ensure_ascii=False, indent=1)
