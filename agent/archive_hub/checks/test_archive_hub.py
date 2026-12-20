@@ -6,6 +6,7 @@
 import hashlib
 import json
 import os
+import shutil
 import sys
 import zipfile
 
@@ -37,6 +38,9 @@ def check(name, ok, extra=''):
 
 
 def main():
+    shutil.rmtree(TEST_STORE, ignore_errors=True)
+    shutil.rmtree(TEST_SRC, ignore_errors=True)
+    shutil.rmtree(TEST_RESTORE, ignore_errors=True)
     os.makedirs(TEST_SRC, exist_ok=True)
     os.makedirs(os.path.join(TEST_SRC, 'sub'), exist_ok=True)
     a = b'alpha content for hash test\n' * 200
