@@ -1,5 +1,5 @@
 $hookPath = 'D:\AI\tools\.git\hooks\pre-push'
-$testPath = 'D:\AI\tools\agent\plm_reader\tests\test_audit_fixes_v220.py'
+$testPath = 'D:\AI\tools\plm_reader\tests\test_audit_fixes_v220.py'
 $cmd = "pytest $testPath"
 
 if (Test-Path $hookPath) {
