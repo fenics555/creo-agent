@@ -48,6 +48,8 @@ object LineDiag {
         val udp443: Udp,
         val ipv6: Boolean,
         val bestMode: String,
+        // FEN_V2_LINEDIAG_VPN_20261221 — probes through an active VPN reflect the tunnel, not the line
+        val vpnActive: Boolean = false,
     )
 
     fun bestMode(r: Result): String = when {
@@ -68,7 +70,8 @@ object LineDiag {
             val udp53 = async(Dispatchers.IO) { probeUdp(53) }
             val udp443 = async(Dispatchers.IO) { probeUdp(443) }
             val v6 = async(Dispatchers.IO) { hasGlobalIpv6() }
-            val base = Result(dns.await(), tcp.await(), tls.await(), udp53.await(), udp443.await(), v6.await(), "C02")
+            val vpn = async(Dispatchers.IO) { isVpnActive(context) }
+            val base = Result(dns.await(), tcp.await(), tls.await(), udp53.await(), udp443.await(), v6.await(), "C02", vpn.await())
             base.copy(bestMode = bestMode(base))
         }
     } ?: Result(Dns.UNKNOWN, Tcp.TIMEOUT, Tls.DROP, Udp.TIMEOUT, Udp.TIMEOUT, false, "T01")
@@ -144,8 +147,19 @@ object LineDiag {
         }
     }
 
-    private suspend fun hasGlobalIpv6(): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun isVpnActive(context: Context): Boolean = withContext(Dispatchers.IO) {
         try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            cm.allNetworks.any { n ->
+                cm.getNetworkCapabilities(n)
+                    ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private suspend fun hasGlobalIpv6(): Boolean = withContext(Dispatchers.IO) {        try {
             val ifaces = NetworkInterface.getNetworkInterfaces() ?: return@withContext false
             for (iface in ifaces) {
                 if (!iface.isUp || iface.isLoopback) continue

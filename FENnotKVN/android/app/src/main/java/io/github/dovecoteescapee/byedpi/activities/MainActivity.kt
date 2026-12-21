@@ -327,12 +327,19 @@ class MainActivity : AppCompatActivity() {
             appendLine("UDP:53: ${res.udp53}")
             appendLine("UDP:443 (QUIC): ${res.udp443}")
             appendLine("IPv6: ${res.ipv6}")
+            if (res.vpnActive) appendLine("VPN активен: замер идёт через туннель — отключите VPN для честной проверки")
             append("Рекомендация: $mode")
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.line_diag_title)
             .setMessage(text)
-            .setPositiveButton(android.R.string.ok) { _, _ -> applyRecommendedMode(mode, profile) }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (res.vpnActive) {
+                    Toast.makeText(this, "Отключите VPN для автоподбора режима", Toast.LENGTH_SHORT).show()
+                } else {
+                    applyRecommendedMode(mode, profile)
+                }
+            }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
