@@ -126,7 +126,12 @@ public class CreoExport {
         }
         for (String nm : list0) {
           String state = nm;
-          if (!state.isEmpty() && !state.equals("base")) {
+          if (state.isEmpty() || state.equals("base")) {
+            if (m instanceof Assembly) {
+              try { ((Assembly) m).UnExplode(); } catch (Throwable ue) { System.out.println("  unexplode warn (vrml base): " + ue); }
+              try { m.Display(); } catch (Throwable dx0) { System.out.println("  display warn (vrml base): " + dx0); }
+            }
+          } else {
             try {
               Assembly asm = (Assembly) m;
               ExplodedState st;
