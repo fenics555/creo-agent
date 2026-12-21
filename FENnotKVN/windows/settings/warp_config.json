@@ -49,9 +49,9 @@
       "mtu": 1280,
       "address": [
         "172.16.0.2/32",
-        "2606:4700:110:83c3:d049:3f25:fd70:543/128"
+        "2606:4700:110:8d62:e76a:b9e0:86c3:347/128"
       ],
-      "private_key": "UM1y1KKty0JHw3gkjCvvijJKANT7bZuLlrPaL//Q52A=",
+      "private_key": "wP/Ka8jZbA3noLNcjTbOUFzI1Dy+IegvmdUuxvTlln4=",
       "peers": [
         {
           "address": "engage.cloudflareclient.com",
@@ -73,8 +73,6 @@
     "rules": [
       {
         "domain_suffix": [
-          "googlevideo.com",
-          "redirector.googlevideo.com",
           "instagram.com",
           "cdninstagram.com",
           "facebook.com",

@@ -50,8 +50,6 @@
     "rules": [
       {
         "domain_suffix": [
-          "googlevideo.com",
-          "redirector.googlevideo.com",
           "instagram.com",
           "cdninstagram.com",
           "facebook.com",
@@ -94,22 +92,21 @@
     {
       "type": "vless",
       "tag": "warp",
-      "server": "cache61.fpradius.com",
-      "server_port": 443,
+      "server": "shadow.mikikoo.com",
+      "server_port": 2087,
+      "uuid": "15150c26-7e7f-42a7-8e7a-d0b9ab359214",
       "tls": {
         "enabled": true,
-        "server_name": "o-fr1.fpradius.com",
+        "server_name": "amp-api-edge.apps.apple.com",
         "utls": {
           "enabled": true,
           "fingerprint": "chrome"
         },
         "reality": {
-          "public_key": "Ow14D1xFfemrNalDRk74_ot4UTVleDwik9uARvXKTgs",
-          "short_id": "9e698aab16ed310d"
+          "public_key": "4vqnyvBYwbYWLCTK0a849E1eEQ3z03W0cSU2E5_Au2U",
+          "short_id": "a89fcda873316426"
         }
-      },
-      "uuid": "13c3abed-9b07-4331-b473-c6ca1af0a4ad",
-      "flow": "xtls-rprx-vision"
+      }
     },
     {
       "type": "direct",
