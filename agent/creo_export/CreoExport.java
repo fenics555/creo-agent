@@ -196,6 +196,7 @@ public class CreoExport {
           for (String nm : order) {
             if (nm.equals("base")) {
               try { asm.UnExplode(); } catch (Throwable ue) { System.out.println("  unexplode warn: " + ue); }
+              try { asm.Display(); } catch (Throwable dx0) { System.out.println("  display warn (base): " + dx0); }
             } else {
               ExplodedState st = null;
               try { st = (ExplodedState) ((ModelItemOwner) m).GetItemByName(ModelItemType.ITEM_EXPLODED_STATE, nm); }
