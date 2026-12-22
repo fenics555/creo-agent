@@ -42,6 +42,22 @@ public class CreoRender {
       AsyncConnection c = pfcAsyncConnection.AsyncConnection_Connect(null, null, null, 60);
       Session s = c.GetSession();
       log("cwd=" + s.GetCurrentDirectory());
+      // Закраска + скрытые аннотации/оси/плоскости (слово владельца 22.12.2026: «закрашенные + скрытые по умолчанию слои»).
+      String[][] cfgs = {
+        {"display", "shaded"},
+        {"shade_with", "edges"},
+        {"display_annotations", "no"},
+        {"display_notes", "no"},
+        {"display_axes", "no"},
+        {"display_planes", "no"},
+        {"display_points", "no"},
+        {"display_cos", "no"},
+        {"datum_display", "no"}
+      };
+      for (String[] kv : cfgs) {
+        try { s.SetConfigOption(kv[0], kv[1]); log("cfg " + kv[0] + "=" + kv[1]); }
+        catch (Throwable ce) { log("cfg " + kv[0] + " warn: " + ce); }
+      }
       ModelType t = ext.equals("asm") ? ModelType.MDL_ASSEMBLY
                   : (ext.equals("drw") ? ModelType.MDL_DRAWING : ModelType.MDL_PART);
       Model m = null;
@@ -57,10 +73,75 @@ public class CreoRender {
         m = s.RetrieveModel(pfcModel.ModelDescriptor_Create(t, model, null));
       }
       log("model=" + m.GetFileName() + " fullname=" + m.GetFullName());
+      // ВАРИАНТ A: вид применяем ДО Display — ListViews доступен на неотображённой модели (замер 22.12.2026)
+      try {
+        String[] pref0 = {"JPEG", "KATALOG", "DEFAULT"};
+        com.ptc.pfc.pfcView.ViewOwner vo0 = (com.ptc.pfc.pfcView.ViewOwner) m;
+        try { vo0.GetCurrentViewTransform(); vo0.GetCurrentView(); log("viewctx ok"); } catch (Throwable ce) { log("viewctx warn: " + ce); }
+        com.ptc.pfc.pfcView.Views all0 = vo0.ListViews();
+        boolean ok0 = false;
+        for (String nm : pref0) {
+          for (int i = 0; i < all0.getarraysize(); i++) {
+            com.ptc.pfc.pfcView.View v = all0.get(i);
+            String vn = "";
+            try { vn = v.GetName(); } catch (Throwable e) { continue; }
+            if (vn != null && vn.trim().equalsIgnoreCase(nm)) {
+              com.ptc.pfc.pfcBase.Transform3D tf = v.GetTransform();
+              // Сохранённый вид хранит масштаб (напр. 1.235) — SetCurrentViewTransform требует ортонормальную матрицу.
+              try {
+                com.ptc.pfc.pfcBase.Matrix3D mx = tf.GetMatrix();
+                double sc = Math.sqrt(mx.get(0, 0) * mx.get(0, 0) + mx.get(1, 0) * mx.get(1, 0) + mx.get(2, 0) * mx.get(2, 0));
+                if (sc > 0.0001 && Math.abs(sc - 1.0) > 0.0001) {
+                  com.ptc.pfc.pfcBase.Matrix3D m2 = com.ptc.pfc.pfcBase.Matrix3D.create();
+                  for (int r = 0; r < 3; r++) {
+                    for (int col = 0; col < 3; col++) {
+                      m2.set(r, col, mx.get(r, col) / sc);
+                    }
+                    m2.set(r, 3, 0.0);
+                  }
+                  for (int col = 0; col < 4; col++) { m2.set(3, col, mx.get(3, col)); }
+                  m2.set(3, 3, 1.0);
+                  tf = com.ptc.pfc.pfcBase.pfcBase.Transform3D_Create(m2);
+                }
+              } catch (Throwable ne) { log("view norm warn: " + ne); }
+              vo0.SetCurrentViewTransform(tf);
+              log("view=" + vn);
+              ok0 = true;
+              break;
+            }
+          }
+          if (ok0) break;
+        }
+        if (!ok0) log("view=не найдено (остаётся текущая камера)");
+      } catch (Throwable ve) { log("VIEWPRE FAIL: " + ve); }
       try { m.Display(); log("display ok"); } catch (Throwable de) { log("DISPLAY FAIL: " + de); }
       try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
       Window win = s.GetCurrentWindow();
       log("window=" + (win == null ? "null" : (win.GetId() + " " + win.GetWidth() + "x" + win.GetHeight())));
+      // ВАРИАНТ A (слово владельца 22.12.2026): сохранённый вид JPEG -> KATALOG -> DEFAULT.
+      try {
+        String[] pref = {"JPEG", "KATALOG", "DEFAULT"};
+        com.ptc.pfc.pfcView.ViewOwner vo = (com.ptc.pfc.pfcView.ViewOwner) m;
+        com.ptc.pfc.pfcView.Views all = vo.ListViews();
+        boolean applied = false;
+        for (String nm : pref) {
+          for (int i = 0; i < all.getarraysize(); i++) {
+            com.ptc.pfc.pfcView.View v = all.get(i);
+            String vn = "";
+            try { vn = v.GetName(); } catch (Throwable e) { continue; }
+            if (vn != null && vn.trim().equalsIgnoreCase(nm)) {
+              vo.SetCurrentViewTransform(v.GetTransform());
+              log("view=" + vn);
+              applied = true;
+              break;
+            }
+          }
+          if (applied) break;
+        }
+        if (!applied) log("view=не найдено (остаётся текущая камера)");
+        try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
+        win = s.GetCurrentWindow();
+      } catch (Throwable ve) { log("VIEW FAIL: " + ve); }
       // опционально: разворот вида канонически (аргументы 6 и 7: ось X|Y|Z и угол в градусах)
       if (a.length > 6) {
         try {
@@ -74,6 +155,29 @@ public class CreoRender {
           win = s.GetCurrentWindow();
         } catch (Throwable re) { log("ROTATE FAIL: " + re); }
       }
+
+      // Слои: скрытые/blank по умолчанию оставляем скрытыми (аннотации не должны попадать в кадр).
+      try {
+        com.ptc.pfc.pfcModelItem.ModelItems lys = m.ListItems(com.ptc.pfc.pfcModelItem.ModelItemType.ITEM_LAYER);
+        int hid = 0;
+        for (int i = 0; i < lys.getarraysize(); i++) {
+          com.ptc.pfc.pfcLayer.Layer ly = (com.ptc.pfc.pfcLayer.Layer) lys.get(i);
+          String nm = "?";
+          try { nm = ly.GetName(); } catch (Throwable e) { }
+          String stt = "?";
+          try { stt = String.valueOf(ly.GetStatus().getValue()); } catch (Throwable e) { }
+          try {
+            int v = ly.GetStatus().getValue();
+            if (v == com.ptc.pfc.pfcLayer.DisplayStatus._LAYER_HIDDEN || v == com.ptc.pfc.pfcLayer.DisplayStatus._LAYER_BLANK) {
+              ly.SetStatus(com.ptc.pfc.pfcLayer.DisplayStatus.LAYER_HIDDEN);
+              hid++;
+            }
+          } catch (Throwable e) { }
+          log("layer[" + i + "] " + nm + " status=" + stt);
+        }
+        log("layers hidden enforced=" + hid);
+        try { s.FlushCurrentWindow(); } catch (Throwable fe) { }
+      } catch (Throwable le) { log("LAYERS warn: " + le); }
 
       boolean isAsm = m instanceof com.ptc.pfc.pfcAssembly.Assembly;
       if (!isAsm) {
