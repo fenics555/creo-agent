@@ -31,6 +31,15 @@ PLM_DIR = _BR.program_dir()               # самостоятельный пр�
 LOCAL_DB = _BR.DB_PATH
 MEDIA_DIR = _BR.DB_DIR / "media"
 PREVIEW_HTTP = "http://127.0.0.1:8767"
+
+
+def _sched():
+    # 22.12.2026 (слово владельца): вкладка «Планировщик» — plm_scheduler живёт в
+    # проекте PLM Reader; прокси обязан добавить PLM_DIR в sys.path перед импортом.
+    if str(PLM_DIR) not in sys.path:
+        sys.path.insert(0, str(PLM_DIR))
+    import plm_scheduler as PS
+    return PS
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FASTENER = re.compile(r"(DIN|ISO|ГОСТ|BOLT|SCREW|NUT|WASHER|БОЛТ|ГАЙК|ШАЙБ|ШПИЛЬК|ШАЙБА)", re.I)
 _SERVICE = re.compile(r"(SBORKA_MM|SBORKA_MFG|MFG_NC|MM_PART|TEMPLATE|REGEN_BACKUP|^NONE$)", re.I)
@@ -1174,7 +1183,7 @@ def handle_get(handler, p, qs):
             import plm_exchange_import as XI
             return auth.json_response(handler, XI.show_package(p.rsplit("/", 1)[-1]))
         if p == "/api/plm/schedule":
-            import plm_scheduler as PS
+            PS = _sched()
             return auth.json_response(handler, PS.list_schedule())
         if p == "/api/plm/scan/status":
             return auth.json_response(handler, scan_status())
@@ -1227,7 +1236,7 @@ def handle_post(handler, p, body):
               "package=%s apply=%s matched=%s" % (r.get("package_id"), r.get("apply"), r.get("matched")))
         return auth.json_response(handler, r)
     if p == "/api/plm/schedule":
-        import plm_scheduler as PS
+        PS = _sched()
         return auth.json_response(handler, PS.add_schedule(data.get("time") or "",
                                                            data.get("tasks") or []))
     if p.startswith("/api/plm/schedule/") and p.endswith("/run"):
@@ -1236,7 +1245,7 @@ def handle_post(handler, p, body):
                                                 "error": "запись/запуск без apply=true"}, 403)
         sid = p.split("/")[-2]
         try:
-            import plm_scheduler as PS
+            PS = _sched()
             return auth.json_response(handler, PS.run_now(sid))
         except Exception as e:
             return auth.json_response(handler, {"ok": False, "error": str(e)}, 400)
@@ -1270,7 +1279,7 @@ def handle_delete(handler, p, body):
     if p == "/api/plm/views":
         return auth.json_response(handler, views("delete", data.get("name")))
     if p.startswith("/api/plm/schedule/"):
-        import plm_scheduler as PS
+        PS = _sched()
         return auth.json_response(handler, PS.remove_schedule(p.rsplit("/", 1)[-1]))
     return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
 

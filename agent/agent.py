@@ -81,6 +81,9 @@ if __name__ == "__main__":
     except Exception as _e:
         log("ДИАГНОСТИКА: автозапуск отчёта не стартовал: %s" % _e)
     try:
+        _plm_dir = str(core.BASE / "tools" / "plm_reader")
+        if _plm_dir not in _sys.path:
+            _sys.path.insert(0, _plm_dir)
         import plm_scheduler as _ps
         _ps.start_ticker()
     except Exception as _e:
