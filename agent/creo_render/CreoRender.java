@@ -61,6 +61,19 @@ public class CreoRender {
       try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
       Window win = s.GetCurrentWindow();
       log("window=" + (win == null ? "null" : (win.GetId() + " " + win.GetWidth() + "x" + win.GetHeight())));
+      // опционально: разворот вида канонически (аргументы 6 и 7: ось X|Y|Z и угол в градусах)
+      if (a.length > 6) {
+        try {
+          String ax = a[5].toUpperCase();
+          double deg = Double.parseDouble(a[6]);
+          CoordAxis axis = ax.equals("X") ? CoordAxis.COORD_AXIS_X
+                          : ax.equals("Y") ? CoordAxis.COORD_AXIS_Y : CoordAxis.COORD_AXIS_Z;
+          ((com.ptc.pfc.pfcView.ViewOwner) m).CurrentViewRotate(axis, deg);
+          log("rotated " + ax + " by " + deg + " deg");
+          try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
+          win = s.GetCurrentWindow();
+        } catch (Throwable re) { log("ROTATE FAIL: " + re); }
+      }
 
       boolean isAsm = m instanceof com.ptc.pfc.pfcAssembly.Assembly;
       if (!isAsm) {
@@ -87,7 +100,8 @@ public class CreoRender {
 
   static boolean render(Session s, String path, double W, double H) {
     try {
-      RasterImageExportInstructions ins = pfcWindow.TIFFImageExportInstructions_Create(H, W);
+      // Дока CREO13: TIFFImageExportInstructions_Create(double ImageWidth, double ImageHeight) — ПОРЯДОК (W,H), единицы — ДЮЙМЫ.
+      RasterImageExportInstructions ins = pfcWindow.TIFFImageExportInstructions_Create(W, H);
       try { ins.SetDotsPerInch(DotsPerInch.RASTERDPI_600); } catch (Throwable e) { log("  dpi warn: " + e); }
       try { ins.SetImageDepth(RasterDepth.RASTERDEPTH_24); } catch (Throwable e) { log("  depth warn: " + e); }
       try { ins.SetImageWidth(W); ins.SetImageHeight(H); } catch (Throwable e) { log("  size warn: " + e); }

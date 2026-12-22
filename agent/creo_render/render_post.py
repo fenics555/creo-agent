@@ -18,10 +18,20 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     im = Image.open(src).convert("RGBA")
     w, h = im.size
     px = im.load()
+    # Фон окна Creo — вертикальный градиент (например, (0,92,154) → (0,17,49)):
+    # белый ключинг не годится, берём цвет кромки строки (среднее левого/правого краёв).
+    tol = 22
     for y in range(h):
+        l = px[0, y]
+        r = px[w - 1, y]
+        br = (l[0] + r[0]) // 2
+        bg = (l[1] + r[1]) // 2
+        bb = (l[2] + r[2]) // 2
         for x in range(w):
-            r, g, b, a = px[x, y]
-            if r >= 250 and g >= 250 and b >= 250:
+            pr, pg, pb, pa = px[x, y]
+            if pr >= 250 and pg >= 250 and pb >= 250:
+                px[x, y] = (255, 255, 255, 0)
+            elif abs(pr - br) <= tol and abs(pg - bg) <= tol and abs(pb - bb) <= tol:
                 px[x, y] = (255, 255, 255, 0)
     bbox = im.getbbox()
     if not bbox:
