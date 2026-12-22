@@ -7,6 +7,7 @@ import com.ptc.pfc.pfcAssembly.*;
 import com.ptc.pfc.pfcModelItem.*;
 import com.ptc.pfc.pfcComponentFeat.*;
 import com.ptc.pfc.pfcBase.*;
+import com.ptc.pfc.pfcSolid.*;
 import java.io.File;
 
 /**
@@ -27,6 +28,61 @@ import java.io.File;
  */
 public class CreoExport {
   static int fails = 0;
+
+  static void regenAndDisplay(Session s, Model m, String tag) {
+    if (m instanceof com.ptc.pfc.pfcSolid.Solid) {
+      com.ptc.pfc.pfcSolid.Solid sol = (com.ptc.pfc.pfcSolid.Solid) m;
+      try { System.out.println("  currentmodel=" + s.GetCurrentModel().GetFileName() + " (" + tag + ")"); }
+      catch (Throwable sc) { System.out.println("  currentmodel warn (" + tag + "): " + sc); }
+      try {
+        sol.Regenerate(pfcSolid.RegenInstructions_Create(true, false, null));
+        System.out.println("  regen ok (" + tag + ") modified=" + sol.GetIsModified());
+      } catch (Throwable rg) { System.out.println("  REGEN FAIL (" + tag + "): " + rg); }
+      try {
+        System.out.println("  features=" + sol.ListItems(ModelItemType.ITEM_FEATURE).getarraysize()
+            + " solidgeom=" + sol.ListItems(ModelItemType.ITEM_SOLID_GEOMETRY).getarraysize()
+            + " surfaces=" + sol.ListItems(ModelItemType.ITEM_SURFACE).getarraysize()
+            + " bodies=" + sol.ListItems(ModelItemType.ITEM_BODY).getarraysize());
+      } catch (Throwable fe) { System.out.println("  feature count warn: " + fe); }
+      try {
+        com.ptc.pfc.pfcSolid.SolidBody b = sol.GetDefaultBody();
+        System.out.println("  body=" + b.GetName() + " construction=" + b.IsConstruction()
+            + " surfaces=" + b.ListSurfaces().getarraysize()
+            + " mass=" + b.GetMassProperty("STANDARD").GetMass()
+            + " volume=" + b.GetMassProperty("STANDARD").GetVolume());
+      } catch (Throwable be) { System.out.println("  body warn: " + be); }
+      try {
+        com.ptc.pfc.pfcModelItem.ModelItems bs = sol.ListItems(ModelItemType.ITEM_BODY);
+        for (int i = 0; i < bs.getarraysize(); i++) {
+          com.ptc.pfc.pfcSolid.SolidBody b = (com.ptc.pfc.pfcSolid.SolidBody) bs.get(i);
+          int fcnt = b.GetFeatures() == null ? -1 : b.GetFeatures().getarraysize();
+          System.out.println("  bodyitem" + i + " name=" + b.GetName() + " surfaces=" + b.ListSurfaces().getarraysize()
+              + " features=" + fcnt + " construction=" + b.IsConstruction());
+        }
+        StringBuilder sgi = new StringBuilder();
+        com.ptc.pfc.pfcModelItem.ModelItems sg = sol.ListItems(ModelItemType.ITEM_SOLID_GEOMETRY);
+        for (int i = 0; i < sg.getarraysize(); i++) sgi.append(((com.ptc.pfc.pfcModelItem.ModelItem) sg.get(i)).GetName()).append(' ');
+        System.out.println("  solidgeomitems: " + sgi);
+      } catch (Throwable bb) { System.out.println("  bodylist warn: " + bb); }
+      try {
+        System.out.println("  simprep active=" + sol.GetActiveSimpRep().GetName()
+            + " geomrep=" + sol.GetGeomRep().GetName() + " graphicsrep=" + sol.GetGraphicsRep().GetName());
+      } catch (Throwable sr) { System.out.println("  simprep warn: " + sr); }
+      try {
+        com.ptc.pfc.pfcModelItem.ModelItems fis = sol.ListItems(ModelItemType.ITEM_FEATURE);
+        StringBuilder fsb = new StringBuilder();
+        for (int i = 0; i < fis.getarraysize(); i++) {
+          com.ptc.pfc.pfcFeature.Feature ft = (com.ptc.pfc.pfcFeature.Feature) fis.get(i);
+          fsb.append(ft.GetName()).append('/').append(ft.GetFeatType().getValue()).append(' ');
+        }
+        System.out.println("  featlist: " + fsb);
+      } catch (Throwable fe2) { System.out.println("  featlist warn: " + fe2); }
+    } else {
+      System.out.println("  regen skip (not Solid): " + tag);
+    }
+    try { m.Display(); System.out.println("  display ok (" + tag + ")"); }
+    catch (Throwable dx) { System.out.println("  display warn (" + tag + "): " + dx); }
+  }
 
   public static void main(String[] a) {
     String fmt = (a.length > 0 ? a[0] : "step").toLowerCase();
@@ -129,7 +185,6 @@ public class CreoExport {
           if (state.isEmpty() || state.equals("base")) {
             if (m instanceof Assembly) {
               try { ((Assembly) m).UnExplode(); } catch (Throwable ue) { System.out.println("  unexplode warn (vrml base): " + ue); }
-              try { m.Display(); } catch (Throwable dx0) { System.out.println("  display warn (vrml base): " + dx0); }
             }
           } else {
             try {
@@ -171,6 +226,7 @@ public class CreoExport {
             System.out.println("#STATE " + safe + " = " + state);
             sub = sd.getPath() + File.separator;
           }
+          regenAndDisplay(s, m, "vrml " + (state.isEmpty() ? "base" : state));
           m.Export("", pfcModel.VRMLModelExportInstructions_Create(sub));
           listExt(sub, ".wrl");
         }
