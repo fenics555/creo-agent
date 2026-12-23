@@ -44,7 +44,8 @@ public class CreoRender {
       log("cwd=" + s.GetCurrentDirectory());
       // Закраска + скрытые аннотации/оси/плоскости (слово владельца 22.12.2026: «закрашенные + скрытые по умолчанию слои»).
       String[][] cfgs = {
-        {"display", "shaded"},
+        {"display", "shade"},
+        {"display", "SHADED_WITH_EDGES"},
         {"shade_with", "edges"},
         {"display_annotations", "no"},
         {"display_notes", "no"},
@@ -117,6 +118,11 @@ public class CreoRender {
       try { m.Display(); log("display ok"); } catch (Throwable de) { log("DISPLAY FAIL: " + de); }
       try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
       Window win = s.GetCurrentWindow();
+      try {
+        Window mw = s.GetModelWindow(m);
+        if (mw != null) { s.SetCurrentWindow(mw); win = mw; }
+        if (win != null) { try { win.Activate(); } catch (Throwable ae) { log("activate warn: " + ae); } win.Refresh(); }
+      } catch (Throwable we) { log("window ctx warn: " + we); }
       log("window=" + (win == null ? "null" : (win.GetId() + " " + win.GetWidth() + "x" + win.GetHeight())));
       // ВАРИАНТ A (слово владельца 22.12.2026): сохранённый вид JPEG -> KATALOG -> DEFAULT.
       try {
@@ -181,16 +187,16 @@ public class CreoRender {
 
       boolean isAsm = m instanceof com.ptc.pfc.pfcAssembly.Assembly;
       if (!isAsm) {
-        fails += render(s, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
+        fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
       } else {
         Assembly asm = (Assembly) m;
         if (mode.equals("base") || mode.equals("both")) {
           try { asm.UnExplode(); log("unexplode ok"); } catch (Throwable ue) { log("unexplode warn: " + ue); }
-          fails += render(s, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
+          fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
         }
         if (mode.equals("exploded") || mode.equals("both")) {
           try { asm.Explode(); log("explode ok"); } catch (Throwable ee) { log("explode warn: " + ee); }
-          fails += render(s, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
+          fails += render(s, win, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
         }
       }
       try { c.Disconnect(10); } catch (Throwable de) { log("disconnect warn: " + de); }
@@ -202,14 +208,14 @@ public class CreoRender {
     System.exit(fails == 0 ? 0 : 1);
   }
 
-  static boolean render(Session s, String path, double W, double H) {
+  static boolean render(Session s, Window win, String path, double W, double H) {
     try {
       // Дока CREO13: TIFFImageExportInstructions_Create(double ImageWidth, double ImageHeight) — ПОРЯДОК (W,H), единицы — ДЮЙМЫ.
       RasterImageExportInstructions ins = pfcWindow.TIFFImageExportInstructions_Create(W, H);
       try { ins.SetDotsPerInch(DotsPerInch.RASTERDPI_600); } catch (Throwable e) { log("  dpi warn: " + e); }
       try { ins.SetImageDepth(RasterDepth.RASTERDEPTH_24); } catch (Throwable e) { log("  depth warn: " + e); }
       try { ins.SetImageWidth(W); ins.SetImageHeight(H); } catch (Throwable e) { log("  size warn: " + e); }
-      s.ExportCurrentRasterImage(path, ins);
+      if (win != null) { win.ExportRasterImage(path, ins); } else { s.ExportCurrentRasterImage(path, ins); }
       File f = new File(path);
       log("  OK " + f.getName() + " " + f.length() + " bytes");
       return f.length() > 0;
