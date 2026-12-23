@@ -68,7 +68,9 @@ def pult_site_ok():
 def main():
     dry = "--dry-run" in sys.argv
     cfg = json.load(open(CFG, encoding="utf-8"))
-    old = cfg["token"]
+    tf = cfg.get("token_file") or ""
+    tf = os.path.join(BASE, tf) if not os.path.isabs(tf) else tf
+    old = open(tf, encoding="utf-8").read().strip() if tf and os.path.isfile(tf) else cfg.get("token", "")
     site = cfg["site_url"]
     text = open(SNIP, encoding="utf-8").read()
     m = re.search(r"define\('STEKLO3D_SYNC_TOKEN',\s*'([^']+)'\)", text)
@@ -90,18 +92,21 @@ def main():
         log("ОТКАТ: push не удался (%s) — сниппет восстановлен" % res.get("error"))
         return 1
     log("push ok id=%s route=%s" % (res.get("id"), res.get("route")))
-    cfg["token"] = new
-    tmp = CFG + ".tmp"
-    open(tmp, "w", encoding="utf-8").write(json.dumps(cfg, ensure_ascii=False, indent=1) + "\n")
-    os.replace(tmp, CFG)
-    log("конфиг обновлён (бэкап .bak_%s)" % TS)
+    if not (tf and os.path.isdir(os.path.dirname(tf))):
+        log("СТОП: не найден token_file в конфиге")
+        return 1
+    shutil.copy2(tf, tf + ".bak_" + TS)
+    tmp = tf + ".tmp"
+    open(tmp, "w", encoding="utf-8").write(new)
+    os.replace(tmp, tf)
+    log("файл токена обновлён (бэкап .bak_%s)" % TS)
     ok, st = pult_site_ok()
     if not ok:
         # откат: вернуть старый токен на сайт новым, затем конфиг
         back = push_snippet(site, new, text, API_NAME, API_ID)
-        cfg["token"] = old
-        open(tmp, "w", encoding="utf-8").write(json.dumps(cfg, ensure_ascii=False, indent=1) + "\n")
-        os.replace(tmp, CFG)
+        tmp = tf + ".tmp"
+        open(tmp, "w", encoding="utf-8").write(old)
+        os.replace(tmp, tf)
         open(SNIP, "w", encoding="utf-8", newline="").write(text)
         log("ОТКАТ: сайт не подтвердил новый токен (%s); push_back=%s" % (st.get("error"), back.get("error")))
         return 1
