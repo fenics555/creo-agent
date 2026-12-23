@@ -42,11 +42,18 @@ public class CreoRender {
       AsyncConnection c = pfcAsyncConnection.AsyncConnection_Connect(null, null, null, 60);
       Session s = c.GetSession();
       log("cwd=" + s.GetCurrentDirectory());
-      // Закраска + скрытые аннотации/оси/плоскости (слово владельца 22.12.2026: «закрашенные + скрытые по умолчанию слои»).
-      String[][] cfgs = {
-        {"display", "shade"},
-        {"display", "SHADED_WITH_EDGES"},
-        {"shade_with", "edges"},
+      String cfgFile = System.getenv("CREO_CFG");
+      if (cfgFile != null && !cfgFile.trim().isEmpty()) {
+        try { s.LoadConfigFile(cfgFile); log("cfgfile loaded: " + cfgFile); }
+        catch (Throwable ce) { log("cfgfile FAIL: " + ce); }
+        try { log("shade_with now = " + s.GetConfigOption("shade_with")); log("display now = " + s.GetConfigOption("display")); } catch (Throwable ge) { }
+      }
+      // Закраска + скрытые аннотации/оси/плоскости (слово владельца 22.12.2026).
+      // display НЕ переопределяем, если не задан CREO_DISPLAY: стиль может прийти из config.pro при старте Creo.
+      String dispOpt = System.getenv("CREO_DISPLAY");
+      java.util.ArrayList<String[]> cfgL = new java.util.ArrayList<String[]>();
+      if (dispOpt != null && !dispOpt.trim().isEmpty()) cfgL.add(new String[]{"display", dispOpt});
+      String[][] tail = {
         {"display_annotations", "no"},
         {"display_notes", "no"},
         {"display_axes", "no"},
@@ -55,7 +62,8 @@ public class CreoRender {
         {"display_cos", "no"},
         {"datum_display", "no"}
       };
-      for (String[] kv : cfgs) {
+      for (String[] kv : tail) cfgL.add(kv);
+      for (String[] kv : cfgL) {
         try { s.SetConfigOption(kv[0], kv[1]); log("cfg " + kv[0] + "=" + kv[1]); }
         catch (Throwable ce) { log("cfg " + kv[0] + " warn: " + ce); }
       }
@@ -216,6 +224,19 @@ public class CreoRender {
       try { ins.SetImageDepth(RasterDepth.RASTERDEPTH_24); } catch (Throwable e) { log("  depth warn: " + e); }
       try { ins.SetImageWidth(W); ins.SetImageHeight(H); } catch (Throwable e) { log("  size warn: " + e); }
       if (win != null) { win.ExportRasterImage(path, ins); } else { s.ExportCurrentRasterImage(path, ins); }
+      if (System.getenv("CREO_LINES") != null) {
+        try {
+          String back = System.getenv("CREO_DISPLAY");
+          if (back == null || back.trim().isEmpty()) back = "shade";
+          s.SetConfigOption("display", "HIDDENLINE");
+          try { s.FlushCurrentWindow(); } catch (Throwable fe) { }
+          String lp = path.replace(".tif", "-lines.tif");
+          if (win != null) { win.ExportRasterImage(lp, ins); } else { s.ExportCurrentRasterImage(lp, ins); }
+          s.SetConfigOption("display", back);
+          try { s.FlushCurrentWindow(); } catch (Throwable fe) { }
+          log("  OK lines " + new File(lp).getName() + " " + new File(lp).length());
+        } catch (Throwable le) { log("  lines FAIL: " + le); }
+      }
       File f = new File(path);
       log("  OK " + f.getName() + " " + f.length() + " bytes");
       return f.length() > 0;
