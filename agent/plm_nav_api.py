@@ -1089,6 +1089,13 @@ def handle_get(handler, p, qs):
         _BR.emit("GET /api/plm/logs", okp, "qs=%s" % dict(qs),
                  int((time.time() - t0) * 1000), sublayer="bridge_api")
         return okp
+    if p == "/api/plm/update/status":
+        # P24: dry-run обновления — явный прокси на 8767 (по образцу /api/plm/logs)
+        t0 = time.time()
+        okp = _proxy(handler, p, qs)
+        _BR.emit("GET /api/plm/update/status", okp, "qs=%s" % dict(qs),
+                 int((time.time() - t0) * 1000), sublayer="bridge_api")
+        return okp
     if p.startswith("/api/plm/") and not p.startswith("/api/plm/preview/"):
         if _proxy(handler, p, qs):
             return True
@@ -1264,6 +1271,13 @@ def handle_post(handler, p, body):
         if _proxy(handler, p, None, data, "POST"):
             return True
         return auth.json_response(handler, {"error": "нет такого PLM-пути"}, 404)
+    if p == "/api/plm/update/apply":
+        # P24: apply обновления — явный прокси POST на 8767 (мост ничего не выполняет сам)
+        t0 = time.time()
+        if _proxy(handler, p, None, data, "POST"):
+            _BR.emit("POST /api/plm/update/apply", True, "note=%s" % data.get("note"),
+                     int((time.time() - t0) * 1000), sublayer="bridge_api")
+            return True
     # Сквозной прокси POST: ручки, которых нет у навигатора (rules*, analog/index/*, tk),
     # идут на plm_http (8767); локальные ручки реестра — без изменений.
     if p.startswith("/api/plm/") and _proxy(handler, p, None, data, "POST"):
