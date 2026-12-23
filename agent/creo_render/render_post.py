@@ -7,7 +7,7 @@ usage:
 Правила: SKILL_creo_jlink_raster_render.md §7; паспорт — SKILL_prog_3d_viewer_edges.md §16.
 """
 import sys
-from PIL import Image
+from PIL import Image, ImageFilter
 
 SIZE = 940
 MARGIN = 36
@@ -18,43 +18,37 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     im = Image.open(src).convert("RGBA")
     w, h = im.size
     px = im.load()
-    # Фон окна Creo — вертикальный градиент (например, (0,92,154) → (0,17,49)):
-    # белый ключинг не годится, берём цвет кромки строки (среднее левого/правого краёв).
-    tol = 30
-    # Фон окна Creo — градиент по строкам. Снимаем ТОЛЬКО фоновую компоненту, связанную с рамкой
-    # (flood fill от краёв): закрашенные поверхности модели тёмного цвета внутри НЕ вырезаются.
-    rowbg = []
+    # Фон окна Creo — вертикальный градиент (например, (0,92,154) → (0,17,49)).
+    # Ключим по расстоянию до цветовой линии градиента: убирает и «запертый» фон в полостях,
+    # не оставляя рваных краёв; кромка сглаживается (замер 23.12.2026).
+    def avg(pts):
+        rr = gg = bb2 = 0
+        for xx, yy in pts:
+            cc = px[xx, yy]
+            rr += cc[0]
+            gg += cc[1]
+            bb2 += cc[2]
+        n = len(pts)
+        return rr / n, gg / n, bb2 / n
+
+    top = avg([(x, 1) for x in range(0, w, max(1, w // 20))])
+    bot = avg([(x, h - 2) for x in range(0, w, max(1, w // 20))])
+    dr = [bot[i] - top[i] for i in range(3)]
+    dd = sum(v * v for v in dr) or 1.0
+    tol = 40
     for y in range(h):
-        l = px[0, y]
-        r = px[w - 1, y]
-        rowbg.append(((l[0] + r[0]) // 2, (l[1] + r[1]) // 2, (l[2] + r[2]) // 2))
-    from collections import deque
-    seen = bytearray(w * h)
-    dq = deque()
-    for x in range(w):
-        dq.append((x, 0)); dq.append((x, h - 1))
-    for y in range(h):
-        dq.append((0, y)); dq.append((w - 1, y))
-    while dq:
-        x, y = dq.popleft()
-        i = y * w + x
-        if seen[i]:
-            continue
-        seen[i] = 1
-        pr, pg, pb, pa = px[x, y]
-        br, bg, bb = rowbg[y]
-        near = abs(pr - br) <= tol and abs(pg - bg) <= tol and abs(pb - bb) <= tol
-        if not near and not (pr >= 250 and pg >= 250 and pb >= 250):
-            continue
-        px[x, y] = (255, 255, 255, 0)
-        if x > 0 and not seen[i - 1]:
-            dq.append((x - 1, y))
-        if x < w - 1 and not seen[i + 1]:
-            dq.append((x + 1, y))
-        if y > 0 and not seen[i - w]:
-            dq.append((x, y - 1))
-        if y < h - 1 and not seen[i + w]:
-            dq.append((x, y + 1))
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if r >= 250 and g >= 250 and b >= 250:
+                px[x, y] = (255, 255, 255, 0)
+                continue
+            t = ((r - top[0]) * dr[0] + (g - top[1]) * dr[1] + (b - top[2]) * dr[2]) / dd
+            t = 0.0 if t < 0 else (1.0 if t > 1 else t)
+            er, eg, eb = top[0] + dr[0] * t, top[1] + dr[1] * t, top[2] + dr[2] * t
+            d = ((r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2) ** 0.5
+            if d <= tol:
+                px[x, y] = (255, 255, 255, 0)
+    im.putalpha(im.getchannel("A").filter(ImageFilter.GaussianBlur(0.4)))
     bbox = im.getbbox()
     if not bbox:
         raise SystemExit("пустой растр: " + src)
