@@ -39,17 +39,31 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     for y in range(h):
         for x in range(w):
             r, g, b, a = px[x, y]
-            if r >= 250 and g >= 250 and b >= 250:
-                px[x, y] = (255, 255, 255, 0)
-                continue
             t = ((r - top[0]) * dr[0] + (g - top[1]) * dr[1] + (b - top[2]) * dr[2]) / dd
             t = 0.0 if t < 0 else (1.0 if t > 1 else t)
             er, eg, eb = top[0] + dr[0] * t, top[1] + dr[1] * t, top[2] + dr[2] * t
             d = ((r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2) ** 0.5
-            if d <= tol:
+            if d <= tol and (b - r) >= 15:
                 px[x, y] = (255, 255, 255, 0)
+            elif d <= tol * 1.7 and a and (b - r) >= 10:
+                px[x, y] = (r, g, b, max(0, int(a * 0.35)))
+    _rc = [0]
+    # Creo рисует рёбра светлыми: перекрашиваем в тон завода (тонкие тёмные)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a > 16 and r > 200 and g > 200 and b > 200:
+                px[x, y] = (45, 48, 55, a)
+                _rc[0] += 1
+    # Прозрачные пиксели делаем тёмными: иначе LANCZOS подмешивает белый фон в кромку (белый ореол)
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                px[x, y] = (60, 64, 72, 0)
+    print("recolor done", _rc[0])
     im.putalpha(im.getchannel("A").filter(ImageFilter.GaussianBlur(0.4)))
-    bbox = im.getbbox()
+    bbox = im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
     if not bbox:
         raise SystemExit("пустой растр: " + src)
     obj = im.crop(bbox)
@@ -58,7 +72,7 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     k = min(limit / float(ow), limit / float(oh))
     nw, nh = max(1, int(round(ow * k))), max(1, int(round(oh * k)))
     obj = obj.resize((nw, nh), Image.LANCZOS)
-    canvas = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+    canvas = Image.new("RGBA", (size, size), (60, 64, 72, 0))
     canvas.paste(obj, ((size - nw) // 2, (size - nh) // 2), obj)
     canvas.save(dst, "PNG", dpi=(1000, 1000), optimize=True)
     return {"src": src, "dst": dst, "src_size": [w, h], "object": [nw, nh],

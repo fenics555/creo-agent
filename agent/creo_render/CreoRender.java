@@ -29,8 +29,8 @@ public class CreoRender {
     String model = a[0];
     File outDir = new File(a[1]);
     String mode = a.length > 2 ? a[2] : "both";
-    double W = a.length > 3 ? Double.parseDouble(a[3]) : 940.0 / 600.0;
-    double H = a.length > 4 ? Double.parseDouble(a[4]) : 940.0 / 600.0;
+    double W = a.length > 3 ? Double.parseDouble(a[3]) : 1880.0 / 600.0;
+    double H = a.length > 4 ? Double.parseDouble(a[4]) : 1880.0 / 600.0;
     if (!outDir.isDirectory() && !outDir.mkdirs()) { log("ERR: outDir " + outDir); System.exit(2); }
     String out = outDir.getPath() + File.separator;
     String fname = new File(model).getName();
@@ -51,9 +51,11 @@ public class CreoRender {
       // Закраска + скрытые аннотации/оси/плоскости (слово владельца 22.12.2026).
       // display НЕ переопределяем, если не задан CREO_DISPLAY: стиль может прийти из config.pro при старте Creo.
       String dispOpt = System.getenv("CREO_DISPLAY");
+      if (dispOpt == null || dispOpt.trim().isEmpty()) dispOpt = "shadewithedges";
       java.util.ArrayList<String[]> cfgL = new java.util.ArrayList<String[]>();
       if (dispOpt != null && !dispOpt.trim().isEmpty()) cfgL.add(new String[]{"display", dispOpt});
       String[][] tail = {
+        {"shade_quality", "10"},
         {"display_annotations", "no"},
         {"display_notes", "no"},
         {"display_axes", "no"},
@@ -124,6 +126,13 @@ public class CreoRender {
         if (!ok0) log("view=не найдено (остаётся текущая камера)");
       } catch (Throwable ve) { log("VIEWPRE FAIL: " + ve); }
       try { m.Display(); log("display ok"); } catch (Throwable de) { log("DISPLAY FAIL: " + de); }
+      String macro = System.getenv("CREO_MACRO");
+      if (macro == null || macro.trim().isEmpty()) macro = "~ Command `ProCmdEnvShadedEdges` 1;";
+      if (macro != null && macro.trim().equalsIgnoreCase("none")) macro = null;
+      if (macro != null && !macro.trim().isEmpty()) {
+        try { s.RunMacro(macro); log("macro ok: " + macro); Thread.sleep(800); }
+        catch (Throwable me) { log("MACRO FAIL: " + me); }
+      }
       try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
       Window win = s.GetCurrentWindow();
       try {
@@ -200,10 +209,27 @@ public class CreoRender {
         Assembly asm = (Assembly) m;
         if (mode.equals("base") || mode.equals("both")) {
           try { asm.UnExplode(); log("unexplode ok"); } catch (Throwable ue) { log("unexplode warn: " + ue); }
+          try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); }
+          try { com.ptc.pfc.pfcWindow.Window w2 = s.GetCurrentWindow(); com.ptc.pfc.pfcBase.ScreenTransform stx = w2.GetScreenTransform(); stx.SetPanX(0.0); stx.SetPanY(0.0); stx.SetZoom(1.0); w2.SetScreenTransform(stx); w2.Repaint(); log("screen reset"); } catch (Throwable se2) { log("screen warn: " + se2); }
           fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
         }
         if (mode.equals("exploded") || mode.equals("both")) {
-          try { asm.Explode(); log("explode ok"); } catch (Throwable ee) { log("explode warn: " + ee); }
+          boolean stOk = false;
+          String wantState = System.getenv("CREO_STATE");
+          try {
+            com.ptc.pfc.pfcModelItem.ModelItems sts = m.ListItems(com.ptc.pfc.pfcModelItem.ModelItemType.ITEM_EXPLODED_STATE);
+            for (int i = 0; i < sts.getarraysize(); i++) {
+              com.ptc.pfc.pfcAssembly.ExplodedState st = (com.ptc.pfc.pfcAssembly.ExplodedState) sts.get(i);
+              String sn = "";
+              try { sn = st.GetName(); } catch (Throwable e) { continue; }
+              boolean want = (wantState != null && !wantState.trim().isEmpty()) ? sn.equalsIgnoreCase(wantState)
+                            : (sn.equalsIgnoreCase("R1") || sn.equalsIgnoreCase("RAZN"));
+              if (want) { st.Activate(); log("state=" + sn); stOk = true; break; }
+            }
+          } catch (Throwable se) { log("state warn: " + se); }
+          if (!stOk) { try { asm.Explode(); log("explode ok"); } catch (Throwable ee) { log("explode warn: " + ee); } }
+          try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); }
+          try { com.ptc.pfc.pfcWindow.Window w2 = s.GetCurrentWindow(); com.ptc.pfc.pfcBase.ScreenTransform stx = w2.GetScreenTransform(); stx.SetPanX(0.0); stx.SetPanY(0.0); stx.SetZoom(1.0); w2.SetScreenTransform(stx); w2.Repaint(); log("screen reset"); } catch (Throwable se2) { log("screen warn: " + se2); }
           fails += render(s, win, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
         }
       }
