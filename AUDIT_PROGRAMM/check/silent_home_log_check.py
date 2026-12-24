@@ -163,6 +163,9 @@ def main(argv=None) -> int:
         lines.append("SILENT_HOME_LOG: %d находок в %d файлах (CRITICAL=%d)"
                      % (len(findings), len(files), crit))
         lines.append("ЗОНЫ: " + " ".join("%s=%d" % (z, zones[z]) for z in ZONES))
+        if zones.get("archive"):
+            lines.append("ARCHIVE: %d находок — резервные копии/устаревшее, не долг"
+                         % zones["archive"])
         lines.append("CRITICAL: prod=%d, tests=%d (понижено), archive=%d, dev=%d"
                      % (czones["prod"], czones["tests"], czones["archive"], czones["dev"]))
         out = "\n".join(lines)

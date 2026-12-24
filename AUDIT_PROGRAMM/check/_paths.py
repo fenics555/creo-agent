@@ -51,4 +51,6 @@ def classify_path(path) -> str:
     for i in range(len(parts) - 2):
         if parts[i] == "tools" and parts[i + 1] == "agent" and parts[i + 2] == "dev":
             return "dev"
+    if name.startswith("diag") or name in ("plan_run_tools.py", "tool_contract.py", "self_diag.py"):
+        return "dev"
     return "prod"

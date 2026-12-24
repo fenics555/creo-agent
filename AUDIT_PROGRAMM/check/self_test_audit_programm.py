@@ -240,6 +240,8 @@ def main() -> int:
         r"D:\AI\tmp\log\urn\x.py": "temp",
         r"D:\AI\tools\agent\.venv\lib\x.py": "vendor",
         r"D:\AI\tools\agent\creo_render\CreoRender.java": "prod",
+        r"D:\AI\tools\agent\diag_report.py": "dev",
+        r"D:\AI\tools\agent\creo_export\creo_export_api.py": "prod",
     }
     zbad = [k for k, v in zcases.items() if classify_path(k) != v]
     rows.append(("zones classify", "OK", "%d/%d" % (len(zcases) - len(zbad), len(zcases)),
