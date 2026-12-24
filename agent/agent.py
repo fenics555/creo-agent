@@ -34,6 +34,11 @@ def read_kb_roots():
 if __name__ == "__main__":
     import atexit
     import sys as _sys
+    try:
+        import home_log as _home_log
+        _home_log.install_hooks()
+    except Exception:
+        pass
     _PID = os.getpid()
     log("=== старт АГЕНТ %s на %s ===" % (settings.AGENT_VERSION, socket.gethostname()))
     import users as _users

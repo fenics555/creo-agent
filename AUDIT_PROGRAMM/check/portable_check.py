@@ -160,7 +160,7 @@ def main(argv):
     os.makedirs(URN, exist_ok=True)
     if os.path.exists(dst):
         shutil.rmtree(dst, ignore_errors=True)
-    shutil.copytree(src, dst)
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git"))
     removed = clean_pyc(dst)
     say("[ok] копия в урну: %s (убрано pyc: %d)" % (dst, removed))
     eng_copy = os.path.join(dst, os.path.basename(engine))

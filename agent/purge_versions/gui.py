@@ -24,6 +24,20 @@ except ImportError:
     def preview(root, keep, creo_mode): return {"groups": [], "singles": []}
     def execute(root, keep, creo_mode, backup_dir): return {}
 
+try:
+    import home_log as _hl
+except Exception:
+    _hl = None
+
+
+def _warn(ev, e):
+    if _hl is not None:
+        try:
+            _hl.emit("SYS", "WARN", "purge_versions", ev, str(e), err_kind="RUNTIME")
+        except Exception:
+            pass
+
+
 SETTINGS_FILE = Path(__file__).resolve().parent / "settings" / "settings.json"   # манифест п.19: настройки в settings\ (было в папке программы — файла там не было)
 LOG_FILE = Path(r"D:\AI\tmp\log\purge_versions\purge.log")
 LAST_PURGE_FILE = Path(r"D:\AI\tmp\log\purge_versions\last_purge.json")
@@ -46,7 +60,8 @@ class PurgeGUI:
         if SETTINGS_FILE.exists():
             try:
                 return json.loads(SETTINGS_FILE.read_text(encoding='utf-8'))
-            except: pass
+            except (OSError, ValueError) as e:
+                _warn("settings_load", e)
         return {"root": "", "keep": 1, "creo_mode": False, "backup_dir": "", "history": []}
 
     def save_settings(self):

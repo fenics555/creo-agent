@@ -65,7 +65,7 @@ def tool_fs_edit(path, old, new):
                 s = f.read()
             if s and '\\ufffd' not in s:
                 break
-        except:
+        except (OSError, UnicodeDecodeError):
             continue
     
     if s is None:
@@ -161,7 +161,7 @@ def tool_fs_edit(path, old, new):
                 s = f.read()
             if s and '\ufffd' not in s:
                 break
-        except:
+        except (OSError, UnicodeDecodeError):
             continue
     
     if s is None:

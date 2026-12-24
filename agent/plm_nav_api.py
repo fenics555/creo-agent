@@ -960,7 +960,7 @@ def worker_run(apply=False, phases=None, batch=200):
     t = threading.Thread(target=_run, daemon=True, name="plm-nav-worker")
     _RUN["worker"] = t
     t.start()
-    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases), run_id=rid)
+    _home("PLM", "ACTION", "db_worker", "apply=%s phases=%s" % (apply, phases))
     return {"ok": True, "msg": "db_worker запущен", "apply": bool(apply)}
 
 

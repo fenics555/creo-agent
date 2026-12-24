@@ -18,6 +18,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -364,6 +365,63 @@ def gate(since, program, layer=None):
     out["ok"] = out["errors"] == 0 and out["traceback"] == 0
     out["samples"] = out["samples"][:10]
     return out
+
+
+_HOOKS_INSTALLED = False
+_HOOK_LOCAL = threading.local()
+
+
+def _fmt_exc(exc_type, exc, tb):
+    try:
+        return "".join(traceback.format_exception(exc_type, exc, tb))
+    except Exception:
+        return "%s: %s" % (getattr(exc_type, "__name__", "?"), exc)
+
+
+def _excepthook(exc_type, exc, tb):
+    """Необработанное в главном потоке -> home_log (SYS/ERROR/RUNTIME); stderr сохраняется."""
+    if issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+        sys.__excepthook__(exc_type, exc, tb)
+        return
+    if not getattr(_HOOK_LOCAL, "busy", False):
+        _HOOK_LOCAL.busy = True   # защита от рекурсии (emit сам может упасть)
+        try:
+            emit("SYS", "ERROR", "agent", "excepthook", _fmt_exc(exc_type, exc, tb), err_kind="RUNTIME")
+        except Exception:
+            pass
+        finally:
+            _HOOK_LOCAL.busy = False
+    sys.__excepthook__(exc_type, exc, tb)
+
+
+def _thread_excepthook(args):
+    """Необработанное в фоновом потоке -> home_log (SYS/ERROR/RUNTIME); stderr сохраняется."""
+    et = getattr(args, "exc_type", None)
+    if et is not None and issubclass(et, (KeyboardInterrupt, SystemExit)):
+        return
+    if not getattr(_HOOK_LOCAL, "busy", False):
+        _HOOK_LOCAL.busy = True
+        try:
+            th = getattr(args, "thread", None)
+            emit("SYS", "ERROR", "agent", "thread_excepthook",
+                 _fmt_exc(et, getattr(args, "exc_value", None), getattr(args, "exc_traceback", None)),
+                 err_kind="RUNTIME", thread=(getattr(th, "name", "") if th else ""))
+        except Exception:
+            pass
+        finally:
+            _HOOK_LOCAL.busy = False
+    threading.__excepthook__(args)
+
+
+def install_hooks():
+    """Поставить sys/threading excepthook: ошибки -> home_log, вывод в stderr сохраняется."""
+    global _HOOKS_INSTALLED
+    if _HOOKS_INSTALLED:
+        return
+    _HOOKS_INSTALLED = True
+    sys.excepthook = _excepthook
+    if hasattr(threading, "excepthook"):
+        threading.excepthook = _thread_excepthook
 
 
 def main():

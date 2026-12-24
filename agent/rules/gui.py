@@ -9,6 +9,7 @@
 """
 import io
 import sys
+import time
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -18,7 +19,12 @@ sys.path.insert(0, str(_HERE.parent))
 import tkinter as tk                       # noqa: E402
 from tkinter import messagebox            # noqa: E402
 import rules_engine as RE                  # noqa: E402
-import ui_common as U                      # noqa: E402
+import ui_common as U  # noqa: E402
+try:
+    import home_log as _hl
+    _hl.install_hooks()
+except Exception:
+    pass
 
 
 class App:

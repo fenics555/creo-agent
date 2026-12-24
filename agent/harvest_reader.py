@@ -152,7 +152,7 @@ def get_registry_entries(root_filter=None):
                 # Нам нужно mtime pdf для entry
                 try:
                     pdf_mtime = Path(pdf_path_found).stat().st_mtime
-                except:
+                except OSError:
                     pdf_mtime = 0
             
             entries.append({

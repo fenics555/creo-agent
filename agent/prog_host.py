@@ -15,6 +15,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+try:
+    import home_log as _home_log
+    _home_log.install_hooks()
+except Exception:
+    pass
+
 
 def _adapter_path(pid):
     d = HERE / pid

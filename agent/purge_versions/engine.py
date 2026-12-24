@@ -1,5 +1,24 @@
 import os, sys, argparse, shutil, json, time, datetime, re, subprocess
 from pathlib import Path
+
+# home_log — единый журнал дома: ошибки блокировки/путей видны, а не проглочены
+try:
+    _AG = str(Path(__file__).resolve().parents[1])
+    if _AG not in sys.path:
+        sys.path.insert(0, _AG)
+    import home_log as _hl
+except Exception:
+    _hl = None
+
+
+def _warn(ev, e):
+    if _hl is not None:
+        try:
+            _hl.emit("SYS", "WARN", "purge_versions", ev, str(e), err_kind="RUNTIME")
+        except Exception:
+            pass
+
+
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 
 EXTS = {'.prt', '.asm', '.drw', '.frm', '.lay', '.sec'}
@@ -20,7 +39,8 @@ class Lock:
                     output = subprocess.check_output(["tasklist", "/FI", "PID eq %d" % p],
                                                      creationflags=CREATE).decode(errors='ignore')
                     if str(p) in output: return False, f"Locked by {p}"
-            except: pass
+            except Exception as e:
+                _warn("lock_acquire", e)
         self.p.write_text(str(os.getpid()))
         return True, None
     def rel(self):
@@ -28,7 +48,8 @@ class Lock:
             try:
                 if int(self.p.read_text().strip()) == os.getpid():
                     self.p.unlink()
-            except: pass
+            except Exception as e:
+                _warn("lock_rel", e)
 
 def get_groups(root):
     root = Path(root)
