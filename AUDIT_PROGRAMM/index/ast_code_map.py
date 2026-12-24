@@ -256,52 +256,79 @@ def diff_check(repo: Path, base_ref: str | None) -> dict[str, Any]:
     if rc != 0:
         return {"ok": False, "error": err.strip() or "git diff failed"}
 
-    changed_py: list[tuple[str, str]] = []
+    changed_py: list[tuple[str, str, str]] = []   # (status, old_rel, new_rel)
     for line in out.splitlines():
         parts = line.strip().split("\t")
-        if len(parts) >= 2 and parts[-1].endswith(".py"):
-            changed_py.append((parts[0], parts[-1]))
+        if len(parts) < 2:
+            continue
+        status = parts[0]
+        if status.startswith("R") and len(parts) >= 3:
+            old_rel, new_rel = parts[1], parts[2]
+        else:
+            old_rel = new_rel = parts[-1]
+        if not new_rel.endswith(".py"):
+            continue
+        changed_py.append((status, old_rel, new_rel))
 
     project_data = analyze_path(repo, repo)
     callers_index = project_data["callers_index"]
-    sig_changes: list[dict[str, Any]] = []
 
-    for status, rel_file in changed_py:
+    def _norm(p: str) -> str:
+        return p.replace("\\", "/")
+
+    changed_set = {_norm(n) for _, _, n in changed_py} | {_norm(o) for _, o, _ in changed_py}
+    sig_changes: list[dict[str, Any]] = []
+    deleted_with_callers: list[dict[str, Any]] = []
+    old_rev = base_ref or "HEAD"
+
+    for status, old_rel, new_rel in changed_py:
+        rc_old, old_src_txt, _ = run_git(repo, ["show", f"{old_rev}:{_norm(old_rel)}"])
+        old_sigs: dict[str, FuncInfo] = {}
+        if rc_old == 0:
+            old_an, _ = analyze_source(old_src_txt, old_rel)
+            old_sigs = {f.qualname: f for f in (old_an.functions if old_an else [])}
+
         if status.startswith("D"):
+            for qname, old_fn in old_sigs.items():
+                callers = callers_index.get(old_fn.name, [])
+                if callers:
+                    deleted_with_callers.append({
+                        "file": old_rel, "function": qname,
+                        "callers_count": len(callers), "callers": callers,
+                    })
             continue
-        new_path = repo / rel_file
+
+        new_path = repo / new_rel
         if not new_path.exists():
             continue
         new_src = new_path.read_text(encoding="utf-8-sig")
-        new_an, _ = analyze_source(new_src, rel_file)
+        new_an, _ = analyze_source(new_src, new_rel)
         new_sigs = {f.qualname: f for f in (new_an.functions if new_an else [])}
-
-        old_rev = base_ref or "HEAD"
-        rc_old, old_src, _ = run_git(repo, ["show", f"{old_rev}:{rel_file.replace(os.sep, '/')}"])
-        old_sigs: dict[str, FuncInfo] = {}
-        if rc_old == 0:
-            old_an, _ = analyze_source(old_src, rel_file)
-            old_sigs = {f.qualname: f for f in (old_an.functions if old_an else [])}
 
         for qname, new_fn in new_sigs.items():
             old_fn = old_sigs.get(qname)
             if old_fn and old_fn.signature != new_fn.signature:
                 callers = callers_index.get(new_fn.name, [])
+                callers_in_diff = [c for c in callers if _norm(c.split(":")[0]) in changed_set]
                 sig_changes.append({
-                    "file": rel_file,
+                    "file": new_rel,
                     "function": qname,
                     "line": new_fn.start_line,
                     "old_signature": old_fn.signature,
                     "new_signature": new_fn.signature,
                     "callers_count": len(callers),
+                    "callers_in_diff": callers_in_diff,
+                    "callers_changed": bool(callers_in_diff),
+                    "severity": "OK" if (callers_in_diff or not callers) else "CRITICAL",
                     "callers": callers,
                 })
 
     return {
         "ok": True,
         "repo": str(repo),
-        "changed_py_files": [f for _, f in changed_py],
+        "changed_py_files": [new for _, _, new in changed_py],
         "signature_changes": sig_changes,
+        "deleted_with_callers": deleted_with_callers,
     }
 
 
@@ -362,6 +389,7 @@ def main() -> int:
                 "line": fn.start_line,
                 "qualname": fn.qualname,
                 "signature": fn.signature,
+                "imports": data["imports"].get(fn.file, []),
                 "callers_known": callers,
                 "callees_known": sorted(set(fn.calls)),
                 "dynamic_unknown": fn.dynamic_calls,
@@ -373,7 +401,9 @@ def main() -> int:
             lines = [f"# AST GRAPH: {root} (matched={len(graph_items)})"]
             for it in graph_items:
                 lines.append(f"\n### [KNOWN] {it['file']}:{it['line']} {it['qualname']}{it['signature']}")
-                lines.append(f"  - Callers ({len(it['callers_known'])}): {', '.join(it['callers_known']) or 'none'}")
+                if it.get("imports"):
+                    lines.append(f"  - Imports: {', '.join(it['imports'][:15])}")
+                lines.append(f"  - Callers ({len(it['callers_known'])}, [ПРИБЛИЗИТЕЛЬНО] по короткому имени): {', '.join(it['callers_known']) or 'none'}")
                 lines.append(f"  - Callees: {', '.join(it['callees_known'][:15]) or 'none'}")
                 if it["io_ops"]:
                     lines.append(f"  - I/O & SQL: {', '.join(it['io_ops'])}")
@@ -394,14 +424,20 @@ def main() -> int:
                 print(f"ERROR: {res.get('error')}", file=sys.stderr)
                 return 2
             lines = [f"# AST DIFF-CHECK: {repo} (changed_py={len(res['changed_py_files'])})"]
-            if not res["signature_changes"]:
+            if not res["signature_changes"] and not res.get("deleted_with_callers"):
                 lines.append("Сигнатуры изменённых функций не менялись.")
             for sc in res["signature_changes"]:
+                sev = sc.get("severity", "?")
+                verdict = "CRITICAL: смена сигнатуры, Callers не обновлены" if sev == "CRITICAL" else "OK: Callers обновлены/нет"
                 lines.append(
-                    f"\n- [SIGNATURE CHANGED] {sc['file']}:{sc['line']} {sc['function']}\n"
+                    f"\n- [{sev}] {sc['file']}:{sc['line']} {sc['function']} — {verdict}\n"
                     f"  Было:  {sc['old_signature']}\n"
                     f"  Стало: {sc['new_signature']}\n"
-                    f"  Callers ({sc['callers_count']}): {', '.join(sc['callers']) or 'none'}"
+                    f"  Callers ({sc['callers_count']}), в diff: {len(sc.get('callers_in_diff', []))} — {', '.join(sc['callers']) or 'none'}"
+                )
+            for dd in res.get("deleted_with_callers", []):
+                lines.append(
+                    f"\n- [CRITICAL] УДАЛЕНА {dd['file']} {dd['function']} — живые Callers ({dd['callers_count']}): {', '.join(dd['callers'])}"
                 )
             text_out = "\n".join(lines)
 
