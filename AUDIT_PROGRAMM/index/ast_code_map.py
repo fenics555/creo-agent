@@ -340,12 +340,62 @@ def diff_check(repo: Path, base_ref: str | None) -> dict[str, Any]:
     }
 
 
+MD_REF_RE = re.compile(
+    r"(SKILL_[A-Za-z0-9_\-]+\.md|CULTURE_files\.md|AGENT_MAP\.md|AGENT_WORK_MAP\.md)"
+)
+MD_SKIP_DIRS = {"ИЗУЧЕНО", "archive"}
+
+
+def md_graph(root: Path, target: str = "") -> dict[str, Any]:
+    """Граф ссылок по Markdown: References / Referenced by / Orphans (SKILL_*.md без входящих ссылок)."""
+    root = root.resolve()
+    md_files: list[Path] = []
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and d not in MD_SKIP_DIRS]
+        for fname in sorted(files):
+            if fname.endswith(".md"):
+                md_files.append(Path(dirpath) / fname)
+
+    nodes = {p.name: str(p.relative_to(root)) for p in md_files}
+    references: dict[str, list[str]] = {}
+    referenced_by: dict[str, set[str]] = {}
+    for p in md_files:
+        rel = str(p.relative_to(root))
+        try:
+            txt = p.read_text(encoding="utf-8-sig", errors="replace")
+        except Exception:
+            continue
+        refs = sorted({r for r in MD_REF_RE.findall(txt) if r != p.name})
+        if refs:
+            references[rel] = refs
+        for r in refs:
+            referenced_by.setdefault(r, set()).add(rel)
+
+    orphans = sorted(nodes[n] for n in nodes if n.startswith("SKILL_") and n not in referenced_by)
+    filt = target.strip().lower()
+    if filt:
+        orphans = [o for o in orphans if filt in o.lower()]
+    items = [
+        {"file": rel, "references": refs}
+        for rel, refs in sorted(references.items())
+        if not filt or filt in rel.lower()
+    ]
+    return {
+        "root": str(root),
+        "md_files": len(md_files),
+        "orphans": orphans,
+        "referenced_by": {k: sorted(v) for k, v in sorted(referenced_by.items())},
+        "items": items,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="AST-картограф и анализатор связей Python (READ-ONLY)")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--skeleton", type=Path, help="Путь к файлу или папке для снятия AST-скелета")
     mode.add_argument("--graph", type=Path, help="Корень проекта для построения графа Callers/Callees")
     mode.add_argument("--diff-check", type=Path, help="Корень git-репозитория для реверс-чека сигнатур")
+    mode.add_argument("--md-graph", type=Path, help="Корень репозитория .md: References / Referenced by / Orphans")
     parser.add_argument("--target", type=str, default="", help="Фильтр по имени файла или функции в --graph")
     parser.add_argument("--base", type=str, default="", help="Базовый коммит/ветка для --diff-check")
     parser.add_argument("--json", action="store_true", help="Вывод в формате JSON")
@@ -417,6 +467,26 @@ def main() -> int:
                     lines.append(f"  - I/O & SQL: {', '.join(it['io_ops'])}")
                 if it["dynamic_unknown"]:
                     lines.append(f"  - [UNKNOWN] Dynamic: {', '.join(it['dynamic_unknown'])}")
+            text_out = "\n".join(lines)
+
+    elif args.md_graph:
+        root = args.md_graph.resolve()
+        if not root.exists():
+            print(f"ERROR: root not found: {root}", file=sys.stderr)
+            return 2
+        data = md_graph(root, args.target)
+        if args.json:
+            text_out = json.dumps(data, ensure_ascii=False, indent=2)
+        else:
+            lines = [f"# MD GRAPH: {root} (md_files={data['md_files']}, orphans={len(data['orphans'])})"]
+            lines.append(f"\n## Orphans ({len(data['orphans'])})")
+            for o in data["orphans"]:
+                lines.append(f"- {o}")
+            lines.append(f"\n## References ({len(data['items'])})")
+            for it in data["items"]:
+                lines.append(f"\n- {it['file']}")
+                for r in it["references"]:
+                    lines.append(f"    -> {r}")
             text_out = "\n".join(lines)
 
     else:

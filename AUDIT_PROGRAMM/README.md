@@ -29,6 +29,7 @@
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
 | js_balance.py | лёгкая проверка JS без node | `python js_balance.py` |
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
+| ruff_check.py | обёртка portable `ruff` (реальные ошибки: F, E722, W605; без стиля) | `python ruff_check.py [путь]` |
 | skills_check.py | регрессия шапок скиллов; **в планировщике** | `python skills_check.py` |
 | study_check.py | проверка инструмента конспекта | `python study_check.py` |
 | ui_check.py | регрессия витрины агента | `python ui_check.py` |
@@ -73,7 +74,13 @@
 |---|---|---|---|---|
 | navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
 | skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
-| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек изменённых сигнатур (`--skeleton`/`--graph`/`--diff-check`) | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` |
+| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`) | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` |
+
+## ruff\ — portable линтер (READ-ONLY)
+
+- `ruff\ruff.exe` — официальный portable-релиз `ruff` для Windows (x86_64-pc-windows-msvc, v0.17.8). **Бинарник (~27 МБ) в git не коммитится** — исключён `.gitignore`; скачивается при развёртывании: `https://github.com/astral-sh/ruff/releases/latest/download/ruff-x86_64-pc-windows-msvc.zip`.
+- `ruff\ruff.toml` — домашний конфиг: включены реальные ошибки `F` (Pyflakes), `E722` (голый `except`), `W605` (невалидные escape); отключена вкусовщина `E501`/`E402`/`E701`/`E702`.
+- `check\ruff_check.py` — обёртка (`_paths.py`, RC 0/1/2): `python ruff_check.py [<папка>]`, по умолчанию `AUDIT_PROGRAMM\check`. `0` — чисто; `1` — есть нарушения; `2` — нет ruff/цели.
 
 ## Живые связи (после переноса)
 - `.git\hooks\pre-push` → `AUDIT_PROGRAMM\check\bridge_check.py` (локальный хук, вне git).

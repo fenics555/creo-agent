@@ -58,3 +58,6 @@ plm_reader/
 llm_router/
 chrome_kilo_bridge/
 FENnotKVN/android/app/src/main/jni/hev-socks5-tunnel/
+
+# Portable ruff (x86_64, ~27 МБ) — скачивается отдельно, в git не идёт
+AUDIT_PROGRAMM/ruff/ruff.exe

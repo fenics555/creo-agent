@@ -1,0 +1,12 @@
+# ruff.toml — домашний конфиг ruff для AUDIT_PROGRAMM (UTF-8 без BOM).
+# Цель: ловить РЕАЛЬНЫЕ ошибки, без вкусовщины (длинные строки, порядок импортов и т.п.).
+
+target-version = "py39"
+line-length = 200
+
+[lint]
+select = ["F", "E722", "W605"]
+ignore = ["E501", "E402", "E701", "E702"]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
