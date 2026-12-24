@@ -26,3 +26,29 @@ def ensure_agent_on_path() -> Path:
     if p not in sys.path:
         sys.path.insert(0, p)
     return AGENT_DIR
+
+
+ZONES = ("vendor", "temp", "archive", "tests", "dev", "prod")
+
+
+def classify_path(path) -> str:
+    """Зона пути: vendor / temp / archive / tests / dev / prod (не уверен -> prod)."""
+    try:
+        parts = [p.lower() for p in Path(str(path)).parts]
+    except Exception:                                        # noqa: BLE001
+        return "prod"
+    name = parts[-1] if parts else ""
+    if any(p in ("__pycache__", "node_modules", ".venv", "venv", "site-packages") for p in parts):
+        return "vendor"
+    if any(p in ("proba", "tmp", "urn", ".pytest_cache") for p in parts):
+        return "temp"
+    if any(p in ("_disabled", "_legacy", "_trash") or p.startswith("backup") for p in parts):
+        return "archive"
+    if any(p in ("tests", "test") for p in parts) or name.startswith(("test_", "verify_")):
+        return "tests"
+    if "audit_programm" in parts:
+        return "dev"
+    for i in range(len(parts) - 2):
+        if parts[i] == "tools" and parts[i + 1] == "agent" and parts[i + 2] == "dev":
+            return "dev"
+    return "prod"

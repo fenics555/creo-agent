@@ -26,6 +26,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
+from _paths import classify_path  # noqa: E402 — единый классификатор зон
+
 SKIP_DIRS = {
     ".git", "__pycache__", ".venv", "venv", "env", "node_modules",
     ".pytest_cache", ".mypy_cache", "backup", "_trash_clean", "_trash_dup"
@@ -483,7 +486,7 @@ def analyze_package(root: Path) -> dict[str, Any]:
             continue
         mods[key] = {"file": str(rel), "tree": tree, "names": _pkg_top_names(tree),
                      "main": _pkg_has_main_guard(tree), "init": is_init,
-                     "deps": {}}
+                     "zone": classify_path(fpath), "deps": {}}
     missing: list[dict[str, Any]] = []
     for key, info in mods.items():
         for node in _pkg_module_imports(info["tree"]):
@@ -504,7 +507,8 @@ def analyze_package(root: Path) -> dict[str, Any]:
                     if "__getattr__" in mods[tgt]["names"]:
                         continue
                     missing.append({"file": info["file"], "line": node.lineno,
-                                    "module": tgt, "name": alias.name})
+                                    "module": tgt, "name": alias.name,
+                                    "zone": info["zone"]})
     cycles: list[list[str]] = []
     seen_cycles: set[tuple[str, ...]] = set()
     state: dict[str, int] = {k: 0 for k in mods}
@@ -535,9 +539,17 @@ def analyze_package(root: Path) -> dict[str, Any]:
     orphans = sorted(info["file"] for k, info in mods.items()
                      if not info["init"] and k != "__root__" and not info["main"]
                      and incoming[k] == 0)
+    znames = ("prod", "tests", "archive", "dev", "vendor", "temp")
+    oset = set(orphans)
+    zones = {
+        "missing": {z: sum(1 for m in missing if m.get("zone") == z) for z in znames},
+        "orphans": {z: sum(1 for info in mods.values() if info["file"] in oset
+                           and info["zone"] == z)
+                    for z in znames},
+    }
     return {"root": str(root), "files_scanned": len(files),
             "modules": sorted(mods), "missing_attrs": missing,
-            "cycles": cycles, "orphans": orphans, "errors": errors}
+            "cycles": cycles, "orphans": orphans, "zones": zones, "errors": errors}
 
 
 def main() -> int:
@@ -650,6 +662,10 @@ def main() -> int:
                          (" [strict]" if args.strict else " (info, в RC не входят)"))
             for o in res["orphans"]:
                 lines.append(f"- {o}")
+            z = res["zones"]
+            lines.append("\n## ЗОНЫ")
+            lines.append("- нет-имена: " + " ".join("%s=%d" % (k, v) for k, v in z["missing"].items()))
+            lines.append("- сироты: " + " ".join("%s=%d" % (k, v) for k, v in z["orphans"].items()))
             if res["errors"]:
                 lines.append(f"\n## Ошибки разбора ({len(res['errors'])})")
                 for e in res["errors"]:

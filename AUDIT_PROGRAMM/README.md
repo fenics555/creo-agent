@@ -135,3 +135,15 @@
 | Переносимость / жёсткие пути | `portable_check` (в `--full` по программам) |
 | Витрина / JS-баланс | `ui_check`, `ui_probe` (node + `js_balance`) |
 | «Гейт мёртв» (путь/канарейка) | `run_all_gates` CANARIES + `self_test` |
+
+### Зоны путей (`_paths.classify_path` — единый дом)
+| Зона | Маркеры |
+|---|---|
+| `vendor` | `.venv`, `node_modules`, `__pycache__`, `site-packages` |
+| `temp` | `PROBA`, `tmp`, `urn`, `.pytest_cache` |
+| `archive` | `_disabled`, `_legacy`, `_trash`, `backup`, `backup_*` |
+| `tests` | каталоги `tests`/`TEST`, имена `test_*.py`, `TEST_*.py`, `verify_*.py` |
+| `dev` | `AUDIT_PROGRAMM`, `tools/agent/dev` |
+| `prod` | всё остальное; **не уверен → `prod`** |
+
+Правило RC: `CRITICAL` в `prod`/`dev` — запрещён для baseline; `tests`/`archive` — «понижено» (отчёт, допустим baseline). Используют: `silent_home_log_check` (разбивка + JSON `zones`), `ast_code_map --pkg-check` (`zones.missing`/`zones.orphans`), `run_all_gates` (строка «ЗОНЫ», baseline).

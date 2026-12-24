@@ -18,7 +18,7 @@ import os
 import sys
 from pathlib import Path
 
-from _paths import CHECK_DIR
+from _paths import CHECK_DIR, classify_path, ZONES
 
 LOG_NAMES = {"emit", "log", "_warn", "_err", "warning", "error", "print", "exception", "critical"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
@@ -148,16 +148,23 @@ def main(argv=None) -> int:
     for p in files:
         for h in check_file(p):
             findings.append({"file": str(p), "line": h["line"], "except": h["type"],
-                             "severity": h["severity"]})
+                             "severity": h["severity"], "zone": classify_path(p)})
+    zones = {z: sum(1 for r in findings if r["zone"] == z) for z in ZONES}
+    czones = {z: sum(1 for r in findings if r["zone"] == z and r["severity"] == "CRITICAL")
+              for z in ZONES}
     if a.json:
-        out = json.dumps({"target": str(target), "files": len(files), "findings": findings},
+        out = json.dumps({"target": str(target), "files": len(files),
+                          "zones": zones, "critical": czones, "findings": findings},
                          ensure_ascii=False, indent=2)
     else:
-        lines = ["%s:%d: [%s] except %s — только pass/return без лога/raise"
-                 % (r["file"], r["line"], r["severity"], r["except"]) for r in findings]
+        lines = ["%s:%d: [%s] [%s] except %s — только pass/return без лога/raise"
+                 % (r["file"], r["line"], r["severity"], r["zone"], r["except"]) for r in findings]
         crit = sum(1 for r in findings if r["severity"] == "CRITICAL")
         lines.append("SILENT_HOME_LOG: %d находок в %d файлах (CRITICAL=%d)"
                      % (len(findings), len(files), crit))
+        lines.append("ЗОНЫ: " + " ".join("%s=%d" % (z, zones[z]) for z in ZONES))
+        lines.append("CRITICAL: prod=%d, tests=%d (понижено), archive=%d, dev=%d"
+                     % (czones["prod"], czones["tests"], czones["archive"], czones["dev"]))
         out = "\n".join(lines)
     if a.out:
         Path(a.out).write_text(out + "\n", encoding="utf-8")

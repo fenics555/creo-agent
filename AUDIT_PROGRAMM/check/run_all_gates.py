@@ -23,7 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, ZONES
 
 AUDIT = CHECK_DIR.parent
 DATA = AUDIT / "data"
@@ -103,8 +103,8 @@ DEFFECTS = {
     "Витрина/JS-баланс": ("ui_check, ui_probe"),
 }
 
-FORBIDDEN_RE = re.compile(r"(F821|\[CRITICAL\]|CRITICAL=[1-9]|Traceback|исключение:)",
-                          re.IGNORECASE)
+FORBIDDEN_RE = re.compile(r"(F821|Traceback|исключение:)", re.IGNORECASE)
+ZONERX = re.compile(r"\[(prod|tests|archive|dev|vendor|temp)\]")
 FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
 
 
@@ -113,7 +113,12 @@ def _now() -> str:
 
 
 def _forbidden(line: str) -> bool:
-    return bool(FORBIDDEN_RE.search(line))
+    if FORBIDDEN_RE.search(line):
+        return True
+    if "[CRITICAL]" in line or re.search(r"CRITICAL=[1-9]", line):
+        z = ZONERX.search(line)
+        return not (z and z.group(1) in ("tests", "archive"))   # тесты/архив — «понижено»
+    return False
 
 
 def _findings(out: str) -> list[str]:
@@ -192,7 +197,7 @@ def _evaluate(g: dict, rc: int, out: str, base: dict) -> tuple[str, list[str], l
     return "PASS", [], []
 
 
-def _summary_rows(gates, base, matrix_only=False):
+def _summary_rows(gates, base, zacc=None, matrix_only=False):
     rows = []
     for g in gates:
         if matrix_only:
@@ -204,6 +209,9 @@ def _summary_rows(gates, base, matrix_only=False):
         if g["id"] == "ruff_f821" and st == "PASS":
             det = "rc=%d, F821=0 — фон F401/F841/F811" % rc
         rows.append((g["id"], st, det))
+        if zacc is not None:
+            for m in re.finditer(ZONERX, out):
+                zacc[m.group(1)] = zacc.get(m.group(1), 0) + 1
         if bad:
             for b in bad:
                 rows.append(("", "  " + b, ""))
@@ -311,7 +319,8 @@ def main(argv=None) -> int:
         print("запусти: --update-baseline --reason \"<причина>\" "
               "(легаси-фон без baseline считается Новым и валит гейт)")
     canary_bad = _canary_check(gates, args.canary_dir)
-    rows = _summary_rows(gates, base)
+    zacc = {}
+    rows = _summary_rows(gates, base, zacc)
     print("%-18s %-6s %s" % ("ГЕЙТ", "ИТОГ", "ДЕТАЛИ"))
     print("-" * 60)
     for name, st, det in rows:
@@ -320,6 +329,9 @@ def main(argv=None) -> int:
         else:
             print("%-18s %-6s %s" % ("", "", det))
     print("-" * 60)
+    if zacc:
+        print("ЗОНЫ (теги находок): " +
+              " ".join("%s=%d" % (z, zacc[z]) for z in ZONES if zacc.get(z)))
     fails = [r for r in rows if r[0] and r[1] == "FAIL"]
     if canary_bad:
         print("КАНАРЕЙКИ: ПРОВАЛ (%d)" % len(canary_bad))

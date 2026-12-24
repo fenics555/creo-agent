@@ -18,7 +18,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from _paths import CHECK_DIR, URN_DIR
+from _paths import CHECK_DIR, URN_DIR, classify_path
 
 SANDBOX = URN_DIR / "selftest_audit"
 
@@ -84,7 +84,7 @@ def run(argv):
 
 
 def run_out(argv):
-    env = dict(os.environ, PYTHONUTF8="1", PLM_SANDBOX="1")
+    env = dict(os.environ, PYTHONUTF8="1", PLM_SANDBOX="1", PYTHONDONTWRITEBYTECODE="1")
     proc = subprocess.run([sys.executable, "-X", "utf8", *[str(x) for x in argv]],
                           cwd=str(CHECK_DIR.parent), env=env, capture_output=True,
                           text=True, encoding="utf-8", errors="replace")
@@ -231,6 +231,28 @@ def main() -> int:
     for name, exp, got, ok in rows:
         print("%-24s %-8s %-6s %s" % (name, exp, got, "PASS" if ok else "FAIL"))
     print("-" * 52)
+    zcases = {
+        r"D:\AI\tools\plm_reader\engine.py": "prod",
+        r"D:\AI\tools\plm_reader\tests\test_x.py": "tests",
+        r"D:\AI\tools\plm_reader\settings\backup_update\x.py": "archive",
+        r"D:\AI\tools\AUDIT_PROGRAMM\check\silent_home_log_check.py": "dev",
+        r"D:\AI\tools\agent\TEST\TEST_x.py": "tests",
+        r"D:\AI\tmp\log\urn\x.py": "temp",
+        r"D:\AI\tools\agent\.venv\lib\x.py": "vendor",
+        r"D:\AI\tools\agent\creo_render\CreoRender.java": "prod",
+    }
+    zbad = [k for k, v in zcases.items() if classify_path(k) != v]
+    rows.append(("zones classify", "OK", "%d/%d" % (len(zcases) - len(zbad), len(zcases)),
+                 not zbad))
+    fail += 1 if zbad else 0
+    rc_s, out_s = run_out([C / "silent_home_log_check.py", C, "--json"])
+    zs_ok = '"zones"' in out_s and '"zone": "dev"' in out_s
+    rows.append(("silent zones json", 0, rc_s, zs_ok))
+    fail += 1 if not zs_ok else 0
+    rc_p, out_p = run_out([AST, "--pkg-check", C.parents[1] / "plm_reader", "--json"])
+    zp_ok = '"zones"' in out_p and '"missing"' in out_p
+    rows.append(("pkg zones json", 0, rc_p, zp_ok))
+    fail += 1 if not zp_ok else 0
     ctot, cfail = cross_checkers()
     total = len(rows) + ctot
     print("CROSS: %d/%d PASS" % (ctot - cfail, ctot))
