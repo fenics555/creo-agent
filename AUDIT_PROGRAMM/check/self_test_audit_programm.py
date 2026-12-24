@@ -11,6 +11,7 @@ CLI: python self_test_audit_programm.py
 """
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -82,6 +83,98 @@ def run(argv):
     return proc.returncode
 
 
+def run_out(argv):
+    env = dict(os.environ, PYTHONUTF8="1", PLM_SANDBOX="1")
+    proc = subprocess.run([sys.executable, "-X", "utf8", *[str(x) for x in argv]],
+                          cwd=str(CHECK_DIR.parent), env=env, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    return proc.returncode, (proc.stdout or "") + "\n" + (proc.stderr or "")
+
+
+def cross_checkers():
+    """Перекрёстные связи чекеров (перенос 48 проверок из tmp-скрипта).
+
+    Без запуска run_all_gates (иначе рекурсия: гейт -> self_test -> гейт); агрегатор
+    проверяется снаружи. Возвращает (всего, провалов).
+    """
+    import json
+    import re
+    C = CHECK_DIR
+    AST = C.parent / "index" / "ast_code_map.py"
+    PLM = C.parents[1] / "plm_reader"
+    AGENT = C.parents[1] / "agent"
+    REPO = Path(r"D:\AI\repo")
+    probes = [
+        ("ruff", [C / "ruff_check.py", C.parent], (0, 1)),
+        ("bridge", [C / "bridge_check.py"], (0,)),
+        ("bridge_plm", [C / "bridge_check.py", "--program", "plm_reader"], (0,)),
+        ("bridge_ses", [C / "bridge_check.py", "--program", "session_manager"], (0,)),
+        ("culture", [C / "culture_check.py"], (0,)),
+        ("skills", [C / "skills_check.py"], (0,)),
+        ("silent", [C / "silent_home_log_check.py", C], (0, 1)),
+        ("audit_set", [C / "audit_settings.py"], (0,)),
+        ("dead_set", [C / "dead_settings.py"], (0, 1)),
+        ("ui_check", [C / "ui_check.py"], (0,)),
+        ("ui_probe", [C / "ui_probe.py"], (0, 1)),
+        ("smoke_diag", [C / "smoke_diag.py"], (0,)),
+        ("pkg_plm", [AST, "--pkg-check", PLM], (0,)),
+        ("pkg_agent", [AST, "--pkg-check", AGENT], (1,)),
+        ("md_graph", [AST, "--md-graph", REPO], (0,)),
+    ]
+    outs, total, fail = {}, 0, 0
+    for name, argv, exp in probes:
+        rc, out = run_out(argv)
+        outs[name] = out
+        total += 2
+        if rc not in exp:
+            fail += 1
+            print("  FAIL %s rc=%d" % (name, rc))
+        if "Traceback (most recent call last)" in out:
+            fail += 1
+            print("  FAIL %s: Traceback" % name)
+    total += 1
+    if len(re.findall(r"F821", outs["ruff"])):
+        fail += 1
+        print("  FAIL ruff: F821 != 0")
+    total += 1
+    if "Нет такого имени в импорте (0)" not in outs["pkg_plm"]:
+        fail += 1
+        print("  FAIL pkg_plm: есть нет-имена")
+    total += 1
+    m = re.search(r"C \(мёртвая\) = (\d+)", outs["audit_set"])
+    d = re.search(r": (\d+) из", outs["dead_set"])
+    if not (m and d and m.group(1) == d.group(1)):
+        fail += 1
+        print("  FAIL настройки: audit C != dead")
+    total += 1
+    if "ALL GREEN" not in outs["ui_check"] or "node --check + js_balance" not in outs["ui_probe"]:
+        fail += 1
+        print("  FAIL витрина: ui_check/ui_probe расходятся")
+    total += 1
+    crit = len([l for l in outs["silent"].splitlines() if "[CRITICAL]" in l])
+    sm = re.search(r"CRITICAL=(\d+)", outs["silent"])
+    if not (sm and int(sm.group(1)) == crit):
+        fail += 1
+        print("  FAIL silent: CRITICAL счётчик != строк")
+    total += 2
+    for name, argv in (("pkg", [AST, "--pkg-check", PLM, "--json"]),
+                       ("silent", [C / "silent_home_log_check.py", C, "--json"])):
+        _, out = run_out(argv)
+        try:
+            json.loads(out[out.index("{"):])
+        except Exception:
+            fail += 1
+            print("  FAIL json %s" % name)
+    total += 2
+    if "SMOKE OK" not in outs["smoke_diag"]:
+        fail += 1
+        print("  FAIL smoke_diag: нет SMOKE OK")
+    if "orphans=0" not in outs["md_graph"]:
+        fail += 1
+        print("  FAIL md_graph: orphans != 0")
+    return total, fail
+
+
 def main() -> int:
     try:
         build_sandbox()
@@ -138,8 +231,11 @@ def main() -> int:
     for name, exp, got, ok in rows:
         print("%-24s %-8s %-6s %s" % (name, exp, got, "PASS" if ok else "FAIL"))
     print("-" * 52)
-    print("ИТОГО: %d/%d PASS" % (len(rows) - fail, len(rows)))
-    return 0 if fail == 0 else 1
+    ctot, cfail = cross_checkers()
+    total = len(rows) + ctot
+    print("CROSS: %d/%d PASS" % (ctot - cfail, ctot))
+    print("ИТОГО: %d/%d PASS" % (total - fail - cfail, total))
+    return 0 if (fail + cfail) == 0 else 1
 
 
 if __name__ == "__main__":
