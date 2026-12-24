@@ -73,6 +73,7 @@
 |---|---|---|---|---|
 | navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
 | skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
+| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек изменённых сигнатур (`--skeleton`/`--graph`/`--diff-check`) | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` |
 
 ## Живые связи (после переноса)
 - `.git\hooks\pre-push` → `AUDIT_PROGRAMM\check\bridge_check.py` (локальный хук, вне git).

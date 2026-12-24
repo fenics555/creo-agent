@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+"""
+ast_code_map.py — универсальный AST-картограф и анализатор связей Python-кода (READ-ONLY).
+
+Режимы работы:
+  1. --skeleton <path>                 : AST-скелет классов, функций, сигнатур и строк.
+  2. --graph <root> [--target <name>]  : Граф вызовов (Callers / Callees), импортов и I/O.
+  3. --diff-check <repo> [--base REF]  : Реверс-чек PR: поиск изменённых сигнатур и их Callers.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+SKIP_DIRS = {
+    ".git", "__pycache__", ".venv", "venv", "env", "node_modules",
+    ".pytest_cache", ".mypy_cache", "backup", "_trash_clean", "_trash_dup"
+}
+
+IO_WRITE_FUNCS = {"write_text", "write_bytes", "dump", "to_csv", "to_excel", "to_json"}
+IO_READ_FUNCS = {"read_text", "read_bytes", "load", "loads", "read_csv", "read_excel"}
+SQL_RE = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE|ALTER\s+TABLE)\b", re.IGNORECASE)
+
+
+@dataclass
+class FuncInfo:
+    name: str
+    qualname: str
+    file: str
+    start_line: int
+    end_line: int
+    signature: str
+    decorators: list[str] = field(default_factory=list)
+    is_async: bool = False
+    calls: list[str] = field(default_factory=list)
+    dynamic_calls: list[str] = field(default_factory=list)
+    io_ops: list[str] = field(default_factory=list)
+
+
+def iter_py_files(target: Path) -> list[Path]:
+    if target.is_file():
+        return [target] if target.suffix.lower() == ".py" else []
+    result: list[Path] = []
+    for root, dirs, files in os.walk(target):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for fname in sorted(files):
+            if fname.endswith(".py"):
+                result.append(Path(root) / fname)
+    return result
+
+
+def unparse_safe(node: ast.AST | None) -> str:
+    if node is None:
+        return ""
+    try:
+        return ast.unparse(node)
+    except Exception:
+        return "<expr>"
+
+
+def format_signature(node: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    args = node.args
+    parts: list[str] = []
+
+    all_pos = list(args.posonlyargs) + list(args.args)
+    defaults_offset = len(all_pos) - len(args.defaults)
+    for idx, arg in enumerate(all_pos):
+        s = arg.arg
+        if arg.annotation:
+            s += f": {unparse_safe(arg.annotation)}"
+        if idx >= defaults_offset:
+            d_val = unparse_safe(args.defaults[idx - defaults_offset])
+            s += f"={d_val}"
+        parts.append(s)
+        if idx + 1 == len(args.posonlyargs) and args.posonlyargs:
+            parts.append("/")
+
+    if args.vararg:
+        s = f"*{args.vararg.arg}"
+        if args.vararg.annotation:
+            s += f": {unparse_safe(args.vararg.annotation)}"
+        parts.append(s)
+    elif args.kwonlyargs:
+        parts.append("*")
+
+    for idx, arg in enumerate(args.kwonlyargs):
+        s = arg.arg
+        if arg.annotation:
+            s += f": {unparse_safe(arg.annotation)}"
+        if idx < len(args.kw_defaults) and args.kw_defaults[idx] is not None:
+            s += f"={unparse_safe(args.kw_defaults[idx])}"
+        parts.append(s)
+
+    if args.kwarg:
+        s = f"**{args.kwarg.arg}"
+        if args.kwarg.annotation:
+            s += f": {unparse_safe(args.kwarg.annotation)}"
+        parts.append(s)
+
+    ret = f" -> {unparse_safe(node.returns)}" if node.returns else ""
+    return f"({', '.join(parts)}){ret}"
+
+
+class FileAnalyzer(ast.NodeVisitor):
+    def __init__(self, rel_path: str) -> None:
+        self.rel_path = rel_path
+        self.imports: list[str] = []
+        self.functions: list[FuncInfo] = []
+        self._scope_stack: list[str] = []
+        self._current_fn: FuncInfo | None = None
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            self.imports.append(alias.name)
+        self.generic_visit(node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        mod = "." * node.level + (node.module or "")
+        names = ", ".join(a.name for a in node.names)
+        self.imports.append(f"{mod}: {names}")
+        self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._scope_stack.append(node.name)
+        self.generic_visit(node)
+        self._scope_stack.pop()
+
+    def _handle_func(self, node: ast.FunctionDef | ast.AsyncFunctionDef, is_async: bool) -> None:
+        qual = ".".join([*self._scope_stack, node.name]) if self._scope_stack else node.name
+        info = FuncInfo(
+            name=node.name,
+            qualname=qual,
+            file=self.rel_path,
+            start_line=node.lineno,
+            end_line=getattr(node, "end_lineno", node.lineno),
+            signature=format_signature(node),
+            decorators=[f"@{unparse_safe(d)}" for d in node.decorator_list],
+            is_async=is_async,
+        )
+        prev_fn = self._current_fn
+        self._current_fn = info
+        self._scope_stack.append(node.name)
+        self.generic_visit(node)
+        self._scope_stack.pop()
+        self._current_fn = prev_fn
+        self.functions.append(info)
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._handle_func(node, is_async=False)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._handle_func(node, is_async=True)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if self._current_fn is not None:
+            callee = unparse_safe(node.func)
+            short_name = callee.split(".")[-1]
+            if short_name in {"getattr", "import_module", "__import__", "eval", "exec"}:
+                self._current_fn.dynamic_calls.append(f"{callee}@{node.lineno}")
+            else:
+                self._current_fn.calls.append(callee)
+
+            if short_name == "open":
+                mode = "r"
+                if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
+                    mode = str(node.args[1].value)
+                for kw in node.keywords:
+                    if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                        mode = str(kw.value.value)
+                op = "WRITE" if any(c in mode for c in ("w", "a", "x", "+")) else "READ"
+                self._current_fn.io_ops.append(f"open({op})@{node.lineno}")
+            elif short_name in IO_WRITE_FUNCS:
+                self._current_fn.io_ops.append(f"{short_name}(WRITE)@{node.lineno}")
+            elif short_name in IO_READ_FUNCS:
+                self._current_fn.io_ops.append(f"{short_name}(READ)@{node.lineno}")
+            elif short_name in {"execute", "executemany"} and node.args:
+                if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    m = SQL_RE.search(node.args[0].value)
+                    if m:
+                        self._current_fn.io_ops.append(f"SQL:{m.group(1).upper()}@{node.lineno}")
+        self.generic_visit(node)
+
+
+def analyze_source(source: str, rel_path: str) -> tuple[FileAnalyzer | None, str | None]:
+    try:
+        tree = ast.parse(source, filename=rel_path)
+    except SyntaxError as exc:
+        return None, f"SyntaxError at line {exc.lineno}: {exc.msg}"
+    analyzer = FileAnalyzer(rel_path)
+    analyzer.visit(tree)
+    return analyzer, None
+
+
+def analyze_path(target: Path, base_root: Path) -> dict[str, Any]:
+    files = iter_py_files(target)
+    all_funcs: list[FuncInfo] = []
+    imports_map: dict[str, list[str]] = {}
+    errors: list[dict[str, str]] = []
+
+    for fpath in files:
+        rel = str(fpath.relative_to(base_root)) if fpath != base_root else fpath.name
+        try:
+            src = fpath.read_text(encoding="utf-8-sig")
+        except Exception as exc:
+            errors.append({"file": rel, "error": str(exc)})
+            continue
+        analyzer, err = analyze_source(src, rel)
+        if err or analyzer is None:
+            errors.append({"file": rel, "error": err or "parse error"})
+            continue
+        imports_map[rel] = analyzer.imports
+        all_funcs.extend(analyzer.functions)
+
+    callers_index: dict[str, list[str]] = {}
+    for fn in all_funcs:
+        for call in set(fn.calls):
+            short = call.split(".")[-1]
+            callers_index.setdefault(short, []).append(f"{fn.file}:{fn.start_line} ({fn.qualname})")
+
+    return {
+        "root": str(base_root),
+        "files_scanned": len(files),
+        "functions": all_funcs,
+        "imports": imports_map,
+        "callers_index": callers_index,
+        "errors": errors,
+    }
+
+
+def run_git(repo: Path, args: list[str]) -> tuple[int, str, str]:
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def diff_check(repo: Path, base_ref: str | None) -> dict[str, Any]:
+    diff_args = ["diff", "--name-status"]
+    if base_ref:
+        diff_args.append(base_ref)
+    rc, out, err = run_git(repo, diff_args)
+    if rc != 0:
+        return {"ok": False, "error": err.strip() or "git diff failed"}
+
+    changed_py: list[tuple[str, str]] = []
+    for line in out.splitlines():
+        parts = line.strip().split("\t")
+        if len(parts) >= 2 and parts[-1].endswith(".py"):
+            changed_py.append((parts[0], parts[-1]))
+
+    project_data = analyze_path(repo, repo)
+    callers_index = project_data["callers_index"]
+    sig_changes: list[dict[str, Any]] = []
+
+    for status, rel_file in changed_py:
+        if status.startswith("D"):
+            continue
+        new_path = repo / rel_file
+        if not new_path.exists():
+            continue
+        new_src = new_path.read_text(encoding="utf-8-sig")
+        new_an, _ = analyze_source(new_src, rel_file)
+        new_sigs = {f.qualname: f for f in (new_an.functions if new_an else [])}
+
+        old_rev = base_ref or "HEAD"
+        rc_old, old_src, _ = run_git(repo, ["show", f"{old_rev}:{rel_file.replace(os.sep, '/')}"])
+        old_sigs: dict[str, FuncInfo] = {}
+        if rc_old == 0:
+            old_an, _ = analyze_source(old_src, rel_file)
+            old_sigs = {f.qualname: f for f in (old_an.functions if old_an else [])}
+
+        for qname, new_fn in new_sigs.items():
+            old_fn = old_sigs.get(qname)
+            if old_fn and old_fn.signature != new_fn.signature:
+                callers = callers_index.get(new_fn.name, [])
+                sig_changes.append({
+                    "file": rel_file,
+                    "function": qname,
+                    "line": new_fn.start_line,
+                    "old_signature": old_fn.signature,
+                    "new_signature": new_fn.signature,
+                    "callers_count": len(callers),
+                    "callers": callers,
+                })
+
+    return {
+        "ok": True,
+        "repo": str(repo),
+        "changed_py_files": [f for _, f in changed_py],
+        "signature_changes": sig_changes,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AST-картограф и анализатор связей Python (READ-ONLY)")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--skeleton", type=Path, help="Путь к файлу или папке для снятия AST-скелета")
+    mode.add_argument("--graph", type=Path, help="Корень проекта для построения графа Callers/Callees")
+    mode.add_argument("--diff-check", type=Path, help="Корень git-репозитория для реверс-чека сигнатур")
+    parser.add_argument("--target", type=str, default="", help="Фильтр по имени файла или функции в --graph")
+    parser.add_argument("--base", type=str, default="", help="Базовый коммит/ветка для --diff-check")
+    parser.add_argument("--json", action="store_true", help="Вывод в формате JSON")
+    parser.add_argument("--out", type=Path, default=None, help="Сохранить результат в файл")
+    args = parser.parse_args()
+
+    if args.skeleton:
+        target = args.skeleton.resolve()
+        if not target.exists():
+            print(f"ERROR: path not found: {target}", file=sys.stderr)
+            return 2
+        base = target.parent if target.is_file() else target
+        data = analyze_path(target, base)
+        payload = {
+            "files_scanned": data["files_scanned"],
+            "functions": [asdict(f) for f in data["functions"]],
+            "errors": data["errors"],
+        }
+        if args.json:
+            text_out = json.dumps(payload, ensure_ascii=False, indent=2)
+        else:
+            lines = [f"# AST SKELETON: {target} (files={data['files_scanned']}, funcs={len(data['functions'])})"]
+            cur_file = ""
+            for fn in data["functions"]:
+                if fn.file != cur_file:
+                    cur_file = fn.file
+                    lines.append(f"\n## {cur_file}")
+                prefix = "async def" if fn.is_async else "def"
+                decs = f" [{' '.join(fn.decorators)}]" if fn.decorators else ""
+                lines.append(f"- L{fn.start_line}..{fn.end_line}: {prefix} {fn.qualname}{fn.signature}{decs}")
+            text_out = "\n".join(lines)
+
+    elif args.graph:
+        root = args.graph.resolve()
+        if not root.exists():
+            print(f"ERROR: root not found: {root}", file=sys.stderr)
+            return 2
+        data = analyze_path(root, root)
+        filt = args.target.strip().lower()
+        funcs = [
+            f for f in data["functions"]
+            if not filt or filt in f.file.lower() or filt in f.qualname.lower()
+        ]
+        graph_items = []
+        for fn in funcs:
+            callers = data["callers_index"].get(fn.name, [])
+            graph_items.append({
+                "file": fn.file,
+                "line": fn.start_line,
+                "qualname": fn.qualname,
+                "signature": fn.signature,
+                "callers_known": callers,
+                "callees_known": sorted(set(fn.calls)),
+                "dynamic_unknown": fn.dynamic_calls,
+                "io_ops": fn.io_ops,
+            })
+        if args.json:
+            text_out = json.dumps({"root": str(root), "items": graph_items, "errors": data["errors"]}, ensure_ascii=False, indent=2)
+        else:
+            lines = [f"# AST GRAPH: {root} (matched={len(graph_items)})"]
+            for it in graph_items:
+                lines.append(f"\n### [KNOWN] {it['file']}:{it['line']} {it['qualname']}{it['signature']}")
+                lines.append(f"  - Callers ({len(it['callers_known'])}): {', '.join(it['callers_known']) or 'none'}")
+                lines.append(f"  - Callees: {', '.join(it['callees_known'][:15]) or 'none'}")
+                if it["io_ops"]:
+                    lines.append(f"  - I/O & SQL: {', '.join(it['io_ops'])}")
+                if it["dynamic_unknown"]:
+                    lines.append(f"  - [UNKNOWN] Dynamic: {', '.join(it['dynamic_unknown'])}")
+            text_out = "\n".join(lines)
+
+    else:
+        repo = args.diff_check.resolve()
+        if not repo.exists():
+            print(f"ERROR: repo not found: {repo}", file=sys.stderr)
+            return 2
+        res = diff_check(repo, args.base or None)
+        if args.json:
+            text_out = json.dumps(res, ensure_ascii=False, indent=2)
+        else:
+            if not res.get("ok"):
+                print(f"ERROR: {res.get('error')}", file=sys.stderr)
+                return 2
+            lines = [f"# AST DIFF-CHECK: {repo} (changed_py={len(res['changed_py_files'])})"]
+            if not res["signature_changes"]:
+                lines.append("Сигнатуры изменённых функций не менялись.")
+            for sc in res["signature_changes"]:
+                lines.append(
+                    f"\n- [SIGNATURE CHANGED] {sc['file']}:{sc['line']} {sc['function']}\n"
+                    f"  Было:  {sc['old_signature']}\n"
+                    f"  Стало: {sc['new_signature']}\n"
+                    f"  Callers ({sc['callers_count']}): {', '.join(sc['callers']) or 'none'}"
+                )
+            text_out = "\n".join(lines)
+
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(text_out + "\n", encoding="utf-8")
+    print(text_out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
