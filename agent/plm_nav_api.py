@@ -1082,6 +1082,17 @@ def _proxy(handler, path, qs=None, body=None, method="GET"):
 
 def handle_get(handler, p, qs):
     _home("BRIDGE", "INFO", "api", p, path=p)
+    if p == "/api/plm/blueprint":
+        # V268 (нога B1): сводка конвейера — явный прокси на 8767 (по образцу /api/plm/logs);
+        # при недоступном бэкенде — честный 503, а не подмена локальным 404.
+        t0 = time.time()
+        okp = _proxy(handler, p, qs)
+        _BR.emit("GET /api/plm/blueprint", okp, "qs=%s" % dict(qs),
+                 int((time.time() - t0) * 1000), sublayer="bridge_api")
+        if okp:
+            return okp
+        return auth.json_response(handler, {"ok": False,
+                                           "error": "бэкенд 8767 недоступен"}, 503)
     if p == "/api/plm/logs":
         # V242 (Этап 2): журнал проекта — явный прокси на 8767, мост ничего не хранит.
         t0 = time.time()
