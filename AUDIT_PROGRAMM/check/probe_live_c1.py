@@ -5,16 +5,17 @@ CREOSON на момент приёмки не отвечает (127.0.0.1:8080 �
 живая часть — факты creo_read по локальным моделям A1 (D:\AI\PROBA\models).
 """
 import io
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, str(Path(r"D:\AI\tools\agent")))
+ensure_agent_on_path()
 import facts as FT
 import rules_engine as RE
 
 doc, err = RE.load()
-base = Path(r"D:\AI\PROBA\models")
+base = PROBA_DIR / "models"
 total = 0
 for m in ("00080-04", "00081-01", "00082-07", "00080-00"):
     objs, info = FT.collect(m, root=str(base))
@@ -28,3 +29,4 @@ for m in ("00080-04", "00081-01", "00082-07", "00080-00"):
         print("   %s → %s" % (h["rule"], h["action_type"]))
 print("живая проверка C1: правил %d, всего совпадений %d (CREOSON: не отвечает)" %
       ((doc or {}).get("rules") and RE.stats(doc)["rules"], total))
+sys.exit(1 if err else (0 if total else 2))

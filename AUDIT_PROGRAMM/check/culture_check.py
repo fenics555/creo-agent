@@ -13,6 +13,7 @@ r"""КУЛЬТУРА ДОМА: проверка адресов файлов (24.
 внутри песочницы; без аргумента — только чтение боевого дома.
 """
 import hashlib
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 from pathlib import Path
 
@@ -24,8 +25,8 @@ except Exception:
 # 03.10.2026: `--root` — песочница. По умолчанию боевой дом, но проверку можно целиком
 # увести на копию: правки и «сломанные» образцы проверяются без риска для дома.
 _args = [a for a in sys.argv[1:] if not a.startswith("-")]
-ROOT = Path(_args[0]) if _args else Path(r"D:\AI")
-IN_SANDBOX = ROOT != Path(r"D:\AI")
+ROOT = Path(_args[0]) if _args else AI_ROOT
+IN_SANDBOX = ROOT != AI_ROOT
 LOG = ROOT / "tmp" / "log"
 URN = LOG / "urn"
 REPORTS = LOG / "reports"

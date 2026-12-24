@@ -9,10 +9,11 @@ ui\app.js, ui\index.html, ui\subprograms.html.
 Изоляция: боевые пути не писались; temp — PROBA\agent8767\testtmp (самочистимый).
 """
 import sys
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 
 PATHS = [
-    (r'D:\AI\tools\agent\ui\app.js', 'app.js'),
-    (r'D:\AI\tools\agent\ui\index.html', 'index.html'),
+    (str(AGENT_DIR / "ui" / "app.js"), 'app.js'),
+    (str(AGENT_DIR / "ui" / "index.html"), 'index.html'),
 ]
 
 bad = False
@@ -32,7 +33,7 @@ for p, label in PATHS:
 # node в системе нет, поэтому баланс скобок/кавычек/шаблонов проверяем сами (толерантный счётчик).
 from pathlib import Path as _P
 
-UI = _P(r'D:\AI\tools\agent\ui')
+UI = AGENT_DIR / "ui"
 
 
 def _js_parts(p):
@@ -123,7 +124,7 @@ for _where, _txt, _what in (('index.html', _idx, 'wiz_pdf'), ('app.js', _app, 'w
 import shutil as _sh
 import subprocess as _sp2
 SUB = UI / 'subprograms.html'
-URN = _P(r'D:\AI\PROBA\agent8767\testtmp')  # штатный temp тестов dev\ (самочистимый)
+URN = PROBA_DIR / "agent8767" / "testtmp"  # штатный temp тестов dev\ (самочистимый)
 if not SUB.exists():
     print('НЕТ ФАЙЛА: %s' % SUB)
     bad = True

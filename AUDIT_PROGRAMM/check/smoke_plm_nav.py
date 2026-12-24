@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """smoke_plm_nav.py — P1 smoke: CLI/API-функции PLM Navigator (read-only)."""
 import json
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import hashlib
 import os
 import subprocess
@@ -9,7 +10,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-HERE = Path(r"D:\AI\tools\agent")      # корень агента
+HERE = AGENT_DIR      # корень агента
 TOOLS = HERE.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOOLS))
@@ -44,6 +45,7 @@ st = check("status", A.scan_status)
 tops = check("tops", lambda: A.tops({"limit": 5}))
 check("facets", lambda: A.facets({}))
 check("search", lambda: A.search("00080", 5))
+check("tops_nonempty", lambda: {"ok": bool(tops.get("items"))})
 if tops.get("items"):
     m = tops["items"][0]["model"]
     check("children", lambda: A.children({"model": m, "depth": 2}))

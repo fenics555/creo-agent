@@ -16,13 +16,14 @@ r"""audit_tools.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит ИНСТР�
 Изоляция: только чтение; ничего не писала.
 """
 import ast
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import inspect
 import io
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-AGENT = Path(r"D:\AI\tools\agent")
+AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 import tools_registry as TR  # noqa: E402
 
@@ -89,7 +90,7 @@ def main():
             print("      %s" % note)
         if decl:
             print("      params: %s" % decl)
-    return 0
+    return 2 if not rows else (1 if bad else 0)
 
 
 if __name__ == "__main__":

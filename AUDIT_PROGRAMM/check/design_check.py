@@ -19,6 +19,7 @@
 Изоляция: код окон — только чтение; пишет один отчёт в штатный путь `log\\win_check\\`.
 """
 import io
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import re
 import sys
 import time
@@ -26,8 +27,8 @@ from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
-AGENT = Path(r"D:\AI\tools\agent")
-REPORT_DIR = Path(r"D:\AI\tmp\log\win_check")
+AGENT = AGENT_DIR
+REPORT_DIR = TMP_LOG_DIR / "win_check"
 
 # Папки, которые окнами НЕ являются (исторические копии, не запускаются).
 SKIP_DIRS = {"__pycache__", "data", "_legacy", "_disabled", "log", "node_modules"}

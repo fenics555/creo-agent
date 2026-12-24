@@ -8,6 +8,7 @@ r"""ui_probe.py — автотест витрины (правило 10.14): inde
 Изоляция: temp — PROBA\agent8767\testtmp (самочистимый); боевые пути не писались.
 """
 import os
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import shutil
 import subprocess
 import sys
@@ -231,7 +232,7 @@ def check_fold():
 
 
 SUBHTML = os.path.join(ROOT, "ui", "subprograms.html")
-URN_DIR = r"D:\AI\PROBA\agent8767\testtmp"  # штатный temp тестов dev\ (самочистимый)
+URN_DIR = str(PROBA_DIR / "agent8767" / "testtmp")  # штатный temp тестов dev\ (самочистимый)
 ANCHORS7 = ("/api/subprograms", "fetchSettings", "fetchDb", "fetchReports",
             "fetchExport", "fetchRun", "fetchApply")
 

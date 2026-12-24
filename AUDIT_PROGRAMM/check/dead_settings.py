@@ -8,16 +8,17 @@ r"""dead_settings.py — список настроек, которые никт�
 врёт на динамических ключах — для честного суждения зови audit_settings.py.
 """
 import io
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-AGENT = Path(r"D:\AI\tools\agent")
+AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 import settings as S  # noqa: E402
 
 SKIP = {"__pycache__", "data", "_legacy", "_disabled", "log"}
-NAMES = {"settings.py", "dead_settings.py", "audit_all.py"}
+NAMES = {"settings.py", "dead_settings.py", "audit_all.py", "audit_settings.py", "audit_tools.py"}
 
 
 def main():
@@ -44,7 +45,7 @@ def main():
     print("МЁРТВЫХ НАСТРОЕК: %d из %d" % (len(dead), len(S.REGISTRY)))
     for k, (typ, name, space) in dead.items():
         print("   %-24s [%s] %-22s %s" % (k, typ, space, name))
-    return 0
+    return 2 if not S.REGISTRY else (1 if dead else 0)
 
 
 if __name__ == "__main__":

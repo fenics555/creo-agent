@@ -7,13 +7,14 @@ rules_check по fixture-фактам (action flag/write_report показыва
 старые константы до перезапуска витрины, это честно печатается.
 """
 import io
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import json
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-sys.path.insert(0, str(Path(r"D:\AI\tools\plm_reader")))   # V242 (Этап 2): самостоятельный проект
-sys.path.insert(0, str(Path(r"D:\AI\tools\agent")))
+sys.path.insert(0, str(PLM_DIR))   # V242 (Этап 2): самостоятельный проект
+ensure_agent_on_path()
 import plm_web_api as API
 import rules_tools as RT
 import rules_engine as RE

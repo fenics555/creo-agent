@@ -7,12 +7,13 @@ r"""ПРОВЕРКА ИНСТРУМЕНТА КОНСПЕКТА (study_tools, м�
 папка пробы переносится в урну; боевые конспекты не портит.
 """
 import os
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = Path(r"D:\AI\tools\agent")
+ROOT = AGENT_DIR
 sys.path.insert(0, str(ROOT))
 
 import tools_registry as TR  # noqa: E402
@@ -112,7 +113,7 @@ chk("study_status показывает ход изучения", "35 из 60" in
 # --- 6. уборка за собой ---------------------------------------------------------------------
 keep = [l for l in bl2.splitlines() if not l.startswith("- %s ·" % SKILL) and not l.startswith("- %s ·" % SKILL2)]
 ST.BACKLOG.write_text("\n".join(keep).rstrip("\n") + "\n", encoding="utf-8")
-urn = Path(r"D:\AI\tmp\log\urn\cline") / TOPIC
+urn = URN_DIR / "cline" / TOPIC
 urn.parent.mkdir(parents=True, exist_ok=True)
 if note.parent.exists():
     if urn.exists():

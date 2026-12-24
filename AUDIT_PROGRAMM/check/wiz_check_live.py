@@ -10,19 +10,20 @@ r"""Живая приёмка экрана проверок через чист�
 по флагу report); temp тестов dev\ — PROBA\agent8767\testtmp; порт из config.json (panel_port).
 """
 import json
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path as _P
 
-sys.path.insert(0, str(_P(r"D:\AI\tools\agent")))  # корень агента — резолвер settings.py
+ensure_agent_on_path()  # корень агента — резолвер settings.py
 import settings  # noqa: E402
 
 BASE = "http://127.0.0.1:%d" % int(settings.get("panel_port", 8765))
-SEC = r"D:\AI\tools\agent\data\secrets.json"
-APPJS = r"D:\AI\tools\agent\ui\app.js"
-IDX = r"D:\AI\tools\agent\ui\index.html"
+SEC = str(AGENT_DIR / "data" / "secrets.json")
+APPJS = str(AGENT_DIR / "ui" / "app.js")
+IDX = str(AGENT_DIR / "ui" / "index.html")
 
 ok = [0]
 fail = [0]

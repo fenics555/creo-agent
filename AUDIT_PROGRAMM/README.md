@@ -85,3 +85,7 @@
 2. Путь к агенту — только абсолютный `D:\AI\tools\agent` (не `parent`, иначе ломается при смене глубины).
 3. После переноса — `py_compile`, затем `bridge_check.py` и `skills_check.py`.
 4. Логи — `D:\AI\tmp\log\<имя>\`; временное — урна исполнителя (`CULTURE_files.md` §1).
+
+## Единый контракт RC и `_paths.py`
+- **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
+- **RC 0 / 1 / 2** (все чекеры и раннеры): `0` — чисто/PASS; `1` — найдены дефекты/FAIL; `2` — нечего проверять/ошибка вызова. Анализаторы без RC — отчёт, вердикт ставит ревьювер; авто-гейт в nightly/pre-push — только с честным RC.

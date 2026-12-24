@@ -13,16 +13,17 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
 НЕ ломают проверку остальных программ: каждая программа изолирована.
 """
 import importlib.util
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import json
 import os
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-AGENT = Path(r"D:\AI\tools\agent")
+AGENT = AGENT_DIR
 # dev/ лежит в tools/agent/dev → родитель агент
 if not (AGENT / "plm_reader").is_dir():
-    AGENT = Path(r"D:\AI\tools\agent")
+    AGENT = AGENT_DIR
 
 HTTP_HINTS = {"plm_reader": ("plm_http.py", "/api/db_worker")}
 

@@ -5,17 +5,18 @@
 facts_from_hol на fixture-файле (TAB). Пишет только во урну. Тест-файл по .clinerules §0.
 """
 import io
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 
-HERE = Path(r"D:\AI\tools\agent")
+HERE = AGENT_DIR
 sys.path.insert(0, str(HERE))
 import rules_engine as R
 import facts as FT
 
-URN = Path(r"C:\Users\User\AppData\Local\Temp\kilo")
+URN = URN_DIR / "test_rules_c1"
 fail = []
 
 def t(name, cond, evidence=""):

@@ -10,6 +10,7 @@ PROBA\agent8767\testtmp (самочистимый, старт+финиш); бо�
 Близнец run_r3_gates.py — отличается только таймаутом.
 """
 import subprocess
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import sys
 from pathlib import Path
 
@@ -19,10 +20,10 @@ import os
 
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}
 
-ROOT = Path(r"D:\AI\tools\agent")
-OUT = Path(r"D:\AI\tmp\log\urn\cline\run_r2_gates_report.md")
+ROOT = AGENT_DIR
+OUT = URN_DIR / "cline" / "run_r2_gates_report.md"
 OUT.parent.mkdir(parents=True, exist_ok=True)
-TMP = Path(r"D:\AI\PROBA\agent8767\testtmp")
+TMP = PROBA_DIR / "agent8767" / "testtmp"
 TMP.mkdir(parents=True, exist_ok=True)
 for f in TMP.iterdir():
     if f.is_file():
@@ -67,3 +68,4 @@ if TMP.exists():
     for f in TMP.iterdir():
         if f.is_file():
             f.unlink()
+sys.exit(1 if any(int(l.split("|")[2].strip()) for l in lines[6:]) else 0)

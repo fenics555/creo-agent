@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """smoke_diag.py — smoke Волны 2: журнал/фильтры/отчёт/срок хранения."""
 import json
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(r"D:\AI\tools\agent")
+HERE = AGENT_DIR
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import plm_bridge as _BR  # noqa: E402  (V242: пути PLM Reader — один хозяин)

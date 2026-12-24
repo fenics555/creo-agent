@@ -18,13 +18,14 @@ r"""audit_settings.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит наст
 Изоляция: только чтение; ничего не писала.
 """
 import ast
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 import io
 import json
 import sys
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-AGENT = Path(r"D:\AI\tools\agent")
+AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 import settings as S  # noqa: E402
 
@@ -180,12 +181,12 @@ def main():
     # ПРАВКА 04.10.2026 (слово владельца «делай», нарушение культуры №1): файл уходил в
     # `log\reports`, где по закону дома лежат только `REPORT_<задача>_<исполнитель>_<дата>.md`
     # (проверка `dev\culture_check.py`). Машиночитаемый json — в папку инструмента `log\dev\`.
-    out = Path(r"D:\AI\tmp\log\dev\settings_audit_cline.json")
+    out = TMP_LOG_DIR / "dev" / "settings_audit_cline.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"rows": rows, "dynamic": sorted(set(dynamics))},
                               ensure_ascii=False, indent=1), encoding="utf-8")
     print("\nJSON отчёта: %s" % out)
-    return 0
+    return 2 if not rows else 0
 
 
 if __name__ == "__main__":

@@ -10,9 +10,10 @@ r"""test_loop_watch_stress.py — автотест сторожа дома (loop
 """
 # Комплексный автотест сторожа (изоляция PROBA, боевой INBOX не трогается).
 import sys, os, json, time, sqlite3, shutil
-sys.path.insert(0, r"D:\AI\tools\agent\loop_watch")
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+sys.path.insert(0, str(AGENT_DIR / "loop_watch"))
 import loop_watch as lw
-P = r"D:\AI\PROBA\stress"
+P = str(PROBA_DIR / "stress")
 # Самоочистка изолированного каталога перед прогоном (REVIVE 08.12.2026): тест идемпотентен.
 if os.path.exists(P):
     shutil.rmtree(P)
@@ -120,5 +121,10 @@ for name, ok in checks:
     print(("PASS " if ok else "FAIL ") + name)
 print("launcher:", lw.find_launcher())
 print("handover log keys:", sorted(json.load(open(lw.HANDOVER_LOG, encoding="utf-8")).keys()))
-# Идемпотентность: тест сам чистит свой temp в PROBA после прогона.
-shutil.rmtree(P, ignore_errors=True)
+# Идемпотентность: при PASS тест сам чистит temp; при FAIL песочница остаётся как evidence.
+_all_ok = all(ok for _, ok in checks)
+if _all_ok:
+    shutil.rmtree(P, ignore_errors=True)
+else:
+    print("песочница оставлена (FAIL): %s" % P)
+sys.exit(0 if _all_ok else 1)

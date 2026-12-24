@@ -14,9 +14,10 @@ r"""ПРОВЕРКА КНОПКИ «■ СТОП» (живая просьба х
 песочница PROBA\agent8767\testtmp, боевой data\chains.jsonl не писали.
 """
 import json, os, sys, threading, time
+from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = r"D:\AI\tools\agent"
+ROOT = str(AGENT_DIR)
 sys.path.insert(0, ROOT)
 
 import loop  # noqa: E402
@@ -24,7 +25,7 @@ import core  # noqa: E402
 from engine import chat_loop as CL  # noqa: E402  (transport v16: стрим в engine/chat_loop)
 
 # Нога 17: изоляция журнала — chains.jsonl теста пишется в песочницу, не в боевой data\.
-TMP = r"D:\AI\PROBA\agent8767\testtmp"
+TMP = str(PROBA_DIR / "agent8767" / "testtmp")
 os.makedirs(TMP, exist_ok=True)
 from pathlib import Path as _P
 core.DATA_DIR = _P(TMP)
