@@ -6,6 +6,8 @@ ast_code_map.py — универсальный AST-картограф и ана�
   1. --skeleton <path>                 : AST-скелет классов, функций, сигнатур и строк.
   2. --graph <root> [--target <name>]  : Граф вызовов (Callers / Callees), импортов и I/O.
   3. --diff-check <repo> [--base REF]  : Реверс-чек PR: поиск изменённых сигнатур и их Callers.
+  4. --pkg-check <dir> [--strict]      : Импорты пакета: `from X import Y` (есть ли имя Y),
+                                         циклы импортов (DFS), модули-сироты (без __main__ и входящих).
 
 Ограничения статики: SQL в f-строке/конкатенации не детектится (только ast.Constant);
 open(mode_var) помечается open(UNKNOWN); ast.unparse требует Python 3.9+ (иначе unparse_safe отдаёт <expr>).
@@ -389,6 +391,155 @@ def md_graph(root: Path, target: str = "") -> dict[str, Any]:
     }
 
 
+def _pkg_module_key(rel: Path) -> tuple[str, bool]:
+    parts = list(rel.parts)
+    if parts and parts[-1] == "__init__.py":
+        return (".".join(parts[:-1]) or "__root__", True)
+    parts[-1] = parts[-1][:-3]
+    return (".".join(parts), False)
+
+
+def _pkg_top_names(tree: ast.Module) -> set[str]:
+    names: set[str] = set()
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                names.add(a.asname or a.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for a in node.names:
+                if a.name != "*":
+                    names.add(a.asname or a.name)
+        elif isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Name):
+                    names.add(t.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names.add(node.target.id)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
+            if isinstance(node.value, (ast.List, ast.Tuple)):
+                names.update(e.value for e in node.value.elts
+                             if isinstance(e, ast.Constant) and isinstance(e.value, str))
+    return names
+
+
+def _pkg_has_main_guard(tree: ast.Module) -> bool:
+    for node in tree.body:
+        if not isinstance(node, ast.If) or not isinstance(node.test, ast.Compare):
+            continue
+        left, cmps = node.test.left, node.test.comparators
+        if (isinstance(left, ast.Name) and left.id == "__name__" and cmps
+                and isinstance(cmps[0], ast.Constant) and cmps[0].value == "__main__"):
+            return True
+    return False
+
+
+def _pkg_resolve(base: str, level: int, module: str) -> str:
+    if not level:
+        return module
+    parts = base.split(".")
+    if parts == ["__root__"]:
+        parts = []
+    for _ in range(level - 1):
+        if parts:
+            parts.pop()
+    if module:
+        parts.extend(module.split("."))
+    return ".".join(parts)
+
+
+def _pkg_module_imports(tree: ast.Module):
+    """Импорты УРОВНЯ МОДУЛЯ (внутри функций/классов — ленивые, цикл не создают)."""
+    stack: list[ast.AST] = list(tree.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            yield node
+        elif isinstance(node, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
+            stack.extend(node.body)
+            stack.extend(getattr(node, "orelse", []) or [])
+            for handler in getattr(node, "handlers", []) or []:
+                stack.extend(handler.body)
+            stack.extend(getattr(node, "finalbody", []) or [])
+
+
+def analyze_package(root: Path) -> dict[str, Any]:
+    """--pkg-check: атрибуты `from X import Y`, циклы импортов, модули-сироты (READ-ONLY)."""
+    files = iter_py_files(root)
+    mods: dict[str, dict[str, Any]] = {}
+    errors: list[dict[str, str]] = []
+    for fpath in files:
+        rel = fpath.relative_to(root)
+        key, is_init = _pkg_module_key(rel)
+        try:
+            tree = ast.parse(fpath.read_text(encoding="utf-8-sig"), filename=str(rel))
+        except Exception as exc:                     # noqa: BLE001 — ошибки собираем в отчёт
+            errors.append({"file": str(rel), "error": str(exc)})
+            continue
+        mods[key] = {"file": str(rel), "tree": tree, "names": _pkg_top_names(tree),
+                     "main": _pkg_has_main_guard(tree), "init": is_init,
+                     "deps": {}}
+    missing: list[dict[str, Any]] = []
+    for key, info in mods.items():
+        for node in _pkg_module_imports(info["tree"]):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name in mods:
+                        info["deps"][alias.name] = node.lineno
+            elif isinstance(node, ast.ImportFrom):
+                tgt = _pkg_resolve(key, node.level, node.module or "")
+                if tgt not in mods:
+                    continue
+                info["deps"][tgt] = node.lineno
+                for alias in node.names:
+                    if alias.name == "*":
+                        continue
+                    if alias.name in mods[tgt]["names"] or (tgt + "." + alias.name) in mods:
+                        continue
+                    if "__getattr__" in mods[tgt]["names"]:
+                        continue
+                    missing.append({"file": info["file"], "line": node.lineno,
+                                    "module": tgt, "name": alias.name})
+    cycles: list[list[str]] = []
+    seen_cycles: set[tuple[str, ...]] = set()
+    state: dict[str, int] = {k: 0 for k in mods}
+    stack: list[str] = []
+
+    def dfs(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for dep in mods[node]["deps"]:
+            if state.get(dep, 0) == 0:
+                dfs(dep)
+            elif state.get(dep) == 1 and dep in stack:
+                cyc = stack[stack.index(dep):] + [dep]
+                marker = tuple(sorted(set(cyc)))
+                if marker not in seen_cycles:
+                    seen_cycles.add(marker)
+                    cycles.append(cyc)
+        stack.pop()
+        state[node] = 2
+
+    for k in sorted(mods):
+        if state[k] == 0:
+            dfs(k)
+    incoming: dict[str, int] = {k: 0 for k in mods}
+    for info in mods.values():
+        for dep in info["deps"]:
+            incoming[dep] += 1
+    orphans = sorted(info["file"] for k, info in mods.items()
+                     if not info["init"] and k != "__root__" and not info["main"]
+                     and incoming[k] == 0)
+    return {"root": str(root), "files_scanned": len(files),
+            "modules": sorted(mods), "missing_attrs": missing,
+            "cycles": cycles, "orphans": orphans, "errors": errors}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="AST-картограф и анализатор связей Python (READ-ONLY)")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -396,6 +547,8 @@ def main() -> int:
     mode.add_argument("--graph", type=Path, help="Корень проекта для построения графа Callers/Callees")
     mode.add_argument("--diff-check", type=Path, help="Корень git-репозитория для реверс-чека сигнатур")
     mode.add_argument("--md-graph", type=Path, help="Корень репозитория .md: References / Referenced by / Orphans")
+    mode.add_argument("--pkg-check", type=Path, help="Пакет: from X import Y (атрибуты), циклы импортов, модули-сироты")
+    parser.add_argument("--strict", action="store_true", help="--pkg-check: сироты считаются дефектом (RC1)")
     parser.add_argument("--target", type=str, default="", help="Фильтр по имени файла или функции в --graph")
     parser.add_argument("--base", type=str, default="", help="Базовый коммит/ветка для --diff-check")
     parser.add_argument("--json", action="store_true", help="Вывод в формате JSON")
@@ -468,6 +621,45 @@ def main() -> int:
                 if it["dynamic_unknown"]:
                     lines.append(f"  - [UNKNOWN] Dynamic: {', '.join(it['dynamic_unknown'])}")
             text_out = "\n".join(lines)
+
+    elif args.pkg_check:
+        root = args.pkg_check.resolve()
+        if not root.exists():
+            print(f"ERROR: path not found: {root}", file=sys.stderr)
+            return 2
+        res = analyze_package(root)
+        strict_bad = bool(res["orphans"]) if args.strict else False
+        if res["files_scanned"] == 0:
+            rc = 2
+        elif res["missing_attrs"] or res["cycles"] or strict_bad:
+            rc = 1
+        else:
+            rc = 0
+        if args.json:
+            text_out = json.dumps({**res, "strict": bool(args.strict), "rc": rc},
+                                  ensure_ascii=False, indent=2)
+        else:
+            lines = [f"# PKG CHECK: {root} (files={res['files_scanned']}, modules={len(res['modules'])})"]
+            lines.append(f"\n## Нет такого имени в импорте ({len(res['missing_attrs'])})")
+            for m in res["missing_attrs"]:
+                lines.append(f"- {m['file']}:{m['line']}: from {m['module']} import {m['name']} — имени нет")
+            lines.append(f"\n## Циклы импортов ({len(res['cycles'])})")
+            for c in res["cycles"]:
+                lines.append("- " + " -> ".join(c))
+            lines.append(f"\n## Модули-сироты ({len(res['orphans'])})" +
+                         (" [strict]" if args.strict else " (info, в RC не входят)"))
+            for o in res["orphans"]:
+                lines.append(f"- {o}")
+            if res["errors"]:
+                lines.append(f"\n## Ошибки разбора ({len(res['errors'])})")
+                for e in res["errors"]:
+                    lines.append(f"- {e['file']}: {e['error']}")
+            text_out = "\n".join(lines)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text_out + "\n", encoding="utf-8")
+        print(text_out)
+        return rc
 
     elif args.md_graph:
         root = args.md_graph.resolve()

@@ -66,6 +66,13 @@ def build_sandbox():
     _write(SANDBOX / "z_bad" / "zb.py", ZWRITE)
     _write(SANDBOX / "ruff_clean.py", RUF_OK)
     _write(SANDBOX / "ruff_bad.py", RUF_BAD)
+    _write(SANDBOX / "pkg_ok" / "a.py", "X = 1\n")
+    _write(SANDBOX / "pkg_ok" / "b.py", "from a import X\n")
+    _write(SANDBOX / "pkg_bad_attr" / "a.py", "X = 1\n")
+    _write(SANDBOX / "pkg_bad_attr" / "b.py", "from a import Nope\n")
+    _write(SANDBOX / "pkg_cycle" / "a.py", "import b\n")
+    _write(SANDBOX / "pkg_cycle" / "b.py", "import a\n")
+    _write(SANDBOX / "pkg_orphan" / "solo.py", "ONLY = 1\n")
 
 
 def run(argv):
@@ -95,6 +102,12 @@ def main() -> int:
         ("ast skeleton ok", AST, ["--skeleton", str(sb / "ruff_clean.py")], 0),
         ("ast skeleton missing", AST, ["--skeleton", str(missing)], 2),
         ("ast graph ok",  AST, ["--graph", str(sb / "silent_clean")], 0),
+        ("ast pkg ok", AST, ["--pkg-check", str(sb / "pkg_ok")], 0),
+        ("ast pkg missing attr", AST, ["--pkg-check", str(sb / "pkg_bad_attr")], 1),
+        ("ast pkg cycle", AST, ["--pkg-check", str(sb / "pkg_cycle")], 1),
+        ("ast pkg orphan info", AST, ["--pkg-check", str(sb / "pkg_orphan")], 0),
+        ("ast pkg orphan strict", AST, ["--pkg-check", str(sb / "pkg_orphan"), "--strict"], 1),
+        ("ast pkg missing path", AST, ["--pkg-check", str(sb / "no_such_path")], 2),
         ("ruff clean",    C / "ruff_check.py", [str(sb / "ruff_clean.py")], 0),
         ("ruff bad",      C / "ruff_check.py", [str(sb / "ruff_bad.py")], 1),
         ("portable missing", C / "portable_check.py", [str(missing)], 2),

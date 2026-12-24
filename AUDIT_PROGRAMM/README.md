@@ -77,7 +77,7 @@
 |---|---|---|---|---|
 | navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
 | skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
-| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`) | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` |
+| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`); **`--pkg-check <dir> [--strict]`** — импорты пакета: `from X import Y` без такого имени, циклы импортов (импорты уровня модуля, DFS), модули-сироты (info; `--strict` → RC1); RC 0/1/2 | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` · `python ast_code_map.py --pkg-check <папка> [--strict]` |
 
 ## ruff\ — portable линтер (READ-ONLY)
 
