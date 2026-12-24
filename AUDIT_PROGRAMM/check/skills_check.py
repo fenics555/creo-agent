@@ -119,6 +119,44 @@ for root in ROOTS:
         elif canon(m.group(1)) != canon(exp):
             violations.append("%s/%s: name mismatch (found %s, expected %s)" % (label, fn, m.group(1), exp))
 
+# 24.12.2026: 3+ детерминированные проверки (stdlib): ссылки/SKILL_*.md, размер <=10 КБ, нумерация
+# заголовков, устаревший путь D:\AI\log\. Собраны как NOTES (не рвут pre-push на существующих
+# скиллах); после чистки долгов — перевести нужные в violations.
+LINKRX = re.compile(r"[A-Za-zА-Яа-я0-9_\\/.<>\-]+SKILL_[A-Za-z0-9_\-]+\.md")
+HEADNUMRX = re.compile(r"^(?:==\s*(\d+)\.|#{1,3}\s*(\d+)\.)", re.M)
+OLDLOGRX = re.compile(r"D:\\AI\\log\\")
+REPO_CORE_PROG = [r"D:\AI\repo", r"D:\AI\repo\SKILLS", r"D:\AI\repo\CORE", r"D:\AI\repo\Prog", r"D:\AI\repo\IDE", r"D:\AI\repo\AUDIT", r"D:\AI\repo\LLM", r"D:\AI\repo\crash"]
+for root in ROOTS:
+    if not os.path.isdir(root):
+        continue
+    for fn in sorted(os.listdir(root)):
+        p = os.path.join(root, fn)
+        if not (fn.startswith("SKILL_") and fn.endswith(".md")) or not os.path.isfile(p):
+            continue
+        try:
+            sz = os.path.getsize(p)
+        except Exception:
+            continue
+        if sz > 10240:
+            notes.append("%s: oversize %d bytes (>10240)" % (fn, sz))
+        t = read(p)
+        for link in sorted(set(LINKRX.findall(t))):
+            if any(ch in link for ch in "<>"):
+                continue  # шаблон-плейсхолдер
+            full = os.path.join(r"D:\AI\repo", link.replace("/", "\\"))
+            if os.path.exists(full):
+                continue
+            base = os.path.basename(full)
+            if not any(os.path.exists(os.path.join(b, base)) for b in REPO_CORE_PROG):
+                notes.append("%s: broken ref %s" % (fn, link))
+        nums = [int(a or b) for a, b in HEADNUMRX.findall(t) if (a or b)]
+        for i in range(1, len(nums)):
+            if nums[i] != nums[i - 1] + 1 and nums[i] != nums[i - 1]:
+                notes.append("%s: numbering jump %d->%d" % (fn, nums[i - 1], nums[i]))
+                break
+        if OLDLOGRX.search(t):
+            notes.append("%s: old path D:\\AI\\log\\ (should be tmp\\log)" % fn)
+
 lines = []
 lines.append("skills_check report  %s%s" % (time.strftime("%Y-%m-%d %H:%M:%S"),
                                            ("  ПЕСОЧНИЦА " + SANDBOX) if SANDBOX else ""))
