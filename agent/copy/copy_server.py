@@ -46,7 +46,7 @@ WEB = HERE / "copy_web"
 LOG_DIR = r"D:\AI\log\copy"
 # Временные папки службы — в ДОМАШНЕЙ урне (03.10.2026: было `%TEMP%` = D:\PTC\CREO-LOCAL-SETUP\TEMP,
 # где копи накапливались годами и папка выглядела чужой; замер: 10 осиротевших папок за одну ночь).
-TMP_DIR = r"D:\AI\data\tmp"
+TMP_DIR = r"D:\AI\tmp\copy_server"
 TMP_PREFIX = "creo_copy_"
 TMP_MARK = ".copy_server_tmp"     # метка «эту папку создала наша служба»
 QUIET = False
