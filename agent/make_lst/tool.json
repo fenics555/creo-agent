@@ -42,7 +42,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\make_lst"
+  "log": "D:\\AI\\tmp\\log\\make_lst"
  },
  "settings": "settings/settings.json",
  "deps": [],

@@ -23,8 +23,8 @@ for _p in (_AGENT,):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-LOG_DIR = Path(r"D:\AI\log\hol_check")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\hol_check")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 
 # Боевые папки: основная и СТАРОЕ (план, этап 1: обход ГОСТ/DIN/source/СТАРОЕ).
 # 23.11.2026: корень задаётся в settings\settings.json ("hole_root"), код — дефолт.

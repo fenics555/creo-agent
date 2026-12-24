@@ -2,7 +2,7 @@
 """diag_report.py — сводный диагноз дома (SYS/BRIDGE/PLM/LLM), CLI + API/UI.
 
 Проверки: порты, сторож, health, целостность локальных БД (mode=ro), матрица мостов,
-ошибки home_log за 24 ч, размер логов. Отчёт: Markdown+JSON в D:/AI/log/reports.
+ошибки home_log за 24 ч, размер логов. Отчёт: Markdown+JSON в D:/AI/tmp/log/reports.
 """
 import argparse
 import ctypes
@@ -19,10 +19,10 @@ from pathlib import Path
 
 AGENT = Path(__file__).resolve().parent
 import plm_bridge as _BR                # noqa: E402  (V242: пути PLM Reader — один хозяин)
-REPORTS = Path(r"D:\AI\log\reports")
+REPORTS = Path(r"D:\AI\tmp\log\reports")
 PLM_DB = _BR.DB_PATH                     # самостоятельный проект plm_reader
 EXCHANGE_DB = AGENT / "data" / "exchange.db"
-LOCK = Path(r"D:\AI\log\diag_report.lock")
+LOCK = Path(r"D:\AI\tmp\log\diag_report.lock")
 SCHED = {"thread": None}
 LEVEL_OK, LEVEL_WARN, LEVEL_ERR = "OK", "WARN", "ERROR"
 
@@ -62,7 +62,7 @@ def _pid_alive(pid):
 
 
 def _watchdog():
-    p = Path(r"D:\AI\log\urn\cline\loop_watch.lock")
+    p = Path(r"D:\AI\tmp\log\urn\cline\loop_watch.lock")
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
         pid = int(d.get("pid") or 0)

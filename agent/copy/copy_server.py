@@ -8,7 +8,7 @@
   молча (bind проходил из-за allow_reuse_address), теперь — понятная ошибка и код выхода 2;
 - cleanup удаляет ТОЛЬКО папку, созданную этой службой (метка `.copy_server_tmp`), раньше
   достаточно было подделать подстроку `creo_copy_` в имени любой папки;
-- ведётся свой журнал `D:\\AI\\log\\copy\\run_*.txt`.
+- ведётся свой журнал `D:\\AI\\tmp\\log\\copy\\run_*.txt`.
 """
 import json, os, shutil, socket, tempfile, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,7 +43,7 @@ def load_bind(default="127.0.0.1"):
         return default
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "copy_web"
-LOG_DIR = r"D:\AI\log\copy"
+LOG_DIR = r"D:\AI\tmp\log\copy"
 # Временные папки службы — в ДОМАШНЕЙ урне (03.10.2026: было `%TEMP%` = D:\PTC\CREO-LOCAL-SETUP\TEMP,
 # где копи накапливались годами и папка выглядела чужой; замер: 10 осиротевших папок за одну ночь).
 TMP_DIR = r"D:\AI\tmp\copy_server"

@@ -12,7 +12,7 @@ SNIP = os.path.join(BASE, "WP_СНИППЕТ_API_МОСТ.php")
 API_ID = 9
 API_NAME = "WP_СНИППЕТ_API_МОСТ"
 PULT = "http://127.0.0.1:8770"
-LOG = r"D:\AI\log\security\token_rotate.log"
+LOG = r"D:\AI\tmp\log\security\token_rotate.log"
 TS = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
 
 

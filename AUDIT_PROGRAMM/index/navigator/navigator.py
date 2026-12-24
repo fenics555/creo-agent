@@ -25,7 +25,7 @@ CREO_RE = re.compile(r"\.(prt|asm|drw|frm|sec|lay)(\.\d+)?$", re.I)
 # ни navigator_settings.json, ни лога: единственная программа в audit_tools_canon.txt
 # с Log: False. Теперь значения читаются отсюда, кодированные — только умолчания.
 SETTINGS = Path(__file__).resolve().parent / "settings" / "settings.json"
-LOG_DIR = Path(r"D:\AI\log\navigator")
+LOG_DIR = Path(r"D:\AI\tmp\log\navigator")
 
 DEFAULTS = {"preview_w": 300, "max_zoom": 8.0, "last_query": "turn"}
 
@@ -66,7 +66,7 @@ def save_settings(d):
 
 
 def log_line(msg):
-    """Журнал прогона в D:\\AI\\log\\navigator\\run_*.txt (как у остальных программ дома)."""
+    """Журнал прогона в D:\\AI\\tmp\\log\\navigator\\run_*.txt (как у остальных программ дома)."""
     try:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         p = LOG_DIR / ("run_%s.txt" % time.strftime("%Y-%m-%d"))

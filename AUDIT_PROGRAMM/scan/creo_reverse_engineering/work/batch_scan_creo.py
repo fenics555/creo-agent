@@ -70,7 +70,7 @@ if __name__ == "__main__":
         r"Z:\PTC\Work\000_51 DF Держатели форм\000_1 DF-STP2 СТАНДАРТНЫЕ ИЗДЕЛИЯ ДФ\df-stp2-gdf.prt.1"
     ]
     parser = r"D:\AI\tools\agent\creo_reverse_engineering\creo_mapping_table_parser.py"
-    output_dir = r"D:\AI\log\creo_reverse_engineering\scan_results"
+    output_dir = r"D:\AI\tmp\log\creo_reverse_engineering\scan_results"
     
     summary, summary_path = batch_scan(files_to_scan, parser, output_dir)
     print(f"\nScan complete. Summary saved to: {summary_path}")

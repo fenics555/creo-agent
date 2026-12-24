@@ -26,13 +26,13 @@
   {
    "name": "report_dir",
    "type": "str",
-   "default": "D:\\AI\\log\\reports",
+   "default": "D:\\AI\\tmp\\log\\reports",
    "desc": "ключ settings.json"
   },
   {
    "name": "report_dir",
    "type": "str",
-   "default": "D:\\AI\\log\\reports",
+   "default": "D:\\AI\\tmp\\log\\reports",
    "desc": "ключ settings.json"
   }
  ],

@@ -26,7 +26,7 @@ except Exception:
 _args = [a for a in sys.argv[1:] if not a.startswith("-")]
 ROOT = Path(_args[0]) if _args else Path(r"D:\AI")
 IN_SANDBOX = ROOT != Path(r"D:\AI")
-LOG = ROOT / "log"
+LOG = ROOT / "tmp" / "log"
 URN = LOG / "urn"
 REPORTS = LOG / "reports"
 REPO = ROOT / "repo"
@@ -160,7 +160,7 @@ else:
 # --- 10. правила и указатели на месте --------------------------------------------------------
 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" / "README.md",
           REPO / "crash" / "SKILL_crash_constitution.md",
-          ROOT / "tools" / "agent" / "log_clean" / "engine.py"):
+          ROOT / "tools" / "AUDIT_PROGRAMM" / "cleanup" / "log_clean" / "engine.py"):
     if not p.exists():
         bad("нет файла правил: %s" % p)
 if not [1 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" / "README.md")

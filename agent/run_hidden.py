@@ -8,7 +8,7 @@ r"""run_hidden.py — ТИХИЙ запуск любой команды без �
 ЗАПУСК из задачи:
     pythonw.exe D:\AI\tools\agent\run_hidden.py powershell.exe -NoProfile -File "C:\...\x.ps1" -Quiet
 
-Вывод (stdout+stderr) — в D:\AI\log\agent\hidden_run.log.
+Вывод (stdout+stderr) — в D:\AI\tmp\log\agent\hidden_run.log.
 """
 import datetime
 import os
@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 CNW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-LOG = r"D:\AI\log\agent\hidden_run.log"
+LOG = r"D:\AI\tmp\log\agent\hidden_run.log"
 
 
 def main():

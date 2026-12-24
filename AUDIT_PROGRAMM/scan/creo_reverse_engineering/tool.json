@@ -12,7 +12,7 @@
  "readme": "README.md",
  "cli": [],
  "inputs": [],
- "outputs": {"report": "", "log": "D:\\AI\\log\\creo_reverse_engineering"},
+ "outputs": {"report": "", "log": "D:\\AI\\tmp\\log\\creo_reverse_engineering"},
  "settings": "",
  "deps": [],
  "approval": false,

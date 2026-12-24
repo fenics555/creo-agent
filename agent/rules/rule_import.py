@@ -5,7 +5,7 @@ r"""rule_import.py - ИМПОРТ ПРАВИЛ ИЗ ЧУЖОГО rule.xml (хв�
 переписать руками нельзя. Импорт переводит ИХ схему в нашу (`data\rules.json`).
 
 СХЕМА ВЕНДОРА (живой факт 03.10.2026, файл
-`D:\AI\log\urn\bw\x\mbdtools\app\configuration\color_code\rule.xml`, 233 КБ):
+`D:\AI\tmp\log\urn\bw\x\mbdtools\app\configuration\color_code\rule.xml`, 233 КБ):
     <rule name= label= description= color_definition_name=>
       <logical_and><objectives><objective type="surface"><logical_and>
         <criterion type="parameter"  condition="equal" value="EMX_SURFACE_FUNCTION">
@@ -39,7 +39,7 @@ def _st():
         return _j.loads((Path(__file__).resolve().parent / "settings" / "settings.json").read_text(encoding="utf-8"))
     except Exception:
         return {}
-REPORT_DIR = Path(str(_st().get("report_dir") or r"D:\AI\log\reports"))
+REPORT_DIR = Path(str(_st().get("report_dir") or r"D:\AI\tmp\log\reports"))
 
 # Перевод операций вендора -> наши. Неизвестное НЕ выдумывается: заменяется на equals
 # и попадает в отчёт, чтобы человек увидел.

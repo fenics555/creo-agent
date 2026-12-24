@@ -8,13 +8,13 @@
 # ЗАПУСК:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File bench_telemetry.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File bench_telemetry.ps1 -Models gemma4:26b,laguna-xs-2.1:latest
-# ВЫХОД: консольная таблица + Markdown в D:\AI\log\urn\cline\bench_audit\BENCH_TELEMETRY_<дата>.md
+# ВЫХОД: консольная таблица + Markdown в D:\AI\tmp\log\urn\cline\bench_audit\BENCH_TELEMETRY_<дата>.md
 # ============================================================================
 param(
     [string[]]$Models = @(),
     [int]$NumCtx = 204800,
     [int]$NumPredict = 2000,
-    [string]$OutDir = 'D:\AI\log\urn\cline\bench_audit'
+    [string]$OutDir = 'D:\AI\tmp\log\urn\cline\bench_audit'
 )
 
 $outFile = Join-Path $OutDir ("BENCH_TELEMETRY_" + (Get-Date -Format 'yyyyMMdd_HHmm') + ".md")

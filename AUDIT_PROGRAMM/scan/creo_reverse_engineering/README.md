@@ -14,7 +14,7 @@
 
 ## Состав файлов
 
-- `tool.json` — контракт; `creo_orchestrator.py` — движок; `creo_plm_orchestrator.py` — PLM-цикл по ролям, выход в `D:\AI\log\creo_reverse_engineering\orchestration_results` (:127); `creo_mapping_table_parser.py` — парсер TOC/таблицы; `creo_reverse_engineering_api.py` — каркас; `creo_reverse_engineering_api_adapter.py` — реестр ручек.
+- `tool.json` — контракт; `creo_orchestrator.py` — движок; `creo_plm_orchestrator.py` — PLM-цикл по ролям, выход в `D:\AI\tmp\log\creo_reverse_engineering\orchestration_results` (:127); `creo_mapping_table_parser.py` — парсер TOC/таблицы; `creo_reverse_engineering_api.py` — каркас; `creo_reverse_engineering_api_adapter.py` — реестр ручек.
 - Разовые пробы цикла: `analyze_depen.py`, `analyze_feat_defs.py`, `check_bom.py`, `check_extractor.py`, `check_id.py`, `check_ids_final.py`, `compare_ids.py`, `find_all_body_ids.py`, `find_body_id_locations.py`, `find_body_link.py`, `run_validation.py`, `scan_*.py`, `write_examples.py` — пишут в `validation_results\` и `EXAMPLES_CONNECTIONS.md`.
 - `src/` — модули движка; `work/` — зонды формата и mock; `output/` — графы/raw_json тестовых сборок; `validation_results/` — проверки; `PODSKAZKA/`, `HANDOVER_*.md`, `RESUME_*.md`, `STRATEGY.md`, `session_log.md`, `test_case_*.md`, `target_files*.txt` — заметки/данные цикла.
 - Пустые папки (проверено 09.12.2026): `docs\`, `tests\`, `api\in\`, `api\out\`.

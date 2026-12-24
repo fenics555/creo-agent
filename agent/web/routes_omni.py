@@ -717,7 +717,7 @@ def handle_post(handler, p, b):
             auth.json_response(handler, {"error": "пересканирование дома — только админ"}, 403)
             return True
         auth.json_response(handler, {"msg": prog_tools.prog_run(prog_id="harvest"),
-                            "report": r"D:\AI\log\harvest\last_harvest.json",
+                            "report": r"D:\AI\tmp\log\harvest\last_harvest.json",
                             "z_status": "Z запрещён словом, пропущен"})
         return True
 

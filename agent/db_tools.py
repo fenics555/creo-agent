@@ -83,7 +83,7 @@ def db_state(verbose=0):
   bad = [l for l in out[1:] if not l.endswith("актуально")]
   out.append("Все базы актуальны." if not bad else "Требуют внимания: " + "; ".join(bad) + " — нажми кнопку индексации этого пункта.")
   out.append("7. НОВАЯ ПАМЯТЬ (harvest.db):")
-  h_path = r"D:\AI\log\harvest\last_harvest.json"
+  h_path = r"D:\AI\tmp\log\harvest\last_harvest.json"
   if os.path.exists(h_path):
     try:
       with open(h_path, 'r', encoding='utf-8') as f:

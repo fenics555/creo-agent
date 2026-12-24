@@ -25,7 +25,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\copy"
+  "log": "D:\\AI\\tmp\\log\\copy"
  },
  "settings": "../copy/settings/settings.json",
  "deps": [],

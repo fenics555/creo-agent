@@ -34,8 +34,8 @@ for _p in (_AGENT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-LOG_DIR = Path(r"D:\AI\log\drawing_audit")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\drawing_audit")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 SETTINGS = _HERE / "settings" / "settings.json"
 
 # Боевые папки с PDF-чертежами библиотеки стандартных изделий (проба 03.10.2026).

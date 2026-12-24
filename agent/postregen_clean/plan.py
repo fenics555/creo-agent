@@ -29,8 +29,8 @@ for _p in (_AGENT, _HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-LOG_DIR = Path(r"D:\AI\log\postregen_clean")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\postregen_clean")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 
 # Рабочая зона программы по слову владельца: пробы только в PROBA (см. SKILL_creo_index.md,
 # «ЗОНЫ РАБОТЫ С ФАЙЛАМИ»). На Z: - только чтение, поэтому запись идёт на копию.

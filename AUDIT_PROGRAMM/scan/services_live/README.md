@@ -14,7 +14,7 @@
   карантин `.bad` (:147), адаптивный опрос (:108), ротация out ≤200 (:58), чистка
   осиротевших >600 с (:214), журнал `api\out\_api_journal.log` (:56). Держится демоном
   `services_live_api_server.py` (12-14) или батником: `pythonw.exe` без окна, лог
-  `D:\AI\log\services_live_api.log` (services_live_api.bat:6).
+  `D:\AI\tmp\log\services_live_api.log` (services_live_api.bat:6).
 
 ## Состав файлов
 | Файл | Роль |

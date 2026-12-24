@@ -124,7 +124,7 @@ class CreoPlmOrchestrator:
 if __name__ == "__main__":
     # Configuration for testing
     SEARCH_DIR = r"D:\AI\tools\agent\creo_reverse_engineering\work"
-    OUTPUT = r"D:\AI\log\creo_reverse_engineering\orchestration_results"
+    OUTPUT = r"D:\AI\tmp\log\creo_reverse_engineering\orchestration_results"
 
     orchestrator = CreoPlmOrchestrator(SEARCH_DIR, OUTPUT)
     orchestrator.run_cycle()

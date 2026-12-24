@@ -24,7 +24,7 @@ from core import log
 
 AGENT = core.BASE / "agent"
 PROGJSON = AGENT / "data" / "programs.json"
-LOG_ROOT = Path(r"D:\AI\log")
+LOG_ROOT = Path(r"D:\AI\tmp\log")
 JOBS_TAIL = 25
 
 
@@ -216,7 +216,7 @@ def prog_run(prog_id="", args="", **kw):
             % (p["title"], pr.pid, p["id"], lf))
 
 
-EXPORT_ROOT = Path(r"D:\AI\log\export")
+EXPORT_ROOT = Path(r"D:\AI\tmp\log\export")
 
 
 def _contract_dir(prog_id):
@@ -375,7 +375,7 @@ TOOLS = [
      "params": {"prog_id": "имя программы или пусто", "as_json": "для витрины"}, "fn": prog_contract,
      "kind": "read", "group": "справочник"},
     {"name": "prog_export", "desc": "Собрать программу для переноса: папка + настройки + README + deps + манифест",
-     "params": {"prog_id": "имя программы", "out": "папка выгрузки (пусто = D:\\AI\\log\\export\\<id>)"},
+     "params": {"prog_id": "имя программы", "out": "папка выгрузки (пусто = D:\\AI\\tmp\\log\\export\\<id>)"},
      "fn": prog_export, "kind": "act", "group": "справочник", "approval": True},
     {"name": "prog_verify", "desc": "Проверка переноса: контракт, файлы, deps (живая папка или комплект)",
      "params": {"prog_id": "имя программы", "path": "папка комплекта (пусто = живая)"},

@@ -15,7 +15,7 @@
         {'когда','каталог','режим','перенесено':[...],'удалено':[...],'пропущено':[...],'байт'}
   get_retention() -> dict; save_retention(d) -> None.
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; уборка НЕ удаляет навсегда (корзина).
-ВНИМАНИЕ: LOG_ROOT/RETENTION_FILE в движке — жёсткие (D:\\AI\\log, retention.json) — дом-исключение для лога.
+ВНИМАНИЕ: LOG_ROOT/RETENTION_FILE в движке — жёсткие (D:\\AI\\tmp\\log, retention.json) — дом-исключение для лога.
 """
 import importlib.util
 import json
@@ -64,7 +64,7 @@ def _load_settings():
 
 
 def _log_dir():
-    """Журналы уборки: D:\\AI\\log\\log_clean (как в движке), fallback <HERE>\\log."""
+    """Журналы уборки: D:\\AI\\tmp\\log\\log_clean (как в движке), fallback <HERE>\\log."""
     d = os.path.join('D:', os.sep, 'AI', 'log', 'log_clean')
     return d if os.path.isdir(os.path.dirname(d)) else os.path.join(HERE, 'log')
 

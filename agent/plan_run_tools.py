@@ -20,7 +20,7 @@ for _p in (AGENT / "plan_run", AGENT / "batch_params"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-R_LOG_DIR = Path(r"D:\AI\log\plans")   # папка планов и журнала шагов
+R_LOG_DIR = Path(r"D:\AI\tmp\log\plans")   # папка планов и журнала шагов
 
 
 def tool_plan_build(root="", param="", limit=300, as_json=False, **kw):

@@ -33,8 +33,8 @@ if str(_PLM_READER) not in sys.path:
 
 import creo_read as CR   # noqa: E402
 
-LOG_DIR = Path(r"D:\AI\log\batch_params")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\batch_params")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 SETTINGS = _HERE / "settings" / "settings.json"
 
 # Боевая библиотека стандартных изделий - откуда берём модели для плана (только чтение).

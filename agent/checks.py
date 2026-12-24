@@ -32,8 +32,8 @@ AGENT = Path(__file__).resolve().parent
 if str(AGENT) not in sys.path:
     sys.path.insert(0, str(AGENT))
 
-LOG_DIR = Path(r"D:\AI\log\checks")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\checks")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 
 CHECKS = []          # паспорта проверок; наполняется функциями-обёртками
 

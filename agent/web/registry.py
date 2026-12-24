@@ -44,7 +44,7 @@ MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": rou
 # resolve_get/resolve_post по образцу special-case "/ui/*" в dispatch (старые маршруты
 # не тронуты). Единый формат ответа — auth.json_response.
 AGENT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URN_DIR = r"D:\AI\log\urn\cline"
+URN_DIR = r"D:\AI\tmp\log\urn\cline"
 CLI_HANDLES = ("ping", "status", "settings_get", "settings_set", "settings_export",
                "db_view", "db_export", "log_tail", "run", "apply")
 
@@ -313,7 +313,7 @@ def dispatch_delete(handler, p, b):
 # настройки — строго по объявленному tool.json пути; БД/отчёты — только если своя локальная
 # БД/папка отчётов существует в папке программы (без завязки на общую data\ и agent.sqlite —
 # по frame_reference: завязка маркирована на снятие, Этап 2). Export — файл в папку программы
-# или урну D:\AI\log\urn\cline\.
+# или урну D:\AI\tmp\log\urn\cline\.
 
 
 def _tool(pid):

@@ -1,7 +1,7 @@
 ﻿# -*- coding: utf-8 -*-
 """home_log.py — единый многослойный журнал дома (SYS/BRIDGE/PLM/LLM).
 
-JSONL: D:/AI/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,
+JSONL: D:/AI/tmp/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,
 run_id, ротация daily/50 МБ, retention home=5 и общий cap 500 МБ.
 Импорт мягкий: если модуль не нужен/недоступен, подпрограммы работают без него.
 Машинный гейт живой приёмки: --gate --since <ts> --program <name> -> JSON со счётчиками
@@ -26,7 +26,7 @@ try:
 except ImportError:
     msvcrt = None
 
-ROOT = Path(r"D:\AI\log")
+ROOT = Path(r"D:\AI\tmp\log")
 HOME = ROOT / "home"
 RETENTION_FILE = ROOT / "retention.json"
 CAP_MB = 500

@@ -21,6 +21,18 @@ import java.io.File;
 public class CreoRender {
   static void log(String s) { System.out.println(s); }
 
+  static void robotRefit() {
+    try {
+      java.awt.Robot r = new java.awt.Robot();
+      r.delay(400);
+      r.keyPress(java.awt.event.KeyEvent.VK_Z); r.keyRelease(java.awt.event.KeyEvent.VK_Z);
+      r.delay(90);
+      r.keyPress(java.awt.event.KeyEvent.VK_Z); r.keyRelease(java.awt.event.KeyEvent.VK_Z);
+      r.delay(1400);
+      log("robot refit (zz) sent");
+    } catch (Throwable t) { log("robot refit FAIL: " + t); }
+  }
+
   public static void main(String[] a) {
     if (a.length < 2) {
       log("usage: CreoRender <model> <outDir> [base|exploded|both] [W_in] [H_in]");
@@ -42,7 +54,8 @@ public class CreoRender {
     int fails = 0;
     try {
       System.loadLibrary("pfcasyncmt");
-      AsyncConnection c = pfcAsyncConnection.AsyncConnection_Connect(null, null, null, 60);
+      String copt = System.getenv("CREO_CONNECT");
+      AsyncConnection c = pfcAsyncConnection.AsyncConnection_Connect(null, null, copt, 60);
       Session s = c.GetSession();
       log("cwd=" + s.GetCurrentDirectory());
       String cfgFile = System.getenv("CREO_CFG");
@@ -83,16 +96,22 @@ public class CreoRender {
         try { s.ChangeDirectory(envDir); log("cd(env)=" + s.GetCurrentDirectory()); }
         catch (Throwable tc) { log("cd(env) FAIL: " + tc); }
       }
-      if (model.indexOf('\\') >= 0 || model.indexOf('/') >= 0) {
-        File mf = new File(model);
-        String pdir = mf.getParent();
-        if (pdir != null && new File(pdir).isDirectory()) {
-          try { s.ChangeDirectory(pdir); log("cd=" + s.GetCurrentDirectory()); }
-          catch (Throwable tc) { log("cd FAIL: " + tc); }
+      try {
+        if (model.indexOf('\\') >= 0 || model.indexOf('/') >= 0) {
+          File mf = new File(model);
+          String pdir = mf.getParent();
+          if (pdir != null && new File(pdir).isDirectory()) {
+            try { s.ChangeDirectory(pdir); log("cd=" + s.GetCurrentDirectory()); }
+            catch (Throwable tc) { log("cd FAIL: " + tc); }
+          }
+          m = s.RetrieveModel(pfcModel.ModelDescriptor_CreateFromFileName(model));
+        } else {
+          m = s.RetrieveModel(pfcModel.ModelDescriptor_Create(t, model, null));
         }
-        m = s.RetrieveModel(pfcModel.ModelDescriptor_CreateFromFileName(model));
-      } else {
-        m = s.RetrieveModel(pfcModel.ModelDescriptor_Create(t, model, null));
+      } catch (Throwable rt) {
+        log("retrieve warn: " + rt);
+        try { Window cw = s.GetCurrentWindow(); if (cw != null) m = cw.GetModel(); } catch (Throwable wt) { log("fallback warn: " + wt); }
+        if (m == null) throw rt;
       }
       log("model=" + m.GetFileName() + " fullname=" + m.GetFullName());
       try {
@@ -206,6 +225,7 @@ public class CreoRender {
       } catch (Throwable ve) { log("VIEWPRE FAIL: " + ve); }
       }
       try { m.Display(); log("display ok"); } catch (Throwable de) { log("DISPLAY FAIL: " + de); }
+      if (!"none".equalsIgnoreCase(System.getenv("CREO_ROBOT"))) robotRefit();
       String macro = System.getenv("CREO_MACRO");
       if (macro == null || macro.trim().isEmpty()) macro = "~ Command ProCmdViewRefit ;";
       if (macro != null && macro.trim().equalsIgnoreCase("none")) macro = null;
@@ -287,20 +307,14 @@ public class CreoRender {
 
       boolean isAsm = m instanceof com.ptc.pfc.pfcAssembly.Assembly;
       if (!isAsm) {
-        // Базовая ветка тоже должна заполнять кадр: Refit + сброс панорамы/зума (иначе деталь занимает 1/4 окна).
         try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); }
-        try { Window w1 = s.GetCurrentWindow(); com.ptc.pfc.pfcBase.ScreenTransform st = w1.GetScreenTransform(); st.SetPanX(0.0); st.SetPanY(0.0); w1.SetScreenTransform(st); w1.Repaint(); log("pan reset (base), zoom kept"); } catch (Throwable se2) { log("screen warn: " + se2); }
-        fitZoom(s, win, out, base); exactFit(s, win, m, out, base); fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
+        fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
       } else {
         Assembly asm = (Assembly) m;
         if (mode.equals("base") || mode.equals("both")) {
           try { asm.UnExplode(); log("unexplode ok"); } catch (Throwable ue) { log("unexplode warn: " + ue); }
           try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); }
-          try { com.ptc.pfc.pfcWindow.Window w2 = s.GetCurrentWindow(); com.ptc.pfc.pfcBase.ScreenTransform stx = w2.GetScreenTransform(); double zm = 1.0; try { String zs = System.getenv("CREO_ZOOM"); if (zs != null && !zs.trim().isEmpty()) zm = Double.parseDouble(zs.trim()); } catch (Throwable ze) { } String psEnv = System.getenv("CREO_PAN");
-        if (psEnv != null && !psEnv.trim().isEmpty()) {
-          try { String[] pv = psEnv.trim().split("[ ,]+"); stx.SetPanX(Double.parseDouble(pv[0])); stx.SetPanY(Double.parseDouble(pv[1])); } catch (Throwable pe) { }
-        } if (Math.abs(zm - 1.0) > 0.001) { double zbase = stx.GetZoom(); try { String mc = System.getenv("CREO_MACRO"); if (mc != null && !mc.trim().isEmpty()) zbase = stx.GetZoom(); } catch (Throwable me2) { } try { String bd = System.getenv("CREO_BASELINE_DIR"); if (bd != null) { java.io.File bf = new java.io.File(bd, m.GetFileName().replaceAll("[^A-Za-z0-9._-]", "_") + ".baseline"); if (bf.exists()) { String[] pp = new java.io.BufferedReader(new java.io.FileReader(bf)).readLine().trim().split(" "); zbase = Double.parseDouble(pp[2]); } } } catch (Throwable be) { } stx.SetZoom(zbase * zm); } w2.SetScreenTransform(stx); w2.Repaint(); log("pan reset (zoomBefore=" + stx.GetZoom() + " req=" + zm + " zoomAfter=" + stx.GetZoom() + ")"); } catch (Throwable se2) { log("screen warn: " + se2); }
-          fitZoom(s, win, out, base); exactFit(s, win, m, out, base); fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
+          fails += render(s, win, out + base + "-jpeg1.tif", W, H) ? 0 : 1;
         }
         if (mode.equals("exploded") || mode.equals("both")) {
           // ЭТАП 1 (23.12.2026): артефакт разнесёнки — сброс кадра окна ДО активации состояния.
@@ -348,11 +362,8 @@ public class CreoRender {
           } catch (Throwable rex) { log("explode rot warn: " + rex); }
           String refitMode = System.getenv("CREO_REFIT");
           if (refitMode == null || !refitMode.trim().equalsIgnoreCase("none")) { try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); } } else { log("refit skipped (CREO_REFIT=none)"); }
-          try { com.ptc.pfc.pfcWindow.Window w2 = s.GetCurrentWindow(); com.ptc.pfc.pfcBase.ScreenTransform stx = w2.GetScreenTransform(); double zm = 1.0; try { String zs = System.getenv("CREO_ZOOM"); if (zs != null && !zs.trim().isEmpty()) zm = Double.parseDouble(zs.trim()); } catch (Throwable ze) { } String psEnv = System.getenv("CREO_PAN");
-        if (psEnv != null && !psEnv.trim().isEmpty()) {
-          try { String[] pv = psEnv.trim().split("[ ,]+"); stx.SetPanX(Double.parseDouble(pv[0])); stx.SetPanY(Double.parseDouble(pv[1])); } catch (Throwable pe) { }
-        } if (Math.abs(zm - 1.0) > 0.001) { double zbase = stx.GetZoom(); try { String bd = System.getenv("CREO_BASELINE_DIR"); if (bd != null) { java.io.File bf = new java.io.File(bd, m.GetFileName().replaceAll("[^A-Za-z0-9._-]", "_") + ".baseline"); if (bf.exists()) { String[] pp = new java.io.BufferedReader(new java.io.FileReader(bf)).readLine().trim().split(" "); zbase = Double.parseDouble(pp[2]); } } } catch (Throwable be) { } stx.SetZoom(zbase * zm); } w2.SetScreenTransform(stx); w2.Repaint(); log("pan reset (zoomBefore=" + stx.GetZoom() + " req=" + zm + " zoomAfter=" + stx.GetZoom() + ")"); } catch (Throwable se2) { log("screen warn: " + se2); }
-          exactFit(s, win, m, out, base); fails += render(s, win, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
+          if (!"none".equalsIgnoreCase(System.getenv("CREO_ROBOT"))) robotRefit();
+          fails += render(s, win, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
           try {
             String rs2 = System.getenv("CREO_EXPLODE_ROT");
             double rd2 = (rs2 == null || rs2.trim().isEmpty()) ? 0.0 : Double.parseDouble(rs2.trim());
@@ -528,6 +539,7 @@ public class CreoRender {
   }
 
   static void setView(Session s, double panx, double pany, double zoom) {
+    if (!"on".equalsIgnoreCase(System.getenv("CREO_SETVIEW"))) return;
     try {
       com.ptc.pfc.pfcWindow.Window ww = s.GetCurrentWindow();
       com.ptc.pfc.pfcBase.ScreenTransform st = ww.GetScreenTransform();
@@ -564,7 +576,7 @@ public class CreoRender {
   }
 
   static void exactFit(Session s, Window win, Model m, String outDir, String base) {
-    if ("none".equalsIgnoreCase(System.getenv("CREO_EXFIT"))) return;
+    if (!"on".equalsIgnoreCase(System.getenv("CREO_EXFIT"))) return;
     try {
       double[] pb = projectedBounds(m);
       double[] v = curView(s);

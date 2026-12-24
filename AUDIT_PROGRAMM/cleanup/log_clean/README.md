@@ -1,7 +1,7 @@
 # log_clean — УБОРКА ЛОГОВ (в корзину)
 
 ## Назначение и принцип работы движка
-Класс Р (tool.json:8): смотрит каталоги `D:\AI\log\` включая вложенные `urn\`/`reports\` и файлы в корне (engine.py:84–91), сверяет возраст файлов со сроком из `retention.json` (тот же читает ночной цикл, engine.py:5). По умолчанию уносит в `_trash_clean\<дата>\` сохраняя структуру (engine.py:170–196); `delete` только явно (:186). Занятый файл пропускается по `os.rename(p,p)` (:119–126). Не трогает никогда: `_trash_clean`, `log_clean`, `retention.json` (:65–66). API: JSON в `api\in\` → handler → ответ в `api\out\` (захват `.busy`, карантин `.bad`, ротор keep_out=200; api.py:125–153,202–212); окно поднимает API-поток (gui.py:247–253). Регламент `SKILL_api.md`; закон — §§ `.clinerules`.
+Класс Р (tool.json:8): смотрит каталоги `D:\AI\tmp\log\` включая вложенные `urn\`/`reports\` и файлы в корне (engine.py:84–91), сверяет возраст файлов со сроком из `retention.json` (тот же читает ночной цикл, engine.py:5). По умолчанию уносит в `_trash_clean\<дата>\` сохраняя структуру (engine.py:170–196); `delete` только явно (:186). Занятый файл пропускается по `os.rename(p,p)` (:119–126). Не трогает никогда: `_trash_clean`, `log_clean`, `retention.json` (:65–66). API: JSON в `api\in\` → handler → ответ в `api\out\` (захват `.busy`, карантин `.bad`, ротор keep_out=200; api.py:125–153,202–212); окно поднимает API-поток (gui.py:247–253). Регламент `SKILL_api.md`; закон — §§ `.clinerules`.
 
 ## Состав файлов
 - `tool.json` — карточка (Р:8, engine:9, cli []:13, settings:45); `settings\settings.json` — настройки.
@@ -12,11 +12,11 @@
 Файл — 7 строк, все 5 ключей есть.
 | Ключ | Тип (inputs) | По умолчанию | На что влияет (файл:строка) |
 |---|---|---|---|
-| root | path (:17) | D:\AI\log | движок получает параметром, иначе константа (:25,133,167); adapter :77,111; поле окна gui.py:82,144 |
+| root | path (:17) | D:\AI\tmp\log | движок получает параметром, иначе константа (:25,133,167); adapter :77,111; поле окна gui.py:82,144 |
 | days | int (:22) | 30 | `_setting_days` (:56–63, фолбэк 30 :45) → DEFAULT_DAYS (:64); Spinbox gui.py:90; h_scan берёт дефолт движка (adapter:117) |
 | mode | str (:27) | trash | clean: cmd.mode/settings/'trash' (adapter:129); радио gui.py:101–106; ветка engine.py:186 |
 | trash_days | int (:32) | 7 | окно gui.py:109,216,222; CLI engine.py:234,248 → trash_cleanup (:207–223); адаптер только показывает (status :78) |
-| retention_file | path (:37) | D:\AI\log\retention.json | `_retention_file` (:30–41) → RETENTION_FILE (:43) → get/save (:94–106); окно пишет (gui.py:194–196) |
+| retention_file | path (:37) | D:\AI\tmp\log\retention.json | `_retention_file` (:30–41) → RETENTION_FILE (:43) → get/save (:94–106); окно пишет (gui.py:194–196) |
 
 ## Команды API и CLI (группы A–E)
 Зарегистрировано в build_api (:179–198) + встроенные ping/schema (api.py:160–165). `apply` — правило: write требует `"apply": true` (api.py:169–171); write = `read=False` (:81–85).

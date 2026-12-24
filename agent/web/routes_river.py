@@ -2,7 +2,7 @@
 """web/routes_river.py — «Река времени» и «Цветок/Роза» витрины 8765 (Этап 3).
 
 Источник правды по логике/палитре — старый GUI `plm_toolwin.py` и разведка
-`D:\\AI\\log\\reports\\REPORT_plm_extract_and_river_recon_2026-12-15.md` §3–4.
+`D:\\AI\\tmp\\log\\reports\\REPORT_plm_extract_and_river_recon_2026-12-15.md` §3–4.
 Палитра потоков Реки взята оттуда. Здесь — READ-ONLY агрегаторы (без записи, без Z:).
 
 Ручки (уровень token, см. web/registry.py):

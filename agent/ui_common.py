@@ -34,7 +34,7 @@ from tkinter import filedialog, messagebox, ttk
 
 # --- ДИЗАЙН-КОНСТАНТЫ (меняем тут, а не в каждом окне) ------------------------
 DATA_DIR = Path(__file__).resolve().parent / "data"
-LOG_DIR = Path(r"D:\AI\log\win_check")
+LOG_DIR = Path(r"D:\AI\tmp\log\win_check")
 
 BG = "#f4f4f2"                 # фон окна
 FG = "#1c1c1c"                 # основной текст

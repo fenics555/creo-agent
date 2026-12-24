@@ -18,7 +18,7 @@ import shutil
       run_report() -> путь .md-отчёта (пишет лог + отчёт + список сирот).
   get_roots(argv) -> список папок (из argv или search.pro).
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; чужие файлы не меняем.
-ВНИМАНИЕ: LOG_DIR в движке — жёсткий D:\\AI\\log\\orphan_scan (дом-исключение для лога, SKILL_api.md §Переносимость).
+ВНИМАНИЕ: LOG_DIR в движке — жёсткий D:\\AI\\tmp\\log\\orphan_scan (дом-исключение для лога, SKILL_api.md §Переносимость).
 """
 import importlib.util
 import json
@@ -67,7 +67,7 @@ def _load_settings():
 
 
 def _log_dir():
-    """Папка логов движка: жёсткий D:\\AI\\log\\orphan_scan (как в движке), fallback <HERE>\\log."""
+    """Папка логов движка: жёсткий D:\\AI\\tmp\\log\\orphan_scan (как в движке), fallback <HERE>\\log."""
     st = _load_settings()
     d = st.get('log_dir') or os.path.join('D:', os.sep, 'AI', 'log', 'orphan_scan')
     if os.path.isabs(d):

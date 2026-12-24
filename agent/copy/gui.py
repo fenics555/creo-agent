@@ -28,7 +28,7 @@ SERVER = HERE / "copy_server.py"
 # Настройки окна — через каркас (settings\settings.json). До 02.10.2026 окно искало
 # `gui_settings.json` в папке программы, которого там НИКОГДА не было: настройки просто
 # не сохранялись. Путь теперь даёт ui_common.settings_path.
-LOG_DIR = r"D:\AI\log\copy"
+LOG_DIR = r"D:\AI\tmp\log\copy"
 TITLE = "СЛУЖБА КОПИРОВАНИЯ (copy_server)"
 DEFAULTS = {"port": 8000, "bind": "127.0.0.1"}
 
@@ -114,7 +114,7 @@ class App:
         self._pending = []
         self.log("настройки: %s" % U.settings_path("copy", HERE))
         # 03.10.2026: было HERE.parent.parent/"log" = D:\AI\tools\log — такой папки нет вовсе
-        # (Test-Path -> False), журнал службы лежит в D:\AI\log\copy.
+        # (Test-Path -> False), журнал службы лежит в D:\AI\tmp\log\copy.
         self.log("журнал службы: %s" % LOG_DIR)
 
     # ---------- вспомогательное ----------

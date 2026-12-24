@@ -75,7 +75,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\creo_pdf"
+  "log": "D:\\AI\\tmp\\log\\creo_pdf"
  },
  "settings": "settings/settings.json",
  "deps": [

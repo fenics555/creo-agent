@@ -13,14 +13,14 @@ CREATE_NO_WINDOW, ввод git запрещён (GIT_TERMINAL_PROMPT=0, GCM_INTE
     pythonw.exe D:\AI\tools\agent\git_sync.py repo
     pythonw.exe D:\AI\tools\agent\git_sync.py all
 
-Логи: D:\AI\log\git_sync\git_sync_<имя>_<дата>.log (культура дома, 30 дней).
+Логи: D:\AI\tmp\log\git_sync\git_sync_<имя>_<дата>.log (культура дома, 30 дней).
 """
 import datetime
 import os
 import subprocess
 import sys
 
-LOG_DIR = r"D:\AI\log\git_sync"
+LOG_DIR = r"D:\AI\tmp\log\git_sync"
 REPOS = {
     "tools": r"D:\AI\tools",   # github.com/fenics555/creo-agent
     "repo": r"D:\AI\repo",     # github.com/fenics555\creo-repo

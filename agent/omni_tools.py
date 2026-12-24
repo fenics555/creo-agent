@@ -19,7 +19,7 @@ import users
 from core import DATA_DIR, DB, CONFIG_FILE, log
 
 AGENT_DIR = Path(__file__).resolve().parent
-LOGS_ROOT = Path(r"D:\AI\log")
+LOGS_ROOT = Path(r"D:\AI\tmp\log")
 REPORTS_DIR = LOGS_ROOT / "reports"
 BACKUP_DIR = DATA_DIR / "backup"
 JOURNAL = DATA_DIR / "omni_journal.csv"

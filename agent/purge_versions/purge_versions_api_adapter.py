@@ -13,7 +13,7 @@
   preview(root: Path, keep: int, creo_mode: bool) -> dict {'groups':[...],'singles':[...]};
   execute(root, keep, creo_mode, backup_dir) -> отчёт-словарь (файлы ПЕРЕМЕЩАЮТСЯ в backup_dir, не удаляются).
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; бэкап обязателен.
-ВНИМАНИЕ: LOG_DIR в движке — жёсткий (D:\\AI\\log\\purge_versions) — дом-исключение для лога.
+ВНИМАНИЕ: LOG_DIR в движке — жёсткий (D:\\AI\\tmp\\log\\purge_versions) — дом-исключение для лога.
 """
 import importlib.util
 import json

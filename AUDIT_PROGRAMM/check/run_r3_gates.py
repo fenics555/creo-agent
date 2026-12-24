@@ -5,7 +5,7 @@ r"""run_r3_gates.py — гейт-раннер регрессии R3 (без ин
 собирает отчёт по кодам возврата.
 Проверяемый контур: гейт R3 — движок проверок checks.py + витрина (ui_check, ui_probe).
 Команда запуска: python dev\run_r3_gates.py
-Изоляция: отчёт — в урну D:\AI\log\urn\cline\ (сохраняется как evidence); тестовый temp —
+Изоляция: отчёт — в урну D:\AI\tmp\log\urn\cline\ (сохраняется как evidence); тестовый temp —
 PROBA\agent8767\testtmp (самочистимый, старт+финиш); боевые пути не писались.
 Близнец run_r2_gates.py — отличается только таймаутом.
 """
@@ -20,7 +20,7 @@ import os
 ENV = {**os.environ, "PYTHONIOENCODING": "utf-8"}
 
 ROOT = Path(r"D:\AI\tools\agent")
-OUT = Path(r"D:\AI\log\urn\cline\run_r3_gates_report.md")
+OUT = Path(r"D:\AI\tmp\log\urn\cline\run_r3_gates_report.md")
 OUT.parent.mkdir(parents=True, exist_ok=True)
 TMP = Path(r"D:\AI\PROBA\agent8767\testtmp")
 TMP.mkdir(parents=True, exist_ok=True)

@@ -22,7 +22,7 @@
 |---|---|---|---|
 | `target` | `path` (`tool.json:15-19`) | `Z:\...\ФАЙЛЫ_ОГРАНИЧЕНИЙ_ПАРАМЕТРОВ\list.lst` (`settings.json:3`) | цель движка (`make_lst.py:38,187`), `--target` `:198-200`; окно `gui.py:76`; адаптер `h_status:75`, `h_write:122` |
 | `refs` | `str` (`tool.json:20-23`) | `""` (`settings.json:4`) | движок только через `--from` (`make_lst.py:195-197`); окно `:83,144-145` |
-| `log_dir` | `str` (`tool.json:24-28`) | `"log"` (`settings.json:5`) = папка `log\` | журнал (`make_lst.py:39,167-168`); адаптер `:64-67`. Расхождение: `tool.json:44-45` — `D:\AI\log\make_lst` |
+| `log_dir` | `str` (`tool.json:24-28`) | `"log"` (`settings.json:5`) = папка `log\` | журнал (`make_lst.py:39,167-168`); адаптер `:64-67`. Расхождение: `tool.json:44-45` — `D:\AI\tmp\log\make_lst` |
 | `backup_keep` | `int`, default 20 (`tool.json:30-35`; **дубль** `:36-41`) | 20 (`settings.json:6`) | ротация (`make_lst.py:43-62`, вызов `:155`) |
 | `schema` | не объявлен | 1 (`settings.json:2`) | маркер, движок не читает |
 

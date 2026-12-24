@@ -35,7 +35,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\navigator"
+  "log": "D:\\AI\\tmp\\log\\navigator"
  },
  "settings": "settings/settings.json",
  "deps": [

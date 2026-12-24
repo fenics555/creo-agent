@@ -76,13 +76,13 @@ INBOX пишется в режиме **append** (`"a"`), не перезапис
 
 ## Куда пишет
 
-`D:\AI\log\urn\cline\LOOP_ALERT.txt` — по строке на сигнал **с датой**:
+`D:\AI\tmp\log\urn\cline\LOOP_ALERT.txt` — по строке на сигнал **с датой**:
 
 ```
 2026-11-23 22:55:57 LOOP kind=tool-loop session=session_1795116869320_lsqj5 repeats=2 call=ad42a6536a
 ```
 
-`D:\AI\log\urn\cline\loop_watch_stats.json` — счётчик срабатываний (26.11.2026), ключ `--stats`:
+`D:\AI\tmp\log\urn\cline\loop_watch_stats.json` — счётчик срабатываний (26.11.2026), ключ `--stats`:
 
 ```json
 "fail-loop": {"hits": 2, "first_ts": "...", "last_ts": "...",
@@ -103,7 +103,7 @@ INBOX пишется в режиме **append** (`"a"`), не перезапис
 
 ## Автоудаление записей (retention) — 23.11.2026
 
-**Кнопки нет — чистка автоматическая.** Срок берётся из дома: `D:\AI\log\retention.json`, ключ **`urn`**
+**Кнопки нет — чистка автоматическая.** Срок берётся из дома: `D:\AI\tmp\log\retention.json`, ключ **`urn`**
 (сигналы лежат в urn-папке `log\urn\cline\`); сейчас это **14 дней**. При сбое чтения — те же 14.
 
 Когда срабатывает:

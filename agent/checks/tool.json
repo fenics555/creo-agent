@@ -12,7 +12,7 @@
  "readme": "README.md",
  "cli": ["--help"],
  "inputs": [],
- "outputs": {"report": "D:\\AI\\log\\reports\\REPORT_checks_run_*.md", "log": "D:\\AI\\log\\checks"},
+ "outputs": {"report": "D:\\AI\\tmp\\log\\reports\\REPORT_checks_run_*.md", "log": "D:\\AI\\tmp\\log\\checks"},
  "settings": "",
  "deps": ["tool_contract", "ui_common", "services_live", "db_profile", "hol_check", "config_audit", "drawing_audit", "rules_engine"],
  "approval": false,

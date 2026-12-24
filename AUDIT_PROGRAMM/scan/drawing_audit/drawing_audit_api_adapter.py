@@ -13,7 +13,7 @@
   load_settings() -> dict (DEFAULTS + файл); save_settings(vals) -> путь (indent=1);
   write_report(res, secs=0.0) -> (путь .md, путь .csv); preview(path, ...) -> путь PNG.
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; Z: — только чтение.
-ВНИМАНИЕ: LOG_DIR/REPORT_DIR в движке — жёсткие (D:\\AI\\log\\drawing_audit, D:\\AI\\log\\reports) — дом-исключение.
+ВНИМАНИЕ: LOG_DIR/REPORT_DIR в движке — жёсткие (D:\\AI\\tmp\\log\\drawing_audit, D:\\AI\\tmp\\log\\reports) — дом-исключение.
 Требует pymupdf (импорт ленивый — внутри функций движка).
 """
 import importlib.util
@@ -55,7 +55,7 @@ def _settings_path():
 
 
 def _log_dir():
-    """Папка CSV-логов движка: жёсткий D:\\AI\\log\\drawing_audit, fallback <HERE>\\log."""
+    """Папка CSV-логов движка: жёсткий D:\\AI\\tmp\\log\\drawing_audit, fallback <HERE>\\log."""
     d = os.path.join('D:', os.sep, 'AI', 'log', 'drawing_audit')
     return d if os.path.isdir(os.path.dirname(d)) else os.path.join(HERE, 'log')
 

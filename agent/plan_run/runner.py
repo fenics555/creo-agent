@@ -29,8 +29,8 @@ for _p in (_AGENT, _HERE):
 
 import plan_fmt as F   # noqa: E402
 
-LOG_DIR = Path(r"D:\AI\log\plans")
-REPORT_DIR = Path(r"D:\AI\log\reports")
+LOG_DIR = Path(r"D:\AI\tmp\log\plans")
+REPORT_DIR = Path(r"D:\AI\tmp\log\reports")
 
 STOP = {"flag": False}      # кнопка СТОП в окне ставит True
 

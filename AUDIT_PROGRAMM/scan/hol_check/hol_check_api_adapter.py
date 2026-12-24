@@ -13,7 +13,7 @@
   write_report(res, secs=0.0) -> (путь .md-отчёта, путь .csv)
   main(argv) — argv[0] = имя скрипта, argv[1:] = папки.
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; Z: — только чтение.
-ВНИМАНИЕ: LOG_DIR/REPORT_DIR в движке — жёсткие (D:\\AI\\log\\hol_check, D:\\AI\\log\\reports) — дом-исключение.
+ВНИМАНИЕ: LOG_DIR/REPORT_DIR в движке — жёсткие (D:\\AI\\tmp\\log\\hol_check, D:\\AI\\tmp\\log\\reports) — дом-исключение.
 """
 import importlib.util
 import json
@@ -62,7 +62,7 @@ def _load_settings():
 
 
 def _log_dir():
-    """Папка CSV-логов движка: жёсткий D:\\AI\\log\\hol_check, fallback <HERE>\\log."""
+    """Папка CSV-логов движка: жёсткий D:\\AI\\tmp\\log\\hol_check, fallback <HERE>\\log."""
     st = _load_settings()
     d = st.get('log_dir') or os.path.join('D:', os.sep, 'AI', 'log', 'hol_check')
     if os.path.isabs(d):

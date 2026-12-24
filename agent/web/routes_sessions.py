@@ -11,7 +11,7 @@ import sys
 
 from web import auth
 
-REGISTRY = r"D:\AI\log\urn\cline\sessions_registry.json"
+REGISTRY = r"D:\AI\tmp\log\urn\cline\sessions_registry.json"
 KEY_RULE = r"D:\AI\tools\session_manager\config\key_rule.json"
 
 def _self_diag():

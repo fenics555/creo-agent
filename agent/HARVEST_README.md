@@ -5,7 +5,7 @@
 По этому индексу потом работают `pdf_refresh` (старое), `orphan_scan`, `navigator` и поиск в агенте.
 
 **Класс Р** (руки без Creo и без модели). Creo не нужен. Но пути домовые: `D:\AI\tools\agent\data\harvest.db`,
-`D:\AI\log\harvest\harvest.log`, корни — из файла корней (`--roots`) или `DEFAULT_ROOTS`.
+`D:\AI\tmp\log\harvest\harvest.log`, корни — из файла корней (`--roots`) или `DEFAULT_ROOTS`.
 
 ## Как звать
 ```

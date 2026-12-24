@@ -18,7 +18,7 @@ import shutil
   find_words(query, limit=300, only_asm=False) -> список; bom(model, depth=2, limit=2000) -> список;
   path_of(name) -> путь|None; load_settings()/save_settings(d).
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; базы — ТОЛЬКО чтение.
-ВНИМАНИЕ: LOG_DIR в движке — жёсткий (D:\\AI\\log\\navigator) — дом-исключение для лога.
+ВНИМАНИЕ: LOG_DIR в движке — жёсткий (D:\\AI\\tmp\\log\\navigator) — дом-исключение для лога.
 """
 import importlib.util
 import json

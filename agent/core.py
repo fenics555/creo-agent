@@ -40,7 +40,7 @@ ROOTS = BASE / "kb_roots.txt"
 if not ROOTS.exists(): ROOTS = BASE / "agent" / "kb_roots.txt"
 EXCLUDE_FILE = BASE / "kb_exclude.txt"
 if not EXCLUDE_FILE.exists(): EXCLUDE_FILE = BASE / "agent" / "kb_exclude.txt"
-LOGF = Path(r"D:\AI\log\agent") / f"agent_log_{datetime.datetime.now().strftime('%Y-%m-%d')}.txt"
+LOGF = Path(r"D:\AI\tmp\log\agent") / f"agent_log_{datetime.datetime.now().strftime('%Y-%m-%d')}.txt"
 TRACEF = BASE / ("agent_trace_%s.txt" % HOST)
 CRASH = BASE / ("crash_%s.txt" % HOST)
 REPO = Path(r"D:\AI\repo")
@@ -83,7 +83,7 @@ def log_tail(n=80):
     with open(LOGF, "r", encoding="utf-8", errors="ignore") as f: return "".join(f.readlines()[-n:])
   except Exception: return "лог пуст"
 
-JOBSF = Path(r"D:\AI\log\agent") / "jobs.log"
+JOBSF = Path(r"D:\AI\tmp\log\agent") / "jobs.log"
 
 def job(name, text, **kw):
   """ОБЩИЙ ЖУРНАЛ РАБОТ (решение дома 24.09.2026): каждая программа докладывает о себе в общий

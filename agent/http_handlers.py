@@ -48,7 +48,7 @@ class Hd(BaseHTTPRequestHandler):
 
   def _watchdog_card(self):
     try:
-      lk = json.load(open(r"D:\AI\log\urn\cline\loop_watch.lock", encoding="utf-8"))
+      lk = json.load(open(r"D:\AI\tmp\log\urn\cline\loop_watch.lock", encoding="utf-8"))
       pid = int(lk.get("pid") or 0)
       alive = False
       if pid:

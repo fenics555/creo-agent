@@ -38,7 +38,7 @@ if SANDBOX:      # песочница: и проверяем, и пишем (э�
     ROOTS = [os.path.join(SANDBOX, "repo"), os.path.join(SANDBOX, "repo", "SKILLS"), os.path.join(SANDBOX, "repo", "CORE"), os.path.join(SANDBOX, "repo", "Prog")]
 else:
     BASELINE = r"D:\AI\tools\agent\data\skills_check_baseline.txt"
-    REPORT = r"D:\AI\log\skills_check\skills_check_report.txt"
+    REPORT = r"D:\AI\tmp\log\skills_check\skills_check_report.txt"
     CRASH = r"D:\AI\repo\crash"
     ROOTS = [r"D:\AI\repo", r"D:\AI\repo\SKILLS", r"D:\AI\repo\CORE", r"D:\AI\repo\Prog"]
 PTR = "\u044d\u0442\u043e\u0442 \u0444\u0430\u0439\u043b \u2014 \u0443\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c"

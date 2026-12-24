@@ -35,8 +35,8 @@ except Exception:
     BOOT = None   # автономия (канон): без агента config_audit не падает                                            # noqa: E402
 
 # Журнал и отчёт программы (закон трёх рук, манифест п.19: одна база — один лог, один отчёт).
-LOG_DIR = r"D:\AI\log\config_audit"
-REPORT_DIR = r"D:\AI\log\reports"
+LOG_DIR = r"D:\AI\tmp\log\config_audit"
+REPORT_DIR = r"D:\AI\tmp\log\reports"
 REPORT_PREFIX = "REPORT_config_audit"
 SETTINGS_FILE = os.path.join(_HERE, "settings", "settings.json")
 # ЭТАП 9 (волна 10): карта плагинов дома. Читает audit_protk; живёт рядом с PROGRAM_REGISTRY.
@@ -239,7 +239,7 @@ def audit_protk(config_path):
 
 def write_report(res, config_path, secs, quiet=False):
     """Журнал прогона и отчёт. До 02.10.2026 программа писала ТОЛЬКО в stdout: у неё не было
-    ни своего лога, ни отчёта — паспорт в programs.json обещал `D:\\AI\\log\\config_audit`,
+    ни своего лога, ни отчёта — паспорт в programs.json обещал `D:\\AI\\tmp\\log\\config_audit`,
     а папки не существовало."""
     os.makedirs(LOG_DIR, exist_ok=True)
     stamp = time.strftime("%Y-%m-%d_%H%M%S")

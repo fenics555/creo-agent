@@ -40,7 +40,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\log_clean"
+  "log": "D:\\AI\\tmp\\log\\log_clean"
  },
  "settings": "settings/settings.json",
  "deps": [],

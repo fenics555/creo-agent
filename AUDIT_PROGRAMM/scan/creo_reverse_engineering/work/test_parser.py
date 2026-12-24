@@ -6,7 +6,7 @@ import os
 def run_test():
     mock_file = r"D:\AI\tools\agent\creo_reverse_engineering\work\complex_mock.prt"
     output_json = r"D:\AI\tools\agent\creo_reverse_engineering\work\test_output.json"
-    log_file = r"D:\AI\log\creo_reverse_engineering\test_results.log"
+    log_file = r"D:\AI\tmp\log\creo_reverse_engineering\test_results.log"
     parser_script = r"D:\AI\tools\agent\creo_reverse_engineering\creo_mapping_table_parser.py"
 
     print("--- Running Parser Test ---")

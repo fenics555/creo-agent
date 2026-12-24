@@ -27,7 +27,7 @@ except Exception:
 
 DEV = os.path.dirname(os.path.abspath(__file__))
 AGENT = r"D:\AI\tools\agent"                       # tools\\agent
-URN = os.path.join(os.path.dirname(AGENT), "..", "log", "urn", "portable")  # D:\\AI\\log\\urn\\portable
+URN = os.path.join(os.path.dirname(AGENT), "..", "log", "urn", "portable")  # D:\\AI\\tmp\\log\\urn\\portable
 URN = os.path.abspath(URN)
 
 # Импорты, запрещающие жизнь без агента (инструмент должен быть самостоятелен).

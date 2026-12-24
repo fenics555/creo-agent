@@ -13,15 +13,15 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import hub_lib as H
 
-TEST_STORE = r'D:\AI\log\urn\kilo\hub_test\store'
-TEST_SRC = r'D:\AI\log\urn\kilo\hub_test\src'
+TEST_STORE = r'D:\AI\tmp\log\urn\kilo\hub_test\store'
+TEST_SRC = r'D:\AI\tmp\log\urn\kilo\hub_test\src'
 TEST_RESTORE = r'D:\AI\PROBA\hub_test_restore'
 
 S = {
     'settings_version': 1,
     'store_root': TEST_STORE,
     'restore_root': TEST_RESTORE,
-    'log_dir': r'D:\AI\log\urn\kilo\hub_test\log',
+    'log_dir': r'D:\AI\tmp\log\urn\kilo\hub_test\log',
     'compress_level': 6,
     'max_file_mb': 5,
     'gfs': {'recent': 4, 'daily': 14, 'weekly': 8, 'monthly': 6},

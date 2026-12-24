@@ -15,13 +15,13 @@ AG = Path(__file__).resolve().parent
 DATA = AG / "data"
 LOCK = DATA / "harvest.lock"
 DBF = DATA / "harvest.db"
-LOGF = Path(r"D:\AI\log\harvest\harvest.log")
-REPORT = Path(r"D:\AI\log\harvest\last_harvest.json")
+LOGF = Path(r"D:\AI\tmp\log\harvest\harvest.log")
+REPORT = Path(r"D:\AI\tmp\log\harvest\last_harvest.json")
 DEFAULT_ROOTS = AG / "kb_roots.txt"
 BATCH = 500
 
 # ЖИВАЯ НАХОДКА 03.10.2026 (аудит data\, Д4): этот журнал писался в ДВА места — здесь
-# (D:\AI\log\harvest\harvest.log) и в harvest_gui.py (data\harvest.log). Теперь одна цель:
+# (D:\AI\tmp\log\harvest\harvest.log) и в harvest_gui.py (data\harvest.log). Теперь одна цель:
 # LOGF выше, harvest_gui.py указывает на неё же.
 
 # ЖИВАЯ НАХОДКА 03.10.2026 (аудит data\, Д5): в kb_roots.txt лежали плейсхолдеры

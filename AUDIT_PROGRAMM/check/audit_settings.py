@@ -180,7 +180,7 @@ def main():
     # ПРАВКА 04.10.2026 (слово владельца «делай», нарушение культуры №1): файл уходил в
     # `log\reports`, где по закону дома лежат только `REPORT_<задача>_<исполнитель>_<дата>.md`
     # (проверка `dev\culture_check.py`). Машиночитаемый json — в папку инструмента `log\dev\`.
-    out = Path(r"D:\AI\log\dev\settings_audit_cline.json")
+    out = Path(r"D:\AI\tmp\log\dev\settings_audit_cline.json")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"rows": rows, "dynamic": sorted(set(dynamics))},
                               ensure_ascii=False, indent=1), encoding="utf-8")

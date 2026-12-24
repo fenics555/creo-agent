@@ -50,7 +50,7 @@ def _settings_path():
 
 
 def _log_dir():
-    """Папка логов дома: D:\\AI\\log\\config_audit, иначе рядом (переносимость)."""
+    """Папка логов дома: D:\\AI\\tmp\\log\\config_audit, иначе рядом (переносимость)."""
     home = os.path.join('D:', os.sep, 'AI', 'log', 'config_audit')
     if os.path.isdir(os.path.join('D:', os.sep, 'AI', 'log')):
         return home

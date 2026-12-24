@@ -4,12 +4,12 @@ rem NOTE 1: call this bat BY FULL PATH - a bare "creo_export.bat" may not be res
 rem         when the launcher starts detached (living proof 23.09.2026).
 rem NOTE 2: MODELS MUST BE FULL PATHS - without them the export dies with XToolkitNotFound
 rem         (this was the old defect here: bare "pin_splitk.prt" failed, full path works).
-rem NOTE 3: logs go to D:\AI\log\creo_export\ (law of the house).
+rem NOTE 3: logs go to D:\AI\tmp\log\creo_export\ (law of the house).
 rem NOTE 4: THIS BAT IS ASCII ON PURPOSE. Non-ASCII (Cyrillic) in a .bat breaks cmd -
 rem         the law of the house: bat = 100% ASCII, encoding must not matter.
 rem         Pass test models via CE_TEST_MODEL / CE_TEST_DRW from the caller.
 set "SELF=%~dp0"
-set "LOG=D:\AI\log\creo_export"
+set "LOG=D:\AI\tmp\log\creo_export"
 if not defined CE_TEST_MODEL set "CE_TEST_MODEL=D:\AI\PROBA\famcopy2\pin_splitk.prt"
 if not defined CE_TEST_DRW   set "CE_TEST_DRW=D:\AI\PROBA\pdftest\kalibr.drw"
 cd /d "%SELF%"

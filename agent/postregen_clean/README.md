@@ -29,7 +29,7 @@
 - A_жизнь: `ping` (api.py:163), `schema` (api.py:160) — встроенные; `status` (adapter:188).
 - B_настройки: `settings_get` (189), `settings_set` [W] (190); spec/view/reset — нет.
 - C_база: db_info/stats/view/query [R], db_export/backup/doctor [W] — заглушка честного отказа `_h_db_no` (adapter:182-183,199-205), своей БД нет.
-- D_логи: `log_list` (196), `log_tail` (197) — читают `<папка>\log` (65-66), его нет: планы пишутся в D:\AI\log\postregen_clean (plan.py:32); window_state — нет.
+- D_логи: `log_list` (196), `log_tail` (197) — читают `<папка>\log` (65-66), его нет: планы пишутся в D:\AI\tmp\log\postregen_clean (plan.py:32); window_state — нет.
 - E_операции: `plan` [R] (192), `apply` [W] (194); preview/execute — нет. [W] требует `"apply": true` (api.py:169).
 CLI tool.json:13-20: --mask --only --param --rename --limit --no-postregen (plan.py:425-439); CLI apply: --approve --dry_run (apply.py:346). RC 0–5 — tool.json:88-95.
 

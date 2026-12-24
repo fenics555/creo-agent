@@ -52,7 +52,7 @@
  ],
  "outputs": {
   "report": "",
-  "log": "D:\\AI\\log\\creo_export"
+  "log": "D:\\AI\\tmp\\log\\creo_export"
  },
  "settings": "settings/settings.json",
  "deps": [],

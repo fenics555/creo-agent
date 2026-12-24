@@ -2,7 +2,7 @@
   "settings_version": 1,
   "store_root": "D:/AI/backup/archive_hub",
   "restore_root": "D:/AI/PROBA/archive_restore",
-  "log_dir": "D:/AI/log/archive_hub",
+  "log_dir": "D:/AI/tmp/log/archive_hub",
   "pult_port": 11530,
   "compress_level": 6,
   "max_file_mb": 50,
@@ -37,7 +37,7 @@
         "D:/AI/settings.json",
         "D:/AI/tool.json",
         "D:/AI/kilo.jsonc",
-        "D:/AI/log/retention.json",
+        "D:/AI/tmp/log/retention.json",
         "D:/AI/.clinerules",
         "D:/AI/INBOX.md"
       ],

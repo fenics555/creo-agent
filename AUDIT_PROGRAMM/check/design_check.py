@@ -15,7 +15,7 @@
 Каждая строка привязана к строке канона, поэтому расхождение — долг с адресом, а не мнение.
 
 Запуск: cmd /c "python -X utf8 dev\\design_check.py > data\\tmp\\design.txt 2>&1"
-Отчёт: D:\\AI\\log\\win_check\\design_check_<дата>.txt. RC 0 — окна соответствуют, 1 — есть долги.
+Отчёт: D:\\AI\\tmp\\log\\win_check\\design_check_<дата>.txt. RC 0 — окна соответствуют, 1 — есть долги.
 Изоляция: код окон — только чтение; пишет один отчёт в штатный путь `log\\win_check\\`.
 """
 import io
@@ -27,7 +27,7 @@ from pathlib import Path
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 HERE = Path(__file__).resolve().parent
 AGENT = Path(r"D:\AI\tools\agent")
-REPORT_DIR = Path(r"D:\AI\log\win_check")
+REPORT_DIR = Path(r"D:\AI\tmp\log\win_check")
 
 # Папки, которые окнами НЕ являются (исторические копии, не запускаются).
 SKIP_DIRS = {"__pycache__", "data", "_legacy", "_disabled", "log", "node_modules"}

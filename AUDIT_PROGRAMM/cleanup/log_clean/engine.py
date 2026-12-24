@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """log_clean — движок уборки логов (автономная программа, класс Р).
 
-Что делает: смотрит каталоги `D:\\AI\\log\\<имя>\\` и убирает файлы старше срока хранения.
-Сроки — в `D:\\AI\\log\\retention.json` (тот же файл читает ночной цикл агента, поэтому цифры одни на всех).
+Что делает: смотрит каталоги `D:\\AI\\tmp\\log\\<имя>\\` и убирает файлы старше срока хранения.
+Сроки — в `D:\\AI\\tmp\\log\\retention.json` (тот же файл читает ночной цикл агента, поэтому цифры одни на всех).
 
 Правила (важные):
-  * по умолчанию НЕ удаляем навсегда, а уносим в корзину `D:\\AI\\log\\_trash_clean\\<дата>\\` (можно вернуть);
+  * по умолчанию НЕ удаляем навсегда, а уносим в корзину `D:\\AI\\tmp\\log\\_trash_clean\\<дата>\\` (можно вернуть);
   * файл, который сейчас открыт (залочен) — пропускаем, пишем причину в отчёт;
   * сам `retention.json`, корзину и свой журнал не трогаем никогда;
   * считаем ВЛОЖЕННЫЕ папки (`urn\\<исполнитель>\\`, `reports\\<тема>\\`) и файлы прямо в корне `log`
@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-LOG_ROOT = Path(r"D:\AI\log")
+LOG_ROOT = Path(r"D:\AI\tmp\log")
 PROG_DIR = Path(__file__).resolve().parent
 AGENT_DIR = Path(r"D:\AI\tools\agent")                 # tools\agent
 # Системное исключение (решение 4 плана §5.3): retention.json — общий файл дома, его читает
@@ -64,7 +64,7 @@ def _setting_days(default=DEFAULT_DAYS):
 DEFAULT_DAYS = _setting_days(DEFAULT_DAYS)
 NEVER = {"_trash_clean", "log_clean"}          # свои каталоги — не трогаем
 NEVER_FILES = {"retention.json"}               # служебные файлы корня log
-ROOT_LABEL = "root"                            # псевдокаталог: файлы прямо в D:\AI\log
+ROOT_LABEL = "root"                            # псевдокаталог: файлы прямо в D:\AI\tmp\log
 
 
 def _files_of(sub):

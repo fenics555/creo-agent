@@ -112,7 +112,7 @@ chk("study_status показывает ход изучения", "35 из 60" in
 # --- 6. уборка за собой ---------------------------------------------------------------------
 keep = [l for l in bl2.splitlines() if not l.startswith("- %s ·" % SKILL) and not l.startswith("- %s ·" % SKILL2)]
 ST.BACKLOG.write_text("\n".join(keep).rstrip("\n") + "\n", encoding="utf-8")
-urn = Path(r"D:\AI\log\urn\cline") / TOPIC
+urn = Path(r"D:\AI\tmp\log\urn\cline") / TOPIC
 urn.parent.mkdir(parents=True, exist_ok=True)
 if note.parent.exists():
     if urn.exists():

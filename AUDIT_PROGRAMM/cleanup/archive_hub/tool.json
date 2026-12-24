@@ -21,7 +21,7 @@
     {"name": "store_root", "type": "path", "default": "D:/AI/backup/archive_hub", "desc": "куда кладутся blob и манифесты"},
     {"name": "restore_root", "type": "path", "default": "D:/AI/PROBA/archive_restore", "desc": "только сюда разрешён restore"}
   ],
-  "outputs": {"store": "D:/AI/backup/archive_hub (blobs + manifests + index)", "log": "D:/AI/log/archive_hub"},
+  "outputs": {"store": "D:/AI/backup/archive_hub (blobs + manifests + index)", "log": "D:/AI/tmp/log/archive_hub"},
   "settings": "settings/archive_hub_settings.json",
   "deps": [],
   "approval": false,

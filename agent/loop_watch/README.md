@@ -19,7 +19,7 @@
 
 - **Автозапуск вместе с домом (09.12.2026):** `ctl.py up` вызывает `start_loop_watch()` →
   `loop_watch_hide.bat` → `pythonw loop_watch.py`. `AI_START.bat` (`ctl.py up --browser`) наследует это.
-- **Дубли не плодятся:** встроенный `acquire_lock` (lock `D:\AI\log\urn\cline\loop_watch.lock`,
+- **Дубли не плодятся:** встроенный `acquire_lock` (lock `D:\AI\tmp\log\urn\cline\loop_watch.lock`,
   сверка PID + имени процесса); второй экземпляр выходит с сообщением.
 - Ручные входы: `python loop_watch.py` (цикл, `POLL_SEC=4`), `--once`, `--session <id>`.
 
@@ -51,22 +51,22 @@
 
 ## Куда и как пишет
 
-- `D:\AI\log\urn\cline\LOOP_ALERT.txt` — по строке на сигнал Cline-контура (с датой).
-- `D:\AI\log\urn\cline\loop_watch_stats.json` — счётчики `hits` / `by_session` / `seen` (дедуп).
+- `D:\AI\tmp\log\urn\cline\LOOP_ALERT.txt` — по строке на сигнал Cline-контура (с датой).
+- `D:\AI\tmp\log\urn\cline\loop_watch_stats.json` — счётчики `hits` / `by_session` / `seen` (дедуп).
 - `D:\AI\INBOX.md` — инъекция для модели (append; при >2048 B перезапись):
   - Cline-петли: `КРАХ — признак <kind> (повторов N). Крах-скилл: <...>`;
   - окно Kilo: `[ОКНО <pct>% | Задача: ... | dir: ... | downshift|СТОП]`;
   - петля главной Kilo-сессии (09.12.2026): `[ПЕТЛЯ KILO | Задача: ... | dir: ... | kind=<kind> (повторов N)]`;
   - субагент: `[ПЕТЛЯ СУБАГЕНТА | Родитель: ... | Задача: ... | loop|hang]`.
 - Антиспам: `COOLDOWN_SEC=300` на повтор того же сигнала; дедуп по state.
-- Retention: `D:\AI\log\retention.json` → ключ `urn` (14 дней), чистка при старте и после записи,
+- Retention: `D:\AI\tmp\log\retention.json` → ключ `urn` (14 дней), чистка при старте и после записи,
   потолок `MAX_ALERT_BYTES=1 МБ`.
 
 ## Автоэстафета (по умолчанию ВЫКЛ)
 
 Включается флагом `--autohandover` или `enabled: true` в
 `D:\AI\tools\agent\loop_watch\autohandover.json` (там же `cli`/`workspace`). `--dry-run` печатает
-план без запуска. Журнал — `D:\AI\log\urn\cline\loop_watch_handover.json`.
+план без запуска. Журнал — `D:\AI\tmp\log\urn\cline\loop_watch_handover.json`.
 
 ## Тесты
 
