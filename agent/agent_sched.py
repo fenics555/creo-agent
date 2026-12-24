@@ -32,10 +32,10 @@ def _scheduler():
                 import draft_tools
                 log(draft_tools.tool_drafts_build())
               elif t == "check":
-                subprocess.run([sys.executable, r"D:\AI\tools\agent\dev\skills_check.py"], cwd=r"D:\AI\tools\agent", creationflags=0x08000000)
+                subprocess.run([sys.executable, r"D:\AI\tools\AUDIT_PROGRAMM\check\skills_check.py"], cwd=r"D:\AI\tools\agent", creationflags=0x08000000)
               elif t == "archive":
-                subprocess.run([sys.executable, r"D:\AI\tools\agent\archive_hub\hub_daily.py"],
-                               cwd=r"D:\AI\tools\agent\archive_hub", creationflags=0x08000000)
+                subprocess.run([sys.executable, r"D:\AI\tools\AUDIT_PROGRAMM\cleanup\archive_hub\hub_daily.py"],
+                               cwd=r"D:\AI\tools\AUDIT_PROGRAMM\cleanup\archive_hub", creationflags=0x08000000)
             except Exception as e:
               log("night %s err: %s" % (t, e))
             else:

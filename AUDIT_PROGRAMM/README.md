@@ -1,0 +1,86 @@
+# AUDIT_PROGRAMM — дом утилит аудита и анализа кода (D:\AI\tools\AUDIT_PROGRAMM)
+
+Закон дома: `D:\AI\.clinerules` (ссылки, не пересказ). Адреса файлов: `D:\AI\repo\CORE\CULTURE_files.md`.
+Паспорта программ: `D:\AI\tools\agent\dev\PROGRAM_REGISTRY.md` + `tool.json` в папке программы.
+
+Дом собран 24.12.2026 переносом автономных аудиторов/чекеров из `agent\` и `agent\dev\`.
+Внутренние пути к агенту (`D:\AI\tools\agent`) в скриптах заменены на абсолютные — при переезде на уровень глубже относительные `parent` больше не работали бы.
+
+## Структура
+- `check\` — чекеры и гейты кода/дома (READ-ONLY, пишут только отчёт/лог).
+- `scan\` — сканеры и аудит инженерных данных/сервисов.
+- `cleanup\` — уборка и архивация (ПРАВЯЩИЕ, требуют `--apply`/`--do`).
+- `index\` — поиск и индексация.
+
+Осталось в `agent\dev\` намеренно: `doctor.py` (ПРАВЯЩИЙ «живое» — не запускать ради проверки), `prog_runner.py` (обёртка запуска), `skills_charge.py` (заряд знаний), `PLUGINS.md`, `PROGRAM_REGISTRY.md`, `README.md`. В `agent\qa\` — интеграционные тесты самого `/ask`.
+
+---
+
+## check\ — чекеры и гейты (READ-ONLY)
+
+| Файл | Назначение | Запуск |
+|---|---|---|
+| audit_settings.py | честный аудит настроек агента | `python audit_settings.py` |
+| audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
+| bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7); **в pre-push** | `python bridge_check.py` |
+| culture_check.py | проверка адресов/культуры файлов | `python culture_check.py [--root DIR]` |
+| dead_settings.py | настройки, которые никто не читает | `python dead_settings.py` |
+| design_check.py | проверка дизайна окон дома | `python design_check.py` |
+| io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
+| js_balance.py | лёгкая проверка JS без node | `python js_balance.py` |
+| portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
+| skills_check.py | регрессия шапок скиллов; **в планировщике** | `python skills_check.py` |
+| study_check.py | проверка инструмента конспекта | `python study_check.py` |
+| ui_check.py | регрессия витрины агента | `python ui_check.py` |
+| ui_probe.py | автотест витрины (index.html + app.js) | `python ui_probe.py` |
+| stop_button_check.py | проверка кнопки «СТОП» (песочница PROBA) | `python stop_button_check.py` |
+| smoke_diag.py | smoke журнала/фильтров/отчёта | `python smoke_diag.py` |
+| smoke_plm_nav.py | smoke PLM Navigator (read-only) | `python smoke_plm_nav.py` |
+| smoke_rules_logic.py | smoke AND/OR в rules_engine | `python smoke_rules_logic.py` |
+| probe8767.py | регрессия 401/403 (П1) | `python probe8767.py` |
+| probe_live_c1.py | живая C1 на локальной модели | `python probe_live_c1.py` |
+| run_r2_gates.py | гейт-раннер регрессии R2 | `python run_r2_gates.py` |
+| run_r3_gates.py | гейт-раннер регрессии R3 | `python run_r3_gates.py` |
+| run_rules_vitrine_c1.py | rules-прогон витрины | `python run_rules_vitrine_c1.py` |
+| test_loop_watch_stress.py | автотест сторожа loop_watch | `python test_loop_watch_stress.py` |
+| test_rules_c1.py | C1: критерии + flag/write_report | `python test_rules_c1.py` |
+| wiz_check_live.py | живая приёмка экрана проверок | `python wiz_check_live.py` |
+
+## scan\ — сканеры инженерных данных/сервисов
+
+| Программа | Назначение | Безопасность | Creo | Запуск |
+|---|---|---|---|---|
+| config_audit | аудит путей config.pro | READ-ONLY | нет | `config_audit.bat [путь]` / `python config_audit.py` |
+| orphan_scan | чертежи-сироты (базы agent.sqlite+harvest.db, `Z:` search.pro) | READ-ONLY | нет | `orphan_scan.bat "<папка>"` |
+| drawing_audit | аудит чертежей PDF | READ-ONLY | нет | `drawing_audit.bat` |
+| hol_check | проверка целостности/сборок | READ-ONLY | нет | `hol_check.bat` |
+| cmnm_scan | внутренние имена (`#- CMNM`) | READ-ONLY | нет | `cmnm_scan.bat <папка>` |
+| db_profile | профиль БД | READ-ONLY (check) | нет | `python db_profile.py [база…]` |
+| services_live | живость служб (порт/health/pid) | READ-ONLY | нет | `python services_live.py` |
+| creo_reverse_engineering | разбор модели (обратная инженерия) | READ-ONLY | **живой Creo** | `python creo_orchestrator.py` |
+
+## cleanup\ — уборка и архивация (ПРАВЯЩИЕ)
+
+| Программа | Что меняет | Безопасность | Запуск |
+|---|---|---|---|
+| log_clean | перенос логов старше срока в корзину `_trash_clean` | **ПРАВЯЩИЙ — `--apply`** (delete только явно) | `log_clean.bat [--apply] [--delete]` |
+| dup_scan | двойники по sha1 → `_trash_dup` | **ПРАВЯЩИЙ — `--apply`** | `dup_scan.bat <папка> [--apply]` |
+| archive_hub | архивация SHA-256 + restore в `PROBA` | **ПРАВЯЩИЙ — restore только в PROBA** | `python hub_daily.py` (планировщик) |
+
+## index\ — поиск и индексация
+
+| Программа | Назначение | Безопасность | Creo | Запуск |
+|---|---|---|---|---|
+| navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
+| skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
+
+## Живые связи (после переноса)
+- `.git\hooks\pre-push` → `AUDIT_PROGRAMM\check\bridge_check.py` (локальный хук, вне git).
+- `agent\agent_sched.py` → `AUDIT_PROGRAMM\check\skills_check.py`, `AUDIT_PROGRAMM\cleanup\archive_hub\hub_daily.py`.
+- `agent\data\programs.json` → `cwd` перенесённых программ = абсолютные пути.
+
+## Правила переноса программы
+1. Копировать папку целиком (движок + `.bat` + `tool.json` + `README.md` + `settings\`).
+2. Путь к агенту — только абсолютный `D:\AI\tools\agent` (не `parent`, иначе ломается при смене глубины).
+3. После переноса — `py_compile`, затем `bridge_check.py` и `skills_check.py`.
+4. Логи — `D:\AI\tmp\log\<имя>\`; временное — урна исполнителя (`CULTURE_files.md` §1).
