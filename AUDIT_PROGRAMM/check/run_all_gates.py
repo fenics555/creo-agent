@@ -200,7 +200,10 @@ def _summary_rows(gates, base, matrix_only=False):
             continue
         rc, out = _run(g)
         st, bad, new = _evaluate(g, rc, out, base)
-        rows.append((g["id"], st, "rc=%d новых=%d" % (rc, len(new))))
+        det = "rc=%d новых=%d" % (rc, len(new))
+        if g["id"] == "ruff_f821" and st == "PASS":
+            det = "rc=%d, F821=0 — фон F401/F841/F811" % rc
+        rows.append((g["id"], st, det))
         if bad:
             for b in bad:
                 rows.append(("", "  " + b, ""))
@@ -303,6 +306,10 @@ def main(argv=None) -> int:
         return _update_baseline(gates, args.reason)
 
     base = _load_baseline()
+    if not BASELINE.exists():
+        print("baseline не найден: %s" % BASELINE)
+        print("запусти: --update-baseline --reason \"<причина>\" "
+              "(легаси-фон без baseline считается Новым и валит гейт)")
     canary_bad = _canary_check(gates, args.canary_dir)
     rows = _summary_rows(gates, base)
     print("%-18s %-6s %s" % ("ГЕЙТ", "ИТОГ", "ДЕТАЛИ"))
