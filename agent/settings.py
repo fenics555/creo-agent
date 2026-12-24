@@ -46,7 +46,6 @@ REGISTRY = [
     # её читает get_for(login, "ui_layout") в http_handlers.py:129, а НЕ config.json.
     # Значит правка здесь общую не меняет, а меняет вид окна у конкретного человека. Помечено честно.
     ("Главное", "ui_layout", "Вид окна агента", "str", "v2", "Личный вид окна (по логину!): v1 вкладки сверху / v2 боковое меню / v3 пульт.", True),
-    ("Разум", "log_days", "Дней хранить лог", "int", 14, "Автоочистка логов. Ведёт уборщик: log_clean\\settings\\settings.json (ключ days) — здесь для справки.", True),
     ("Разум", "log_keep_days", "Хранить логи, дней", "int", 5, "Единый журнал D:\\AI\\tmp\\log\\home: срок хранения (5 по умолчанию), синхронизирует retention.json и сразу чистит просроченные.", True),
     ("Разум", "verbose_trace", "Подробный trace", "bool", False, "Сырые JSON в trace-файл.", False),
     ("Разум", "think_mode", "Глубина рассуждений 0-2", "int", 2, "0=выкл, 1=кратко, 2=полно (блок [THINK] по-русски).", True),
@@ -189,7 +188,7 @@ def list_ui():
     d = _raw()
     B = {"log_mode": (0, 3, 1), "night_hour": (0, 23, 1), "night_minute": (0, 59, 1),
          "creativity": (0, 100, 1), "auto_temperature": (0, 100, 1), "top_p": (0, 1, 0.05),
-         "log_days": (1, 365, 1), "image_days": (1, 60, 1), "history_days": (1, 365, 1),
+          "image_days": (1, 60, 1), "history_days": (1, 365, 1),
          "client_days": (1, 365, 1), "top_chunks": (1, 12, 1), "chunk_chars": (200, 2000, 100),
          "chunk_size": (500, 4000, 250), "chunk_overlap": (0, 1000, 50),
          "repo_boost": (0.5, 3, 0.1), "repo_boost_min_sim": (0, 1, 0.05),

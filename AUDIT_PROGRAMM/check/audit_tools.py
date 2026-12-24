@@ -29,22 +29,39 @@ import tools_registry as TR  # noqa: E402
 
 
 def sig_of(fn):
-    """(обязательные позиционные без дефолта, есть ли **kwargs) по исходнику ast."""
+    """(required-без-дефолта, has_kw, err, all_names) по исходнику ast. Лямбда (в т.ч. **kw) валидна."""
+    if getattr(fn, "__name__", "") == "<lambda>":
+        c = fn.__code__
+        pos = list(c.co_varnames[:c.co_argcount])
+        kwonly = list(c.co_varnames[c.co_argcount:c.co_argcount + c.co_kwonlyargcount])
+        idx = c.co_argcount + c.co_kwonlyargcount
+        extra = []
+        if c.co_flags & inspect.CO_VARARGS:
+            extra.append(c.co_varnames[idx]); idx += 1
+        if c.co_flags & inspect.CO_VARKEYWORDS:
+            extra.append(c.co_varnames[idx])
+        ndef = len(fn.__defaults__ or ())
+        required = pos[:len(pos) - ndef]
+        return required, bool(c.co_flags & inspect.CO_VARKEYWORDS), None, set(pos + kwonly + extra)
     try:
         src = inspect.getsource(fn)
         tree = ast.parse(src.strip())
-        fndef = tree.body[0]
+        node = tree.body[0]
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Lambda):
+            node = node.value
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            return None, None, "не функция", None
+        a = node.args
     except Exception as e:
-        return None, None, "исходник не читается: %s" % str(e)[:40]
-    if not isinstance(fndef, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        return None, None, "не функция"
-    a = fndef.args
-    names = [x.arg for x in a.posonlyargs] + [x.arg for x in a.args]
-    defaults = a.defaults
-    n_no_default = len(names) - len(defaults)
-    required = names[:n_no_default]
+        return None, None, "исходник не читается: %s" % str(e)[:40], None
+    pos = [x.arg for x in a.posonlyargs] + [x.arg for x in a.args]
+    kwonly = [x.arg for x in a.kwonlyargs]
+    extra = ([a.vararg.arg] if a.vararg else []) + ([a.kwarg.arg] if a.kwarg else [])
+    n_no_default = len(pos) - len(a.defaults)
+    required = pos[:n_no_default]
     has_kw = a.kwarg is not None
-    return required, has_kw, None
+    all_names = set(pos + kwonly + extra)
+    return required, has_kw, None, all_names
 
 
 def main():
@@ -56,13 +73,13 @@ def main():
         if not callable(fn):
             rows.append((name, "NO_FN", "в реестре нет вызываемой функции", ""))
             continue
-        req, has_kw, err = sig_of(fn)
+        req, has_kw, err, all_names = sig_of(fn)
         if err:
             rows.append((name, "UNKNOWN", err, ""))
             continue
         req = [r for r in req if r not in ("self", "kw")]
         declared = set(params.keys())
-        lie = sorted(declared - set(req) - {"_", "kw"})
+        lie = sorted(declared - (all_names or set()) - {"_", "kw"})
         missing_decl = sorted(set(req) - declared)
         if not req and not missing_decl:
             verdict = "OK"
