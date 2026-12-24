@@ -25,16 +25,18 @@ from _paths import CHECK_DIR
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
              "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules"}
 ZISH = re.compile(r"Z:[\\/]|\\\\[A-Za-z0-9_.-]+[\\/]|update_target")
-WRITE_CALLS = {"write_text", "write_bytes", "copy", "copy2", "copytree", "copyfile",
-               "move", "rmtree", "remove", "unlink", "replace", "rename", "makedirs", "mkdir"}
+OS_FUNCS = {"remove", "unlink", "replace", "rename", "makedirs", "mkdir"}
+SHUTIL_FUNCS = {"copy", "copy2", "copytree", "copyfile", "move", "rmtree"}
+PATH_WRITE = {"write_text", "write_bytes"}
 PS_CMD = re.compile(r"(?i)(Copy-Item|Move-Item|Out-File|Set-Content|Add-Content|robocopy|"
                     r"Remove-Item|New-Item|>\s*\S)")
 
 
 def _wkind(call: ast.Call):
+    """Вид записи строго: builtin open(w/a/x/+), Path.write_text/bytes, os.*, shutil.*.
+    Методы строк/списков (str.replace и т.п.) записью НЕ считаются."""
     f = call.func
-    name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else "")
-    if name == "open":
+    if isinstance(f, ast.Name) and f.id == "open":
         mode = None
         if len(call.args) >= 2 and isinstance(call.args[1], ast.Constant) and isinstance(call.args[1].value, str):
             mode = call.args[1].value
@@ -44,8 +46,15 @@ def _wkind(call: ast.Call):
         if mode and any(ch in mode for ch in "wax+"):
             return "open"
         return None
-    if name in WRITE_CALLS:
-        return name
+    if isinstance(f, ast.Attribute):
+        attr = f.attr
+        if attr in PATH_WRITE:          # Path.write_text / write_bytes
+            return attr
+        base = f.value
+        if isinstance(base, ast.Name) and base.id == "os" and attr in OS_FUNCS:
+            return "os." + attr
+        if isinstance(base, ast.Name) and base.id == "shutil" and attr in SHUTIL_FUNCS:
+            return "shutil." + attr
     return None
 
 

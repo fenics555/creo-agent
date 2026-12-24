@@ -67,7 +67,7 @@ def _type_name(t) -> str:
         return "bare"
     try:
         return ast.unparse(t)
-    except Exception:
+    except (ValueError, TypeError, AttributeError):
         return "?"
 
 
@@ -106,6 +106,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="AST-детектор тихих глотаний (мимо home_log)")
     ap.add_argument("target", nargs="?", default=str(CHECK_DIR))
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--out", metavar="PATH", help="записать отчёт в файл (UTF-8 без BOM)")
     a = ap.parse_args(argv)
     target = Path(a.target).resolve()
     if not target.exists():
@@ -120,13 +121,18 @@ def main(argv=None) -> int:
         for h in check_file(p):
             findings.append({"file": str(p), "line": h["line"], "except": h["type"]})
     if a.json:
-        print(json.dumps({"target": str(target), "files": len(files), "findings": findings},
-                         ensure_ascii=False, indent=2))
+        out = json.dumps({"target": str(target), "files": len(files), "findings": findings},
+                         ensure_ascii=False, indent=2)
     else:
-        for r in findings:
-            print("%s:%d: except %s — только pass/return без лога/raise"
-                  % (r["file"], r["line"], r["except"]))
-        print("SILENT_HOME_LOG: %d находок в %d файлах" % (len(findings), len(files)))
+        lines = ["%s:%d: except %s — только pass/return без лога/raise"
+                 % (r["file"], r["line"], r["except"]) for r in findings]
+        lines.append("SILENT_HOME_LOG: %d находок в %d файлах" % (len(findings), len(files)))
+        out = "\n".join(lines)
+    if a.out:
+        Path(a.out).write_text(out + "\n", encoding="utf-8")
+        print("SILENT_HOME_LOG: записано в %s (%d находок)" % (a.out, len(findings)))
+    else:
+        print(out)
     return 0 if not findings else 1
 
 
