@@ -341,7 +341,7 @@ def diff_check(repo: Path, base_ref: str | None) -> dict[str, Any]:
 
 
 MD_REF_RE = re.compile(
-    r"(SKILL_[A-Za-z0-9_\-]+\.md|CULTURE_files\.md|AGENT_MAP\.md|AGENT_WORK_MAP\.md)"
+    r"(SKILL_[A-Za-z0-9_.\-]+\.md|CULTURE_files\.md|AGENT_MAP\.md|AGENT_WORK_MAP\.md)"
 )
 MD_SKIP_DIRS = {"ИЗУЧЕНО", "archive"}
 
