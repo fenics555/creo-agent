@@ -31,15 +31,19 @@ H.emit("SYS", "INFO", "smoke_diag", "ok", "smoke", run_id=rid)
 H.emit("PLM", "ERROR", "smoke_diag", "boom", "timeout test", run_id=rid)
 H.emit("LLM", "WARN", "smoke_diag", "warn", "retry test", run_id=rid)
 H.emit("SYS", "INFO", "smoke_diag", "secret", "http://x?api_key=secret123&token=abc", run_id=rid)
+H.emit("SYS", "INFO", "smoke_diag", "secret2",
+       "Authorization: Bearer topsecret123 password=hunter2 secret=s3cr3t key=key123", run_id=rid)
 for i in range(60):
     H.emit("SYS" if i % 2 else "LLM", "INFO", "smoke_diag", "bulk", "row %d" % i, run_id=rid)
 H._flush()
 rows = H.tail(100, run_id=rid)
-check("run_id filter", len(rows) == 64, str(len(rows)))
+check("run_id filter", len(rows) == 65, str(len(rows)))
 check("layer filter", len(H.tail(5, layer="PLM", run_id=rid)) == 1)
 check("err_kind", H.tail(5, err_kind="NET_TIMEOUT", run_id=rid)[0]["err_kind"] == "NET_TIMEOUT")
 txt = json.dumps(H.tail(200, run_id=rid), ensure_ascii=False)
 check("secret mask", "secret123" not in txt and "token=abc" not in txt and "***" in txt)
+check("secret mask v2", all(x not in txt for x in ("topsecret123", "hunter2", "s3cr3t", "key123"))
+      and "***" in txt)
 r = subprocess.run([sys.executable, "-X", "utf8", "-m", "home_log", "--emit", "SYS", "INFO",
                     "smoke_diag", "exit", "--msg", "exit flush"], cwd=str(HERE),
                    capture_output=True, text=True, timeout=30)

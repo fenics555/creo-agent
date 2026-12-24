@@ -12,18 +12,14 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
 НЕ ломают проверку остальных программ: каждая программа изолирована.
 """
+import ast
 import importlib.util
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR
 import json
-import os
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
 AGENT = AGENT_DIR
-# dev/ лежит в tools/agent/dev → родитель агент
-if not (AGENT / "plm_reader").is_dir():
-    AGENT = AGENT_DIR
 
 HTTP_HINTS = {"plm_reader": ("plm_http.py", "/api/db_worker")}
 
@@ -58,6 +54,73 @@ def _adapter_cmds(pid, d):
         return set(c["cmd"] for c in api.schema()), None
     except Exception as e:                                # noqa: BLE001
         return None, "адаптер не импортируется: %s" % e
+
+
+def _api_candidates(d):
+    pref = d / ("%s_api.py" % d.name)
+    cands = [pref] if pref.is_file() else []
+    for p in sorted(d.glob("*_api*.py")):
+        if p not in cands:
+            cands.append(p)
+    return cands
+
+
+def _has_file_api(p):
+    try:
+        txt = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(m in txt for m in ("self.din", "self.dout", ".din =", ".dout ="))
+
+
+def _method_names(tree):
+    return {n.name for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def _has_const(tree, attr, value):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                tname = t.attr if isinstance(t, ast.Attribute) else (
+                    t.id if isinstance(t, ast.Name) else "")
+                if tname == attr and any(isinstance(c, ast.Constant) and c.value == value
+                                         for c in ast.walk(node.value)):
+                    return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            args = node.args.args
+            for arg, default in zip(args[len(args) - len(node.args.defaults):],
+                                    node.args.defaults):
+                if arg.arg == attr and isinstance(default, ast.Constant) and default.value == value:
+                    return True
+    return False
+
+
+def _piscar_issues(d):
+    """Закон Писаря: каркас файлового API чистит in/out сам (SKILL_core_api §2)."""
+    api_dir = d / "api"
+    has_dirs = (api_dir / "in").is_dir() or (api_dir / "out").is_dir()
+    cands = _api_candidates(d)
+    triggers = [p for p in cands if _has_file_api(p)]
+    if not has_dirs and not triggers:
+        return []
+    if not cands:
+        return ["Писарь: api\\in|out есть, но нет каркаса *_api.py"]
+    issues = []
+    target = triggers[0] if triggers else cands[0]
+    try:
+        tree = ast.parse(target.read_text(encoding="utf-8-sig"))
+    except Exception as e:                                # noqa: BLE001
+        return ["Писарь: каркас %s не разбирается: %s" % (target.name, e)]
+    names = _method_names(tree)
+    missing = [f for f in ("_rotate_out", "_purge_stale_in") if f not in names]
+    if missing:
+        issues.append("Писарь: в %s нет %s" % (target.name, ", ".join(missing)))
+    if "_rotate_out" in names and not _has_const(tree, "keep_out", 200):
+        issues.append("Писарь: в %s нет keep_out=200" % target.name)
+    if "_purge_stale_in" in names and not _has_const(tree, "max_age", 600):
+        issues.append("Писарь: в %s нет max_age=600" % target.name)
+    return issues
 
 
 def check_program(prog_dir):
@@ -107,6 +170,8 @@ def check_program(prog_dir):
         if absent and "api" in low:
             # допускаем групповое описание API; предупреждение, не ошибка
             pass
+    # Писарь: чистоту api\in|out держит сам каркас (SKILL_core_api §2)
+    issues.extend(_piscar_issues(d))
     # HTTP (точечно)
     hint = HTTP_HINTS.get(pid)
     if hint:

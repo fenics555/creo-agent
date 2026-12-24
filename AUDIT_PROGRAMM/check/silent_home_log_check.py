@@ -83,6 +83,29 @@ def iter_py(target: Path):
                 yield Path(dp) / fn
 
 
+def _is_critical(handler, parents):
+    """CRITICAL, если в try были БД/запись/atexit: теряется хвост данных/лога."""
+    node = parents.get(handler)
+    while node is not None and not isinstance(node, ast.Try):
+        node = parents.get(node)
+    if node is None:
+        return False
+    for n in ast.walk(node):
+        if not isinstance(n, ast.Call):
+            continue
+        name = _call_name(n)
+        if name in ("execute", "executemany", "commit", "write", "writelines"):
+            return True
+        if name == "open" and len(n.args) >= 2 and isinstance(n.args[1], ast.Constant):
+            mode = str(n.args[1].value)
+            if any(ch in mode for ch in ("w", "a", "x", "+")):
+                return True
+        if name == "register" and isinstance(n.func, ast.Attribute) \
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "atexit":
+            return True
+    return False
+
+
 def check_file(p: Path):
     try:
         src = p.read_text(encoding="utf-8-sig", errors="replace")
@@ -93,12 +116,17 @@ def check_file(p: Path):
     except SyntaxError:
         return []
     hits = []
+    parents = {}
+    for node in ast.walk(tree):
+        for ch in ast.iter_child_nodes(node):
+            parents[ch] = node
     for node in ast.walk(tree):
         if isinstance(node, ast.ExceptHandler):
             if _has_raise(node) or _has_log(node):
                 continue
             if _only_simple(node):
-                hits.append({"line": node.lineno, "type": _type_name(node.type)})
+                hits.append({"line": node.lineno, "type": _type_name(node.type),
+                             "severity": "CRITICAL" if _is_critical(node, parents) else "MINOR"})
     return hits
 
 
@@ -119,14 +147,17 @@ def main(argv=None) -> int:
     findings = []
     for p in files:
         for h in check_file(p):
-            findings.append({"file": str(p), "line": h["line"], "except": h["type"]})
+            findings.append({"file": str(p), "line": h["line"], "except": h["type"],
+                             "severity": h["severity"]})
     if a.json:
         out = json.dumps({"target": str(target), "files": len(files), "findings": findings},
                          ensure_ascii=False, indent=2)
     else:
-        lines = ["%s:%d: except %s — только pass/return без лога/raise"
-                 % (r["file"], r["line"], r["except"]) for r in findings]
-        lines.append("SILENT_HOME_LOG: %d находок в %d файлах" % (len(findings), len(files)))
+        lines = ["%s:%d: [%s] except %s — только pass/return без лога/raise"
+                 % (r["file"], r["line"], r["severity"], r["except"]) for r in findings]
+        crit = sum(1 for r in findings if r["severity"] == "CRITICAL")
+        lines.append("SILENT_HOME_LOG: %d находок в %d файлах (CRITICAL=%d)"
+                     % (len(findings), len(files), crit))
         out = "\n".join(lines)
     if a.out:
         Path(a.out).write_text(out + "\n", encoding="utf-8")

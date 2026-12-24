@@ -114,8 +114,9 @@ if '<script src="/ui/app.js' not in _idx:
     # (статику он раздаёт только по /ui/<файл>), и витрина молча не работала.
     print('index.html: скрипт витрины не подключён через /ui/app.js — JS не загрузится')
     bad = True
-for _where, _txt, _what in (('index.html', _idx, 'wiz_pdf'), ('app.js', _app, 'wiz_pdf'),
-                            ('app.js', _app, 'open_pdf_wizard')):
+DEPRECATED = [('index.html', 'wiz_pdf'), ('app.js', 'wiz_pdf'), ('app.js', 'open_pdf_wizard')]
+for _where, _what in DEPRECATED:
+    _txt = _idx if _where == 'index.html' else _app
     if _what in _txt:
         print('%s: устаревшее не убрано: %s' % (_where, _what))
         bad = True

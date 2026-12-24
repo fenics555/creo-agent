@@ -53,13 +53,14 @@ def files_under(d):
     return [f for f in d.rglob("*") if f.is_file()] if d.exists() else []
 
 
-# --- 1. отчёты: файлы прямо в reports — только REPORT_* --------------------------------------
-others = [f.name for f in REPORTS.glob("*") if f.is_file() and not f.name.startswith("REPORT_")]
+# --- 1. отчёты: файлы прямо в reports — только REPORT_* / DIAG_* (CULTURE_files §1) -----------
+others = [f.name for f in REPORTS.glob("*") if f.is_file()
+          and not f.name.startswith(("REPORT_", "DIAG_"))]
 if others:
-    bad("reports: чужих файлов %d (там только REPORT_<задача>_<исполнитель>_<дата>.md): %s"
+    bad("reports: чужих файлов %d (там REPORT_<задача>_<исполнитель>_<дата>.md и DIAG_<...>): %s"
         % (len(others), ", ".join(others[:6])))
 else:
-    ok("reports: только отчёты REPORT_* (пакеты в подпапках разрешены)")
+    ok("reports: только отчёты REPORT_*/DIAG_* (пакеты в подпапках разрешены)")
 
 # --- 2. корень log: только retention.json ---------------------------------------------------
 loose = [f.name for f in LOG.glob("*") if f.is_file() and f.name != "retention.json"]
@@ -134,6 +135,11 @@ try:
         bad("retention.json: ключи без папки — %s (срок ни за чем не следит)" % ", ".join(dead))
     else:
         ok("retention.json: сроки только для существующих каталогов")
+    bad_range = [k for k, v in ret.items() if not isinstance(v, int) or not (1 <= v <= 365)]
+    if bad_range:
+        bad("retention.json: срок вне 1..365 — %s" % ", ".join(bad_range))
+    else:
+        ok("retention.json: все сроки в диапазоне 1..365")
 except Exception as e:
     bad("retention.json: не читается (%s)" % e)
 

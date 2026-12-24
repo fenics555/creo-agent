@@ -11,13 +11,11 @@ r"""ЛЁГКАЯ ПРОВЕРКА JS БЕЗ NODE (dev\js_balance.py)
 Изоляция: только чтение; ничего не писала.
 """
 RE_OPEN = "([,=:[!&|?{};+-*%~^<>"   # если '/' идёт сразу после такого символа — это регулярка
-OUT = []
 
 
 def _clean(src):
     n = len(src)
-    out = OUT
-    out.clear()
+    out: list[str] = []
     i = 0
     prev = [""]
 
@@ -97,6 +95,23 @@ def _clean(src):
 
     code(0, False)
     return "".join(out)
+
+
+def balance_detail(src):
+    """(depth, errs) — вектор баланса для ui_probe: depth = незакрытые, errs = лишние закрывающие."""
+    t = _clean(src)
+    st = []
+    pairs = {"}": "{", ")": "(", "]": "["}
+    errs = []
+    for idx, c in enumerate(t):
+        if c in "{[(":
+            st.append(c)
+        elif c in pairs:
+            if st and st[-1] == pairs[c]:
+                st.pop()
+            else:
+                errs.append("лишняя закрывающая %r (строка ~%d)" % (c, t[:idx].count("\n") + 1))
+    return len(st), errs
 
 
 def balance(src):

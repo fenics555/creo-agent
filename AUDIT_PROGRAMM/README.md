@@ -20,25 +20,25 @@
 
 | Файл | Назначение | Запуск |
 |---|---|---|
-| audit_settings.py | честный аудит настроек агента | `python audit_settings.py` |
+| audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
-| bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7); **в pre-push** | `python bridge_check.py` |
-| culture_check.py | проверка адресов/культуры файлов | `python culture_check.py [--root DIR]` |
-| dead_settings.py | настройки, которые никто не читает | `python dead_settings.py` |
+| bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
+| culture_check.py | проверка адресов/культуры файлов; `reports` — `REPORT_*/DIAG_*` (CULTURE_files §1), `retention.json` — 1..365 | `python culture_check.py [--root DIR]` |
+| dead_settings.py | DEPRECATED-обёртка над `audit_settings` (`only_dead`); RC 1 при мёртвых | `python dead_settings.py` |
 | design_check.py | проверка дизайна окон дома | `python design_check.py` |
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
-| js_balance.py | лёгкая проверка JS без node | `python js_balance.py` |
+| js_balance.py | лёгкая проверка JS без node: `balance()` (None/строка) + `balance_detail()` (depth, errs); без глобального `OUT` | `python js_balance.py` |
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
 | ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup) | `python ruff_check.py [путь]` |
-| silent_home_log_check.py | AST-детектор тихих глотаний: `except` без лога/raise, тело только pass/return | `python silent_home_log_check.py [путь] [--json]` |
+| silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat) | `python z_guard_check.py [путь]` |
 | self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2) | `python self_test_audit_programm.py` |
 | skills_check.py | регрессия шапок скиллов; **в планировщике** | `python skills_check.py` |
 | study_check.py | проверка инструмента конспекта | `python study_check.py` |
-| ui_check.py | регрессия витрины агента | `python ui_check.py` |
-| ui_probe.py | автотест витрины (index.html + app.js) | `python ui_probe.py` |
+| ui_check.py | регрессия витрины агента; единый список `DEPRECATED` | `python ui_check.py` |
+| ui_probe.py | автотест витрины; баланс — `js_balance.balance_detail`; при node запускаются ОБА (расхождение = находка) | `python ui_probe.py` |
 | stop_button_check.py | проверка кнопки «СТОП» (песочница PROBA) | `python stop_button_check.py` |
-| smoke_diag.py | smoke журнала/фильтров/отчёта | `python smoke_diag.py` |
+| smoke_diag.py | smoke журнала/фильтров/отчёта + маскировка секретов (`Bearer`, `password=`, `secret=`, `key=`) | `python smoke_diag.py` |
 | smoke_plm_nav.py | smoke PLM Navigator (read-only) | `python smoke_plm_nav.py` |
 | smoke_rules_logic.py | smoke AND/OR в rules_engine | `python smoke_rules_logic.py` |
 | probe8767.py | регрессия 401/403 (П1) | `python probe8767.py` |

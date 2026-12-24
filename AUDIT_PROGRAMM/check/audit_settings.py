@@ -98,6 +98,12 @@ def scan_file(py):
         key = node.args[0].value
         par = parents.get(node)
         thrown = isinstance(par, ast.Expr)          # прочитали и сразу выбросили
+        if isinstance(par, ast.Assign) and len(par.targets) == 1 \
+                and isinstance(par.targets[0], ast.Name):
+            var = par.targets[0].id
+            if not any(isinstance(n, ast.Name) and n.id == var and isinstance(n.ctx, ast.Load)
+                       for n in ast.walk(tree)):
+                thrown = True                       # прочитали в переменную и не использовали
         reads.setdefault(key, []).append({
             "where": "%s:%d" % (rel, node.lineno),
             "func": fmap.get(node.lineno) or "модуль",
@@ -107,7 +113,7 @@ def scan_file(py):
     return reads, writes, dynamic
 
 
-def main():
+def main(only_dead=False):
     all_reads, all_writes, dynamics = {}, {}, []
     for py in sorted(AGENT.rglob("*.py")):
         rel = py.relative_to(AGENT)
@@ -134,7 +140,8 @@ def main():
             verdict, lvl = "ТОЛЬКО GUI: в ответе агента не участвует", "B"
         else:
             verdict, lvl = "ЧИТАЕТСЯ И ВЫБРАСЫВАЕТСЯ", "D"
-        rows.append({"key": key, "space": space, "type": typ, "verdict": verdict, "level": lvl,
+        rows.append({"key": key, "space": space, "name": name, "type": typ,
+                     "verdict": verdict, "level": lvl,
                      "live": len(live), "gui": len(gui_only), "thrown": len(thrown),
                      "where": [s["where"] for s in sites][:4],
                      "writers": all_writes.get(key, [])[:3]})
@@ -156,6 +163,24 @@ def main():
             r["level"] = "A*"
             r["verdict"] = "ЖИВАЯ: ПЕРСОНАЛЬНАЯ (get_for по логину), не из config.json"
             r["where"] = ["settings.py:174 get_for"] + r["where"]
+    if only_dead:
+        dead = [r for r in rows if r["level"] == "C"]
+        print("МЁРТВЫХ НАСТРОЕК: %d из %d" % (len(dead), len(rows)))
+        for r in dead:
+            print("   %-24s [%s] %-22s %s" % (r["key"], r["type"], r["space"], r["name"]))
+        return 2 if not rows else (1 if dead else 0)
+    try:
+        live_cfg = S._raw() or {}
+    except Exception as e:                                  # noqa: BLE001
+        live_cfg = {}
+        dynamics.append("config.json: не прочитан (%s)" % e)
+    reg_keys = {e[1] for e in S.REGISTRY}
+    live_keys = set(live_cfg)
+    for r in rows:
+        r["in_file"] = r["key"] in live_keys
+    ref_extra = sorted(live_keys - reg_keys)
+    not_in_file = sorted(r["key"] for r in rows if not r["in_file"]
+                         and r["key"] not in set(getattr(S, "PERSONAL_KEYS", [])))
     rows.sort(key=lambda r: (order.get(r["level"], 0), r["space"], r["key"]))
     print("=" * 100)
     print("АУДИТ НАСТРОЕК: %d всего; A (работает) = %d, B (только GUI) = %d, "
@@ -178,12 +203,19 @@ def main():
     print("\nДИНАМИЧЕСКИЕ КЛЮЧИ (поиском по имени не видны):")
     for d in sorted(set(dynamics))[:20]:
         print("   %s" % d)
+    print("\nСВЕРКА С config.json: нет в файле = %d, вне реестра = %d"
+          % (len(not_in_file), len(ref_extra)))
+    for k in not_in_file[:15]:
+        print("   НЕТ В ФАЙЛЕ: %s" % k)
+    for k in ref_extra[:15]:
+        print("   ВНЕ РЕЕСТРА: %s" % k)
     # ПРАВКА 04.10.2026 (слово владельца «делай», нарушение культуры №1): файл уходил в
     # `log\reports`, где по закону дома лежат только `REPORT_<задача>_<исполнитель>_<дата>.md`
     # (проверка `dev\culture_check.py`). Машиночитаемый json — в папку инструмента `log\dev\`.
     out = TMP_LOG_DIR / "dev" / "settings_audit_cline.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"rows": rows, "dynamic": sorted(set(dynamics))},
+    out.write_text(json.dumps({"rows": rows, "dynamic": sorted(set(dynamics)),
+                               "config_extra": ref_extra, "not_in_file": not_in_file},
                               ensure_ascii=False, indent=1), encoding="utf-8")
     print("\nJSON отчёта: %s" % out)
     return 2 if not rows else 0
