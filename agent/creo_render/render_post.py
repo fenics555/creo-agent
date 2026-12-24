@@ -1,13 +1,16 @@
-"""render_post.py — постобработка растров Creo: ключинг белого фона в альфу,
+"""render_post.py — постобработка растров Creo: ключинг фона в альфу,
 центрирование на холсте 940x940 RGBA, защитное поле, pHYs=39370 (1000 dpi).
 
 usage:
-  render_post.py IN.tif OUT.png [--size 940] [--margin 32]
+  render_post.py IN.tif OUT.png [--size 940] [--margin 36]
   render_post.py --compare REF.png GOT.png
-Правила: SKILL_creo_jlink_raster_render.md §7; паспорт — SKILL_prog_3d_viewer_edges.md §16.
+Правила: SKILL_creo_jlink_raster_render.md §7 + «ЖИВЫЕ ФАКТЫ 23.12.2026 — ЭТАП 1».
+Ключ фона: только пиксели, СВЯЗНЫЕ С КРАЕМ кадра (заливка от границ), — иначе светлые
+грани модели (b-r>=15) вырезаются насквозь (провал 23.12.2026, замер владельца).
 """
 import sys
-from PIL import Image, ImageFilter
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 SIZE = 940
 MARGIN = 36
@@ -17,61 +20,101 @@ PHYS = 39370
 def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     im = Image.open(src).convert("RGBA")
     w, h = im.size
-    px = im.load()
-    # Фон окна Creo — вертикальный градиент (например, (0,92,154) → (0,17,49)).
-    # Ключим по расстоянию до цветовой линии градиента: убирает и «запертый» фон в полостях,
-    # не оставляя рваных краёв; кромка сглаживается (замер 23.12.2026).
-    def avg(pts):
-        rr = gg = bb2 = 0
-        for xx, yy in pts:
-            cc = px[xx, yy]
-            rr += cc[0]
-            gg += cc[1]
-            bb2 += cc[2]
-        n = len(pts)
-        return rr / n, gg / n, bb2 / n
-
-    top = avg([(x, 1) for x in range(0, w, max(1, w // 20))])
-    bot = avg([(x, h - 2) for x in range(0, w, max(1, w // 20))])
-    dr = [bot[i] - top[i] for i in range(3)]
-    dd = sum(v * v for v in dr) or 1.0
-    tol = 40
+    arr = np.asarray(im).astype(np.float32)
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    # Фон окна Creo — вертикальный градиент. Подгоняем линию по строкам 1 и h-2.
+    top_r = float(r[1].mean()); top_g = float(g[1].mean()); top_b = float(b[1].mean())
+    bot_r = float(r[h - 2].mean()); bot_g = float(g[h - 2].mean()); bot_b = float(b[h - 2].mean())
+    dr = (bot_r - top_r, bot_g - top_g, bot_b - top_b)
+    dd = dr[0] ** 2 + dr[1] ** 2 + dr[2] ** 2 or 1.0
+    t = ((r - top_r) * dr[0] + (g - top_g) * dr[1] + (b - top_b) * dr[2]) / dd
+    t = np.clip(t, 0.0, 1.0)
+    er = top_r + dr[0] * t
+    eg = top_g + dr[1] * t
+    eb = top_b + dr[2] * t
+    d = np.sqrt((r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2)
+    tol = 40.0
+    blueness = b - r
+    soft = (d <= tol * 1.7) & (blueness >= 10)
+    # Заливка от границ: прозрачным становится только фон, связанный с краем кадра.
+    # Pillow 13: ImageDraw.floodfill по mode "L" НЕ работает (замер 23.12.2026) — только RGB.
+    m8 = (soft.astype(np.uint8) * 255)
+    mask_im = Image.fromarray(np.dstack([m8, m8, m8]), "RGB")
+    for x in range(w):
+        for y in (0, h - 1):
+            if mask_im.getpixel((x, y)) == (255, 255, 255):
+                ImageDraw.floodfill(mask_im, (x, y), (128, 128, 128))
     for y in range(h):
-        for x in range(w):
-            r, g, b, a = px[x, y]
-            t = ((r - top[0]) * dr[0] + (g - top[1]) * dr[1] + (b - top[2]) * dr[2]) / dd
-            t = 0.0 if t < 0 else (1.0 if t > 1 else t)
-            er, eg, eb = top[0] + dr[0] * t, top[1] + dr[1] * t, top[2] + dr[2] * t
-            d = ((r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2) ** 0.5
-            if d <= tol and (b - r) >= 15:
-                px[x, y] = (255, 255, 255, 0)
-            elif d <= tol * 1.7 and a and (b - r) >= 10:
-                px[x, y] = (r, g, b, max(0, int(a * 0.35)))
-    _rc = [0]
-    # Creo рисует рёбра светлыми: перекрашиваем в тон завода (тонкие тёмные)
-    for y in range(h):
-        for x in range(w):
-            r, g, b, a = px[x, y]
-            if a > 16 and r > 200 and g > 200 and b > 200:
-                px[x, y] = (45, 48, 55, a)
-                _rc[0] += 1
-    # Прозрачные пиксели делаем тёмными: иначе LANCZOS подмешивает белый фон в кромку (белый ореол)
-    for y in range(h):
-        for x in range(w):
-            r, g, b, a = px[x, y]
-            if a == 0:
-                px[x, y] = (60, 64, 72, 0)
-    print("recolor done", _rc[0])
-    im.putalpha(im.getchannel("A").filter(ImageFilter.GaussianBlur(0.4)))
-    bbox = im.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
+        for x in (0, w - 1):
+            if mask_im.getpixel((x, y)) == (255, 255, 255):
+                ImageDraw.floodfill(mask_im, (x, y), (128, 128, 128))
+    reach = np.asarray(mask_im)[..., 0] == 128
+    alpha = arr[..., 3]
+    # Фон = связанный с краем + замкнутые «карманы» строго по цвету.
+    # Замер 23.12.2026: у модели НЕТ пикселей с d<=24 (мин. ~52), у фона в карманах d<=8..24 —
+    # поэтому безусловный срез d<=24 безопасен и не подрезает светлые грани (провал с глобальным ключом).
+    cut = soft & (reach | (d <= 24))
+    alpha[cut] = 0.0
+    # Creo рисует рёбра светлыми: перекрашиваем в тон завода (перекраска, не дорисовка).
+    # Дефолт — калиброванный thin-ridge (замер 23.12.2026): L>150, (L-GaussianBlur(r=1))>30 —
+    # ловит тонкие светлые кромки (1–3 px) и НЕ заливает грани, включая светлые детали (было 300282 px при r,g,b>200).
+    # RENDER_EDGE_MODE=abs — старый абсолютный порог r,g,b>200 (безопасен не для всех деталей).
+    import os
+    emode = os.environ.get("RENDER_EDGE_MODE", "tophat").lower()
+    if emode == "tophat":
+        L = 0.299 * r + 0.587 * g + 0.114 * b
+        erad = float(os.environ.get("RENDER_EDGE_R", "2"))
+        Lb = np.asarray(Image.fromarray(np.clip(L, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=erad))).astype(np.float32)
+        el = float(os.environ.get("RENDER_EDGE_L", "150"))
+        ed = float(os.environ.get("RENDER_EDGE_D", "30"))
+        light = (alpha > 16) & (L > el) & ((L - Lb) > ed)
+    else:
+        light = (alpha > 16) & (r > 200) & (g > 200) & (b > 200)
+    arr[..., 0][light] = 45
+    arr[..., 1][light] = 48
+    arr[..., 2][light] = 55
+    _rc = int(light.sum())
+    # Прозрачные пиксели делаем тёмными: иначе LANCZOS подмешивает белый фон в кромку.
+    clear = alpha == 0
+    arr[..., 0][clear] = 60
+    arr[..., 1][clear] = 64
+    arr[..., 2][clear] = 72
+    arr[..., 3] = alpha
+    # Чистая кромка выреза (как ретушь в Photoshop): пиксели контура альфы делаем тёмными
+    # (убирает белые спеклы/ореол у силуэта), затем лёгкое сглаживание 0.5 px. Замер 23.12.2026.
+    a8 = np.clip(alpha, 0, 255).astype(np.uint8)
+    a_im = Image.fromarray(a8, "L")
+    erode = np.asarray(a_im.filter(ImageFilter.MinFilter(3)))
+    boundary = (a8 >= 1) & (erode == 0)
+    arr[..., 0][boundary] = 45
+    arr[..., 1][boundary] = 48
+    arr[..., 2][boundary] = 55
+    a_soft = Image.fromarray(a8, "L").filter(ImageFilter.GaussianBlur(0.5))
+    arr[..., 3] = np.asarray(a_soft).astype(np.float32)
+    out = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
+    print("recolor done", _rc)
+    # Сглаживание альфы: по умолчанию 0 (при суперсэмплинге 4× лишний blur даёт «расфокус», слово владельца 23.12.2026).
+    import os as _os
+    ab = float(_os.environ.get("RENDER_ALPHA_BLUR", "0"))
+    if ab > 0:
+        out.putalpha(out.getchannel("A").filter(ImageFilter.GaussianBlur(ab)))
+    bbox = out.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
     if not bbox:
         raise SystemExit("пустой растр: " + src)
-    obj = im.crop(bbox)
+    obj = out.crop(bbox)
     ow, oh = obj.size
     limit = size - 2 * margin
     k = min(limit / float(ow), limit / float(oh))
     nw, nh = max(1, int(round(ow * k))), max(1, int(round(oh * k)))
-    obj = obj.resize((nw, nh), Image.LANCZOS)
+    # Уменьшение по премультиплицированной альфе (без тёмных/белых кайм и без ступенек).
+    arr2 = np.asarray(obj).astype(np.float32)
+    a2 = arr2[..., 3:4] / 255.0
+    pre = np.dstack([arr2[..., :3] * a2, arr2[..., 3:4]])
+    pre_im = Image.fromarray(np.clip(pre, 0, 255).astype(np.uint8), "RGBA").resize((nw, nh), Image.LANCZOS)
+    p2 = np.asarray(pre_im).astype(np.float32)
+    aa = np.clip(p2[..., 3:4], 1.0, 255.0)
+    rgb = p2[..., :3] * 255.0 / aa
+    obj = Image.fromarray(np.clip(np.dstack([rgb, p2[..., 3:4]]), 0, 255).astype(np.uint8), "RGBA")
     canvas = Image.new("RGBA", (size, size), (60, 64, 72, 0))
     canvas.paste(obj, ((size - nw) // 2, (size - nh) // 2), obj)
     canvas.save(dst, "PNG", dpi=(1000, 1000), optimize=True)

@@ -19,9 +19,9 @@ set "PRO_COMM_MSG_EXE=%ARCH%\obj\pro_comm_msg.exe"
 if not exist "pfcasync.jar" if exist "%~dp0..\creo_export\pfcasync.jar" copy /Y "%~dp0..\creo_export\pfcasync.jar" "pfcasync.jar" >nul
 if not exist "pfcasync.jar" if exist "%PFCA_SYNC%" copy /Y "%PFCA_SYNC%" "pfcasync.jar" >nul
 if not exist "pfcasync.jar" goto NOJAR
-"%JAVA_BIN%\javac.exe" -encoding UTF-8 -cp "pfcasync.jar" CreoRender.java
+"%JAVA_BIN%\javac.exe" -encoding UTF-8 -cp "pfcasync.jar;%ARCH%\..\text\java\otk.jar" CreoRender.java
 if errorlevel 1 goto COMPILEFAIL
-"%JAVA_BIN%\java.exe" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 "-Djava.library.path=%ARCH%\lib;%ARCH%\obj" -cp ".;pfcasync.jar" CreoRender %*
+"%JAVA_BIN%\java.exe" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 "-Djava.library.path=%ARCH%\lib;%ARCH%\obj" -cp ".;pfcasync.jar;%ARCH%\..\text\java\otk.jar" CreoRender %*
 exit /b %ERRORLEVEL%
 
 :NOCOMMON
