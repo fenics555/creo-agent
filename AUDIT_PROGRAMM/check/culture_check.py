@@ -95,21 +95,8 @@ if found:
 else:
     ok("временное вне урны не найдено")
 
-proba_temp = []
-for f in (ROOT / "PROBA").glob("*"):
-    if not f.is_file():
-        continue
-    if not (f.name.endswith(("_run.txt", "_err.txt", "_out.txt")) or f.name.startswith("probe")):
-        continue
-    # дом держит часть прототипов осознанно: если имя упомянуто в скиллах/доках — это не мусор
-    ref = any(f.name in p.read_text(encoding="utf-8", errors="ignore")
-              for p in list((REPO).rglob("*.md"))[:400])
-    if not ref:
-        proba_temp.append(f.name)
-if proba_temp:
-    bad("PROBA: выводы проб лежат в PROBA %s (место — урна)" % ", ".join(proba_temp[:6]))
-else:
-    ok("PROBA: выводов проб не найдено (осознанно оставленные прототипы не считаем)")
+# PROBA — защищённая песочница (CORE\CULTURE_files.md §1): пробы/выводы внутри законны, не нарушение.
+ok("PROBA: защищённая песочница (CULTURE §1) — пробы внутри законны, не проверяется")
 
 # --- 6. конспекты живут в памяти дома (repo\ИЗУЧЕНО), а не в ИЗУЧИТЬ (тот вне гита) ----------
 legacy = [d.name for d in STUDY.iterdir() if d.is_dir() and (d / "STUDY_NOTES.md").exists()] \
