@@ -3,6 +3,7 @@
 
 target-version = "py39"
 line-length = 200
+exclude = ["backup", "_trash_*", "data/backup", "tests/fixtures", ".pytest_cache", "__pycache__"]
 
 [lint]
 select = ["F", "E722", "W605", "B", "BLE", "S"]

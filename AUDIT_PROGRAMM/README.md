@@ -29,7 +29,10 @@
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
 | js_balance.py | лёгкая проверка JS без node | `python js_balance.py` |
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
-| ruff_check.py | обёртка portable `ruff` (реальные ошибки: F, E722, W605; без стиля) | `python ruff_check.py [путь]` |
+| ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup) | `python ruff_check.py [путь]` |
+| silent_home_log_check.py | AST-детектор тихих глотаний: `except` без лога/raise, тело только pass/return | `python silent_home_log_check.py [путь] [--json]` |
+| z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat) | `python z_guard_check.py [путь]` |
+| self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2) | `python self_test_audit_programm.py` |
 | skills_check.py | регрессия шапок скиллов; **в планировщике** | `python skills_check.py` |
 | study_check.py | проверка инструмента конспекта | `python study_check.py` |
 | ui_check.py | регрессия витрины агента | `python ui_check.py` |
@@ -79,7 +82,7 @@
 ## ruff\ — portable линтер (READ-ONLY)
 
 - `ruff\ruff.exe` — официальный portable-релиз `ruff` для Windows (x86_64-pc-windows-msvc, v0.17.8). **Бинарник (~27 МБ) в git не коммитится** — исключён `.gitignore`; скачивается при развёртывании: `https://github.com/astral-sh/ruff/releases/latest/download/ruff-x86_64-pc-windows-msvc.zip`.
-- `ruff\ruff.toml` — домашний конфиг: включены реальные ошибки `F` (Pyflakes), `E722` (голый `except`), `W605` (невалидные escape); отключена вкусовщина `E501`/`E402`/`E701`/`E702`.
+- `ruff\ruff.toml` — домашний конфиг: `F` (Pyflakes), `E722` (голый `except`), `W605` (escape), `B` (bugbear), `BLE` (слепой `except Exception`), `S` (bandit); отключены `E501`/`E402`/`E701`/`E702` и `S101`/`S603`/`S607`; `exclude` старых бэкапов/кешей.
 - `check\ruff_check.py` — обёртка (`_paths.py`, RC 0/1/2): `python ruff_check.py [<папка>]`, по умолчанию `AUDIT_PROGRAMM\check`. `0` — чисто; `1` — есть нарушения; `2` — нет ruff/цели.
 
 ## Живые связи (после переноса)
