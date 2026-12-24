@@ -20,6 +20,7 @@
 
 | Файл | Назначение | Запуск |
 |---|---|---|
+| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, канарейки (мёртвый чекер), baseline `data\gates_baseline.json` (без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` |
 | audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
@@ -99,3 +100,20 @@
 ## Единый контракт RC и `_paths.py`
 - **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
 - **RC 0 / 1 / 2** (все чекеры и раннеры): `0` — чисто/PASS; `1` — найдены дефекты/FAIL; `2` — нечего проверять/ошибка вызова. Анализаторы без RC — отчёт, вердикт ставит ревьювер; авто-гейт в nightly/pre-push — только с честным RC.
+
+<!-- GATES_MATRIX:BEGIN -->
+| Класс дефекта | Ловит |
+|---|---|
+| ImportError / нет атрибута в from X import Y | pkg_plm, pkg_agent, smoke_plm (п.9) |
+| F821 undefined name | ruff_f821 |
+| F401/F841/F811 (гигиена) | ruff_f821 (фон) |
+| Цикл импортов | pkg_plm, pkg_agent |
+| Мёртвый модуль/сирота | pkg_plm, pkg_agent |
+| Закон Писаря (api in/out) | bridge_check |
+| Мосты API/CLI/UI/README/HTTP | bridge_check |
+| Дрейф настроек / мёртвый ключ | audit_settings, dead_settings |
+| Тихий except (CRITICAL/MINOR) | silent_home, self_test |
+| Гейт мёртв (путь/канарейка) | canaries (run_all_gates) |
+| Культура файлов / retention | culture_check |
+| Витрина/JS-баланс | ui_check, ui_probe |
+<!-- GATES_MATRIX:END -->

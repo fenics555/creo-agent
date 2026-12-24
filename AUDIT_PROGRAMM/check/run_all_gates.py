@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+r"""run_all_gates.py — единый оркестратор гейтов дома (stdlib, _paths, RC 0/1/2).
+
+Режимы:
+  --fast                 : быстрые гейты (умолчание)
+  --full                 : fast + smoke/тесты (нужен PLM_SANDBOX=1 для smoke)
+  --program <id>         : фильтр: глобальные гейты + гейты этой программы
+  --update-baseline --reason "..." : записать легаси-фон (запрещено при F821/CRITICAL)
+  --matrix               : перегенерировать матрицу «класс дефекта × гейт» в README
+  --canary-only          : только канарейки (проверка «чекер не мёртв»)
+  --canary-dir <dir>     : база путей канареек (для mutation-теста)
+
+RC: 0 — чисто; 1 — есть новые/запрещённые находки или гейт упал; 2 — ошибка вызова.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR
+
+AUDIT = CHECK_DIR.parent
+DATA = AUDIT / "data"
+BASELINE = DATA / "gates_baseline.json"
+README = AUDIT / "README.md"
+PY = sys.executable
+CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+TOOLS = AGENT_DIR.parent
+
+CHECK = str(CHECK_DIR)
+AST = str(AUDIT / "index" / "ast_code_map.py")
+RUFF = str(CHECK_DIR / "ruff_check.py")
+
+# kind: hard — RC обязан быть 0; legacy — RC1 допустим, только baseline-фон.
+GATES = [
+    {"id": "ruff_f821", "argv": [RUFF, str(AUDIT)], "fast": True, "full": True,
+     "programs": None, "kind": "forbidden_only", "timeout": 300},
+    {"id": "bridge_check", "argv": [str(CHECK_DIR / "bridge_check.py")], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    {"id": "culture_check", "argv": [str(CHECK_DIR / "culture_check.py")], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    {"id": "skills_check", "argv": [str(CHECK_DIR / "skills_check.py")], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    {"id": "self_test", "argv": [str(CHECK_DIR / "self_test_audit_programm.py")], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 600},
+    {"id": "pkg_plm", "argv": [AST, "--pkg-check", str(PLM_DIR)], "fast": True, "full": True,
+     "programs": ["plm_reader"], "kind": "hard", "timeout": 300},
+    {"id": "pkg_agent", "argv": [AST, "--pkg-check", str(AGENT_DIR)], "fast": True, "full": True,
+     "programs": ["agent"], "kind": "legacy", "timeout": 300},
+    {"id": "dead_settings", "argv": [str(CHECK_DIR / "dead_settings.py")], "fast": True,
+     "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+    {"id": "silent_home", "argv": [str(CHECK_DIR / "silent_home_log_check.py"), CHECK],
+     "fast": True, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+    {"id": "ui_check", "argv": [str(CHECK_DIR / "ui_check.py")], "fast": True, "full": True,
+     "programs": ["agent"], "kind": "hard", "timeout": 300},
+    {"id": "ui_probe", "argv": [str(CHECK_DIR / "ui_probe.py")], "fast": True, "full": True,
+     "programs": ["agent"], "kind": "legacy", "timeout": 300},
+    {"id": "audit_settings", "argv": [str(CHECK_DIR / "audit_settings.py")], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    {"id": "smoke_plm", "argv": [str(PLM_DIR / "smoke_plm_reader.py")], "fast": False,
+     "full": True, "programs": ["plm_reader"], "kind": "hard", "timeout": 600},
+    {"id": "tests_plm", "argv": [str(PLM_DIR / "run_all_tests.py"), "--quiet"], "fast": False,
+     "full": True, "programs": ["plm_reader"], "kind": "legacy", "timeout": 600},
+]
+
+# Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
+CANARIES = {
+    "ruff_f821": ("AUDIT_PROGRAMM/check/ruff_check.py", "ruff.toml"),
+    "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
+    "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
+    "skills_check": ("AUDIT_PROGRAMM/check/skills_check.py", "baseline"),
+    "self_test": ("AUDIT_PROGRAMM/check/self_test_audit_programm.py", "pkg_ok"),
+    "pkg_plm": ("plm_reader/plm_queries.py", "def "),
+    "pkg_agent": ("agent/core.py", "def "),
+    "dead_settings": ("AUDIT_PROGRAMM/check/dead_settings.py", "audit_settings"),
+    "silent_home": ("AUDIT_PROGRAMM/check/silent_home_log_check.py", "_is_critical"),
+    "ui_check": ("agent/ui/app.js", "function"),
+    "ui_probe": ("agent/ui/app.js", "function"),
+    "audit_settings": ("AUDIT_PROGRAMM/check/audit_settings.py", "config.json"),
+    "smoke_plm": ("plm_reader/smoke_plm_reader.py", "SMOKE OK"),
+    "tests_plm": ("plm_reader/run_all_tests.py", "tests"),
+}
+
+# Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).
+DEFFECTS = {
+    "ImportError / нет атрибута в from X import Y": ("pkg_plm, pkg_agent, smoke_plm (п.9)"),
+    "F821 undefined name": ("ruff_f821"),
+    "F401/F841/F811 (гигиена)": ("ruff_f821 (фон)"),
+    "Цикл импортов": ("pkg_plm, pkg_agent"),
+    "Мёртвый модуль/сирота": ("pkg_plm, pkg_agent"),
+    "Закон Писаря (api in/out)": ("bridge_check"),
+    "Мосты API/CLI/UI/README/HTTP": ("bridge_check"),
+    "Дрейф настроек / мёртвый ключ": ("audit_settings, dead_settings"),
+    "Тихий except (CRITICAL/MINOR)": ("silent_home, self_test"),
+    "Гейт мёртв (путь/канарейка)": ("canaries (run_all_gates)"),
+    "Культура файлов / retention": ("culture_check"),
+    "Витрина/JS-баланс": ("ui_check, ui_probe"),
+}
+
+FORBIDDEN_RE = re.compile(r"(F821|\[CRITICAL\]|CRITICAL=[1-9]|Traceback|исключение:)",
+                          re.IGNORECASE)
+FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
+
+
+def _now() -> str:
+    return _dt.datetime.now().strftime("%d.%m.%Y %H:%M")
+
+
+def _forbidden(line: str) -> bool:
+    return bool(FORBIDDEN_RE.search(line))
+
+
+def _findings(out: str) -> list[str]:
+    res = []
+    for raw in out.splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if _forbidden(s) or FINDING_RE.search(s):
+            res.append(s)
+    return res
+
+
+def _load_baseline() -> dict:
+    try:
+        return json.loads(BASELINE.read_text(encoding="utf-8"))
+    except Exception:                                        # noqa: BLE001
+        return {"meta": {}, "gates": {}}
+
+
+def _canary_check(gates: list[dict], canary_dir: Path | None) -> list[str]:
+    bad = []
+    for g in gates:
+        spec = CANARIES.get(g["id"])
+        if not spec:
+            continue
+        rel, marker = spec
+        base = canary_dir if canary_dir else TOOLS
+        p = base / rel
+        try:
+            txt = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            bad.append("%s: канарейка не найдена (%s)" % (g["id"], p))
+            continue
+        if marker not in txt:
+            bad.append("%s: в %s нет маркера %r — гейт мёртв?" % (g["id"], p, marker))
+    return bad
+
+
+def _select(args) -> list[dict]:
+    gates = [g for g in GATES if (g["full"] if args.full else g["fast"])]
+    if args.program:
+        gates = [g for g in gates if g["programs"] is None or args.program in g["programs"]]
+    return gates
+
+
+def _run(g: dict) -> tuple[int, str]:
+    try:
+        p = subprocess.run([PY, "-X", "utf8", *g["argv"]], cwd=str(AUDIT),
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", creationflags=CREATE, timeout=g["timeout"])
+        return p.returncode, (p.stdout or "") + "\n" + (p.stderr or "")
+    except subprocess.TimeoutExpired:
+        return 2, "ТАЙМАУТ %d с" % g["timeout"]
+    except FileNotFoundError as e:
+        return 2, "не запускается: %s" % e
+
+
+def _evaluate(g: dict, rc: int, out: str, base: dict) -> tuple[str, list[str], list[str]]:
+    finds = _findings(out)
+    forbidden = [x for x in finds if _forbidden(x)]
+    prev = base.get("gates", {}).get(g["id"], [])
+    new = [x for x in finds if x not in prev]
+    if rc == 2:
+        return "FAIL", ["rc=2 (нечего/ошибка вызова)"] + (finds[:3]), new
+    if forbidden:
+        return "FAIL", forbidden[:5], []
+    if g["kind"] == "forbidden_only":
+        return "PASS", [], []
+    if g["kind"] == "hard":
+        if rc != 0:
+            return "FAIL", ["rc=%d" % rc] + (finds[:5] or ["нет вывода"]), new
+        return "PASS", [], []
+    if new:
+        return "FAIL", new[:5], new
+    return "PASS", [], []
+
+
+def _summary_rows(gates, base, matrix_only=False):
+    rows = []
+    for g in gates:
+        if matrix_only:
+            rows.append((g["id"], "—", "—"))
+            continue
+        rc, out = _run(g)
+        st, bad, new = _evaluate(g, rc, out, base)
+        rows.append((g["id"], st, "rc=%d новых=%d" % (rc, len(new))))
+        if bad:
+            for b in bad:
+                rows.append(("", "  " + b, ""))
+    return rows
+
+
+def _update_baseline(gates, reason: str) -> int:
+    base = _load_baseline()
+    acc = dict(base.get("gates", {}))
+    forbidden = []
+    for g in gates:
+        rc, out = _run(g)
+        finds = _findings(out)
+        forbidden.extend(x for x in finds if _forbidden(x))
+        if g["kind"] == "hard":
+            acc[g["id"]] = []
+        elif g["kind"] == "forbidden_only":
+            acc[g["id"]] = sorted(set(x for x in finds if _forbidden(x)))
+        else:
+            acc[g["id"]] = sorted(set(finds))
+    if forbidden:
+        print("BASELINE ОТКАЗ: есть CRITICAL/F821 — их нельзя прятать в baseline:")
+        for x in forbidden[:10]:
+            print("  ", x)
+        return 1
+    skill = AGENT_DIR / "data" / "skills_check_baseline.txt"
+    if skill.is_file():
+        legacy = [l.strip() for l in skill.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if legacy:
+            acc["skills_check"] = sorted(set(acc.get("skills_check", []) + legacy))
+            skill.write_text("", encoding="utf-8")
+            print("перенесено из skills_check_baseline.txt: %d" % len(legacy))
+    BASELINE.parent.mkdir(parents=True, exist_ok=True)
+    BASELINE.write_text(json.dumps({"meta": {"updated": _now(), "reason": reason},
+                                    "gates": acc}, ensure_ascii=False, indent=1),
+                        encoding="utf-8")
+    print("baseline записан: %s (гейтов=%d, причина=%r)" % (BASELINE, len(acc), reason))
+    return 0
+
+
+def _matrix() -> int:
+    begin = "<!-- GATES_MATRIX:BEGIN -->"
+    end = "<!-- GATES_MATRIX:END -->"
+    lines = [begin, "| Класс дефекта | Ловит |", "|---|---|"]
+    for name, gates in DEFFECTS.items():
+        lines.append("| %s | %s |" % (name, gates))
+    lines.append(end)
+    block = "\n".join(lines)
+    try:
+        txt = README.read_text(encoding="utf-8")
+    except OSError as e:
+        print("README не читается: %s" % e, file=sys.stderr)
+        return 2
+    if begin in txt and end in txt:
+        txt = re.sub(re.escape(begin) + r".*?" + re.escape(end), block, txt, flags=re.S)
+    else:
+        txt = txt.rstrip() + "\n\n" + block + "\n"
+    README.write_text(txt, encoding="utf-8")
+    print("матрица гейтов обновлена в %s" % README)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Единый оркестратор гейтов AUDIT_PROGRAMM (RC 0/1/2)")
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--fast", action="store_true", help="быстрые гейты (умолчание)")
+    scope.add_argument("--full", action="store_true", help="fast + smoke/тесты (PLM_SANDBOX=1)")
+    act = ap.add_mutually_exclusive_group()
+    act.add_argument("--update-baseline", action="store_true", help="записать легаси-фон")
+    act.add_argument("--matrix", action="store_true", help="перегенерировать матрицу в README")
+    act.add_argument("--canary-only", action="store_true", help="только канарейки")
+    ap.add_argument("--program", default="", help="id программы (agent, plm_reader)")
+    ap.add_argument("--reason", default="", help="причина обновления baseline (обязательна)")
+    ap.add_argument("--canary-dir", type=Path, default=None, help="база канареек (mutation)")
+    args = ap.parse_args(argv)
+    args.fast = not args.full
+
+    if args.matrix:
+        return _matrix()
+
+    gates = _select(args)
+    if not gates and not args.canary_only:
+        print("нет гейтов для --program %r" % args.program, file=sys.stderr)
+        return 2
+
+    if args.canary_only:
+        bad = _canary_check(GATES, args.canary_dir)
+        if bad:
+            print("КАНАРЕЙКИ: ПРОВАЛ (%d)" % len(bad))
+            for b in bad:
+                print("  ", b)
+            return 1
+        print("КАНАРЕЙКИ: OK (%d)" % len(CANARIES))
+        return 0
+
+    if args.update_baseline:
+        if not args.reason:
+            print("--update-baseline требует --reason", file=sys.stderr)
+            return 2
+        return _update_baseline(gates, args.reason)
+
+    base = _load_baseline()
+    canary_bad = _canary_check(gates, args.canary_dir)
+    rows = _summary_rows(gates, base)
+    print("%-18s %-6s %s" % ("ГЕЙТ", "ИТОГ", "ДЕТАЛИ"))
+    print("-" * 60)
+    for name, st, det in rows:
+        if name:
+            print("%-18s %-6s %s" % (name, st, det))
+        else:
+            print("%-18s %-6s %s" % ("", "", det))
+    print("-" * 60)
+    fails = [r for r in rows if r[0] and r[1] == "FAIL"]
+    if canary_bad:
+        print("КАНАРЕЙКИ: ПРОВАЛ (%d)" % len(canary_bad))
+        for b in canary_bad:
+            print("  ", b)
+    if fails or canary_bad:
+        print("ИТОГ: FAIL (гейтов-провалов=%d, канареек=%d)" % (len(fails), len(canary_bad)))
+        return 1
+    print("ИТОГ: OK (гейтов=%d)" % len(rows))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

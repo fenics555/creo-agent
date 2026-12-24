@@ -187,7 +187,7 @@ def h_search(cmd, api):
     conn = m.ro(p)
     rows = conn.execute('SELECT path,head,vec FROM chunks').fetchall()
     conn.close()
-    scored = sorted(((m.cos(qv, m.vunpack(v)), r[0], r[1]) for r in rows), reverse=True)
+    scored = sorted(((m.cos(qv, m.vunpack(r[2])), r[0], r[1]) for r in rows), reverse=True)
     out = []
     seen = set()
     for sc_, path, head in scored:

@@ -73,6 +73,7 @@ def build_sandbox():
     _write(SANDBOX / "pkg_cycle" / "a.py", "import b\n")
     _write(SANDBOX / "pkg_cycle" / "b.py", "import a\n")
     _write(SANDBOX / "pkg_orphan" / "solo.py", "ONLY = 1\n")
+    (SANDBOX / "gates_empty").mkdir(parents=True, exist_ok=True)
 
 
 def run(argv):
@@ -108,6 +109,9 @@ def main() -> int:
         ("ast pkg orphan info", AST, ["--pkg-check", str(sb / "pkg_orphan")], 0),
         ("ast pkg orphan strict", AST, ["--pkg-check", str(sb / "pkg_orphan"), "--strict"], 1),
         ("ast pkg missing path", AST, ["--pkg-check", str(sb / "no_such_path")], 2),
+        ("gates canary ok", C / "run_all_gates.py", ["--canary-only"], 0),
+        ("gates canary broken", C / "run_all_gates.py",
+         ["--canary-only", "--canary-dir", str(sb / "gates_empty")], 1),
         ("ruff clean",    C / "ruff_check.py", [str(sb / "ruff_clean.py")], 0),
         ("ruff bad",      C / "ruff_check.py", [str(sb / "ruff_bad.py")], 1),
         ("portable missing", C / "portable_check.py", [str(missing)], 2),

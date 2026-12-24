@@ -203,8 +203,8 @@ class App:
                 res = eng.scan(roots, limit, exclude=excludes,
                                progress=lambda s: self.root.after(0, self.log, s))
             except Exception as e:
-                self.root.after(0, lambda: (messagebox.showerror("Ошибка", str(e)),
-                                            self.b_find.config(state="normal")))
+                self.root.after(0, lambda err=e: (messagebox.showerror("Ошибка", str(err)),
+                                                  self.b_find.config(state="normal")))
                 return
             self.root.after(0, lambda: self.show(res))
         threading.Thread(target=work, daemon=True).start()
