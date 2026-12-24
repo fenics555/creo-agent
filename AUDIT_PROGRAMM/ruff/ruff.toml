@@ -5,8 +5,8 @@ target-version = "py39"
 line-length = 200
 
 [lint]
-select = ["F", "E722", "W605"]
-ignore = ["E501", "E402", "E701", "E702"]
+select = ["F", "E722", "W605", "B", "BLE", "S"]
+ignore = ["E501", "E402", "E701", "E702", "S101", "S603", "S607"]
 
 [lint.per-file-ignores]
 "__init__.py" = ["F401"]
