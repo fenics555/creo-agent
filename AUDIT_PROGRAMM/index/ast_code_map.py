@@ -6,6 +6,9 @@ ast_code_map.py — универсальный AST-картограф и ана�
   1. --skeleton <path>                 : AST-скелет классов, функций, сигнатур и строк.
   2. --graph <root> [--target <name>]  : Граф вызовов (Callers / Callees), импортов и I/O.
   3. --diff-check <repo> [--base REF]  : Реверс-чек PR: поиск изменённых сигнатур и их Callers.
+
+Ограничения статики: SQL в f-строке/конкатенации не детектится (только ast.Constant);
+open(mode_var) помечается open(UNKNOWN); ast.unparse требует Python 3.9+ (иначе unparse_safe отдаёт <expr>).
 """
 
 from __future__ import annotations
@@ -170,13 +173,16 @@ class FileAnalyzer(ast.NodeVisitor):
                 self._current_fn.calls.append(callee)
 
             if short_name == "open":
-                mode = "r"
+                mode = None
                 if len(node.args) >= 2 and isinstance(node.args[1], ast.Constant):
                     mode = str(node.args[1].value)
                 for kw in node.keywords:
                     if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
                         mode = str(kw.value.value)
-                op = "WRITE" if any(c in mode for c in ("w", "a", "x", "+")) else "READ"
+                if mode is None:
+                    op = "UNKNOWN"
+                else:
+                    op = "WRITE" if any(c in mode for c in ("w", "a", "x", "+")) else "READ"
                 self._current_fn.io_ops.append(f"open({op})@{node.lineno}")
             elif short_name in IO_WRITE_FUNCS:
                 self._current_fn.io_ops.append(f"{short_name}(WRITE)@{node.lineno}")
@@ -251,7 +257,9 @@ def run_git(repo: Path, args: list[str]) -> tuple[int, str, str]:
 def diff_check(repo: Path, base_ref: str | None) -> dict[str, Any]:
     diff_args = ["diff", "--name-status"]
     if base_ref:
-        diff_args.append(base_ref)
+        diff_args.append(f"{base_ref}...HEAD")   # three-dot: merge-base (как в PR)
+    else:
+        diff_args.append("HEAD")                 # staged+unstaged vs HEAD (не только рабочее дерево)
     rc, out, err = run_git(repo, diff_args)
     if rc != 0:
         return {"ok": False, "error": err.strip() or "git diff failed"}
