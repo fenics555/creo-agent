@@ -85,8 +85,8 @@ def h_settings_set(cmd, api):
             raw = fh.read()
         with open(p + '.pre_', 'wb') as fh:
             fh.write(raw)                      # бэкап перед записью (SKILL_api)
-    except OSError:
-        pass
+    except OSError as exc:                     # файловый сбой чтения/бэкапа -> ERROR через api._log
+        api._log('SETTINGS ERROR read/backup %s: %s' % (p, exc), 'err')
     st = _settings()
     st[key] = cmd.get('value')
     with open(p, 'w', encoding='utf-8', newline='') as fh:
