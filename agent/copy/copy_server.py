@@ -10,7 +10,7 @@
   достаточно было подделать подстроку `creo_copy_` в имени любой папки;
 - ведётся свой журнал `D:\\AI\\tmp\\log\\copy\\run_*.txt`.
 """
-import json, os, shutil, socket, tempfile, time
+import json, os, shutil, socket, sys, tempfile, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote_plus
@@ -62,8 +62,13 @@ def log_line(s):
         with open(os.path.join(LOG_DIR, "run_%s.txt" % time.strftime("%Y-%m-%d")), "a",
                   encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
-        pass
+    except Exception as exc:                       # журнал не может писать о себе -> stderr, однократно
+        log_line._cnt = getattr(log_line, '_cnt', 0) + 1
+        if log_line._cnt == 1:
+            try:
+                sys.stderr.write("copy_server ERROR journal_write: %s\n" % exc)
+            except Exception:                      # noqa: BLE001
+                pass
 
 
 def sweep_tmp(hours=24):
