@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
-from _paths import classify_path, AI_ROOT, TOOLS_DIR, REPO_DIR  # noqa: E402 — зоны и корни дома
+from _paths import classify_path, AI_ROOT, TOOLS_DIR, REPO_DIR, fix_stdio  # noqa: E402 — зоны и корни дома
 
 SKIP_DIRS = {
     ".git", "__pycache__", ".venv", "venv", "env", "node_modules",
@@ -424,19 +424,20 @@ def _pkg_top_names(tree: ast.Module) -> set[str]:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.add(node.name)
-        elif isinstance(node, ast.Import):
-            for a in node.names:
-                names.add(a.asname or a.name.split(".")[0])
-        elif isinstance(node, ast.ImportFrom):
-            for a in node.names:
-                if a.name != "*":
-                    names.add(a.asname or a.name)
         elif isinstance(node, ast.Assign):
             for t in node.targets:
                 if isinstance(t, ast.Name):
                     names.add(t.id)
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
             names.add(node.target.id)
+    for node in _pkg_module_imports(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                names.add(a.asname or a.name.split(".")[0])
+        else:
+            for a in node.names:
+                if a.name != "*":
+                    names.add(a.asname or a.name)
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and any(
                 isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
@@ -984,6 +985,7 @@ def analyze_dead_vars(root: Path) -> dict[str, Any]:
 
 
 def main() -> int:
+    fix_stdio()
     parser = argparse.ArgumentParser(description="AST-картограф и анализатор связей Python (READ-ONLY)")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--skeleton", type=Path, help="Путь к файлу или папке для снятия AST-скелета")

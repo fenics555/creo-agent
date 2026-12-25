@@ -221,11 +221,15 @@ if not [1 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" 
 
 # --- 11. §11 кодировки: .py/.md/.json без UTF-8 BOM и U+FEFF в теле; .bat без NUL -----------
 AUDIT = ROOT / "tools" / "AUDIT_PROGRAMM"
+AGENT_DIR = ROOT / "tools" / "agent"
+SKIP_PARTS = ("__pycache__", "backup", "_disabled", "vendor")
 enc_bad, feff_bad = [], []
-if AUDIT.exists():
-    for f in (list(AUDIT.rglob("*.py")) + list(AUDIT.rglob("*.json"))
-              + list(AUDIT.rglob("*.md")) + list(AUDIT.rglob("*.bat"))):
-        if any(p in ("__pycache__", "backup") or p.startswith(".") for p in f.parts):
+for base in (AUDIT, AGENT_DIR):
+    if not base.exists():
+        continue
+    for f in (list(base.rglob("*.py")) + list(base.rglob("*.json"))
+              + list(base.rglob("*.md")) + list(base.rglob("*.bat"))):
+        if any(p in SKIP_PARTS or p.startswith(".") for p in f.parts):
             continue
         try:
             raw = f.read_bytes()

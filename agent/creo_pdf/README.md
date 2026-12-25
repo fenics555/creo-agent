@@ -1,4 +1,4 @@
-﻿# creo_pdf — PDF ЧЕРТЕЖЕЙ (скан и обновление)
+# creo_pdf — PDF ЧЕРТЕЖЕЙ (скан и обновление)
 
 Закон — `.clinerules` (§§); правка — `SKILL_edit_gotchas.md` §0.
 

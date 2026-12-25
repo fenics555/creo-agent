@@ -372,11 +372,13 @@ def cross_checkers():
         print("  FAIL bridge_parity: остались schema_parity (паритет не закрыт)")
     total += 1
     # согласованность ключей карт run_all_gates: GATES/CANARIES/GATE_AREAS — один и тот же реестр гейтов
-    code_maps = ("import sys; sys.path.insert(0, r'%s'); import run_all_gates as g; "
-                 "ids_g = {x['id'] for x in g.GATES}; ids_c = set(g.CANARIES); "
-                 "ids_a = set(g.GATE_AREAS); "
-                 "print('maps OK' if ids_g == ids_c == ids_a else 'maps FAIL ' + repr(sorted(ids_g)))")
-    _rc, out_map = run_out(["-c", code_maps % str(C)])
+    maps_script = SANDBOX / "maps_keys_check.py"
+    maps_script.write_text("import sys\nsys.path.insert(0, r'%s')\nimport run_all_gates as g\n"
+                           "ids_g = {x['id'] for x in g.GATES}\nids_c = set(g.CANARIES)\n"
+                           "ids_a = set(g.GATE_AREAS)\n"
+                           "print('maps OK' if ids_g == ids_c == ids_a else 'maps FAIL ' + repr(sorted(ids_g)))\n"
+                           % str(C), encoding="utf-8")
+    _rc, out_map = run_out([maps_script])
     if "maps OK" not in out_map:
         fail += 1
         print("  FAIL maps keys: расхождение GATES/CANARIES/GATE_AREAS — %s" % out_map.strip())
@@ -531,13 +533,29 @@ def cross_checkers():
     if _rc != 0 or not re.search(r"DIFF: выбрано 3 из \d+ гейтов", out_dt):
         fail += 1
         print("  FAIL diff tools: rc=%d (ожидался tools=3)" % _rc)
+    # mutation: дубли ключей JSON не должны проскакивать (связка _json_no_dups/_read_json_checked/
+    # _version_cache_issues); песочница — урна tmp, не рабочее дерево
+    sys.path.insert(0, str(C))
+    import bridge_check as bc
+    dup_dir = SANDBOX / "mut_dup_json"
+    dup_dir.mkdir(parents=True, exist_ok=True)
+    dup_file = dup_dir / "version.json"
+    dup_file.write_text('{"version": "V1", "version": "V2"}', encoding="utf-8")
+    _data, err = bc._read_json_checked(dup_file)
+    vci = bc._version_cache_issues(dup_dir)
+    if err is not None and "ключи" in err and vci:
+        print("  PASS dup_json: дубли ключей пойманы (_read_json_checked + _version_cache_issues)")
+    else:
+        fail += 1
+        print("  FAIL dup_json: err=%r, vci=%r" % (err, vci))
+    total += 1
     return total, fail
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="mutation-раннер чекеров AUDIT_PROGRAMM")
     ap.add_argument("--cross", action="store_true",
-                    help="тяжёлые перекрёстные проверки (включаются в --full)")
+                    help="тяжёлые перекрёстные проверки")
     opts = ap.parse_args(argv)
     try:
         build_sandbox()
@@ -630,7 +648,7 @@ def main(argv=None) -> int:
         print("CROSS: %d/%d PASS" % (ctot - cfail, ctot))
     else:
         ctot, cfail = 0, 0
-        print("CROSS: пропущен (--cross только для --full)")
+        print("CROSS: пропущен (нужен флаг --cross)")
     total = len(rows) + ctot
     print("ИТОГО: %d/%d PASS" % (total - fail - cfail, total))
     return 0 if (fail + cfail) == 0 else 1

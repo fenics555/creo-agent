@@ -59,10 +59,6 @@ def _read_json_checked(p):
         return {}, str(e)
 
 
-def _read_json(p):
-    return _read_json_checked(p)[0]
-
-
 def _norm_name(c):
     """Имя команды из записи tool.json или schema(): dict → name/cmd, иначе str(c)."""
     if isinstance(c, dict):
@@ -129,8 +125,13 @@ def _adapter_cmds(pid, d):
                                                    or "нет маркера @@SCHEMA@@")
 
 
-def _api_candidates(d, pid=None):
-    pid = str(pid or "") or str(_read_json(d / "tool.json").get("id") or "") or d.name
+def _api_candidates(d, pid=None, issues=None):
+    pid = str(pid or "")
+    if not pid:
+        data, err = _read_json_checked(d / "tool.json")
+        if err and issues is not None:
+            issues.append("tool.json не читается: %s" % err)
+        pid = str(data.get("id") or "") or d.name
     pref = d / ("%s_api.py" % pid)
     cands = [pref] if pref.is_file() else []
     for p in sorted(d.glob("*_api*.py")):
@@ -186,13 +187,14 @@ def _piscar_issues(d, pid=None):
     """Закон Писаря: каркас файлового API чистит in/out сам (SKILL_core_api §2)."""
     api_dir = d / "api"
     has_dirs = (api_dir / "in").is_dir() or (api_dir / "out").is_dir()
-    cands = _api_candidates(d, pid)
+    issues = []
+    cands = _api_candidates(d, pid, issues)
     triggers = [p for p in cands if _has_file_api(p)]
     if not has_dirs and not triggers:
-        return []
+        return issues
     if not cands:
-        return ["Писарь: api\\in|out есть, но нет каркаса *_api.py"]
-    issues = []
+        issues.append("Писарь: api\\in|out есть, но нет каркаса *_api.py")
+        return issues
     target = triggers[0] if triggers else cands[0]
     try:
         tree = ast.parse(target.read_text(encoding="utf-8-sig"))
@@ -253,7 +255,10 @@ def _version_cache_issues(d):
     vj = d / "version.json"
     if not vj.is_file():
         return []
-    ver = str(_read_json(vj).get("version") or "")
+    data, err = _read_json_checked(vj)
+    if err:
+        return ["version.json не читается: %s" % err]
+    ver = str(data.get("version") or "")
     if not re.fullmatch(r"V\d+", ver):
         return []
     issues = []
@@ -511,7 +516,16 @@ def _portable_issues(base):
     for tj in base.rglob("tool.json"):
         if _skip_manifest(tj):
             continue
-        c = _read_json(tj)
+        try:
+            key = tj.parent.relative_to(base).as_posix()
+            if key == ".":
+                key = tj.parent.name
+        except ValueError:
+            key = tj.parent.name
+        c, err = _read_json_checked(tj)
+        if err:
+            bad.setdefault(key, []).append("tool.json не читается: %s" % err)
+            continue
         if not isinstance(c, dict):
             continue
         port = str(c.get("portable") or "").strip()
@@ -521,12 +535,6 @@ def _portable_issues(base):
             or port.startswith("\\\\") or port.startswith("/")
         cand = Path(port) if is_abs else (base / port)
         if not cand.is_file():
-            try:
-                key = tj.parent.relative_to(base).as_posix()
-                if key == ".":
-                    key = tj.parent.name
-            except ValueError:
-                key = tj.parent.name
             bad.setdefault(key, []).append("portable: файла нет (%s)" % port)
     return bad
 
