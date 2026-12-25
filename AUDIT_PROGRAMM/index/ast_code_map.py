@@ -471,6 +471,36 @@ def _pkg_module_imports(tree: ast.Module):
             stack.extend(getattr(node, "finalbody", []) or [])
 
 
+def _pkg_dead_funcs(mods: dict) -> list[dict]:
+    """Публичные функции верхнего уровня (def foo, не `_foo`, не в `__all__`) с 0 вызовов."""
+    called: set[str] = set()
+    for info in mods.values():
+        for node in ast.walk(info["tree"]):
+            if isinstance(node, ast.Call):
+                f = node.func
+                if isinstance(f, ast.Name):
+                    called.add(f.id)
+                elif isinstance(f, ast.Attribute):
+                    called.add(f.attr)
+    dead: list[dict] = []
+    for info in mods.values():
+        tree = info["tree"]
+        exported: set[str] = set()
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and any(
+                    isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
+                if isinstance(node.value, (ast.List, ast.Tuple)):
+                    exported |= {e.value for e in node.value.elts
+                                 if isinstance(e, ast.Constant) and isinstance(e.value, str)}
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                nm = node.name
+                if nm.startswith("_") or nm in exported or nm in called:
+                    continue
+                dead.append({"file": info["file"], "line": node.lineno, "name": nm})
+    return dead
+
+
 def analyze_package(root: Path) -> dict[str, Any]:
     """--pkg-check: атрибуты `from X import Y`, циклы импортов, модули-сироты (READ-ONLY)."""
     files = iter_py_files(root)
@@ -549,7 +579,8 @@ def analyze_package(root: Path) -> dict[str, Any]:
     }
     return {"root": str(root), "files_scanned": len(files),
             "modules": sorted(mods), "missing_attrs": missing,
-            "cycles": cycles, "orphans": orphans, "zones": zones, "errors": errors}
+            "cycles": cycles, "orphans": orphans, "zones": zones, "errors": errors,
+            "dead_funcs": _pkg_dead_funcs(mods)}
 
 
 def main() -> int:
@@ -561,6 +592,8 @@ def main() -> int:
     mode.add_argument("--md-graph", type=Path, help="Корень репозитория .md: References / Referenced by / Orphans")
     mode.add_argument("--pkg-check", type=Path, help="Пакет: from X import Y (атрибуты), циклы импортов, модули-сироты")
     parser.add_argument("--strict", action="store_true", help="--pkg-check: сироты считаются дефектом (RC1)")
+    parser.add_argument("--dead-func", action="store_true",
+                        help="Публичные top-level функции без вызовов (advisory; с --pkg-check/--graph)")
     parser.add_argument("--target", type=str, default="", help="Фильтр по имени файла или функции в --graph")
     parser.add_argument("--base", type=str, default="", help="Базовый коммит/ветка для --diff-check")
     parser.add_argument("--json", action="store_true", help="Вывод в формате JSON")
@@ -618,8 +651,18 @@ def main() -> int:
                 "dynamic_unknown": fn.dynamic_calls,
                 "io_ops": fn.io_ops,
             })
+        deadn = []
+        if args.dead_func:
+            for fn in data["functions"]:
+                if "." in fn.qualname or fn.name.startswith("_"):
+                    continue
+                if not data["callers_index"].get(fn.name):
+                    deadn.append((fn.file, fn.start_line, fn.name))
         if args.json:
-            text_out = json.dumps({"root": str(root), "items": graph_items, "errors": data["errors"]}, ensure_ascii=False, indent=2)
+            text_out = json.dumps({"root": str(root), "items": graph_items,
+                                   "dead_funcs": [{"file": f, "line": l, "name": n}
+                                                  for f, l, n in deadn],
+                                   "errors": data["errors"]}, ensure_ascii=False, indent=2)
         else:
             lines = [f"# AST GRAPH: {root} (matched={len(graph_items)})"]
             for it in graph_items:
@@ -632,6 +675,10 @@ def main() -> int:
                     lines.append(f"  - I/O & SQL: {', '.join(it['io_ops'])}")
                 if it["dynamic_unknown"]:
                     lines.append(f"  - [UNKNOWN] Dynamic: {', '.join(it['dynamic_unknown'])}")
+            if args.dead_func:
+                lines.append(f"\n## Публичные функции без вызовов (dead-func, advisory) ({len(deadn)})")
+                for f_, l_, n_ in deadn:
+                    lines.append(f"- {f_}:{l_}: {n_}()")
             text_out = "\n".join(lines)
 
     elif args.pkg_check:
@@ -662,6 +709,11 @@ def main() -> int:
                          (" [strict]" if args.strict else " (info, в RC не входят)"))
             for o in res["orphans"]:
                 lines.append(f"- {o}")
+            if args.dead_func:
+                df = res["dead_funcs"]
+                lines.append(f"\n## Публичные функции без вызовов (dead-func, advisory) ({len(df)})")
+                for d in df:
+                    lines.append(f"- {d['file']}:{d['line']}: {d['name']}()")
             z = res["zones"]
             lines.append("\n## ЗОНЫ")
             lines.append("- нет-имена: " + " ".join("%s=%d" % (k, v) for k, v in z["missing"].items()))

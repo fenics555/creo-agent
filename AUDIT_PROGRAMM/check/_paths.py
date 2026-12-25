@@ -71,8 +71,21 @@ def _plm_sublayers() -> set:
     return set(DEF_SUBL)
 
 
-SUBLAYERS = _plm_sublayers()
-SUBL_RX = re.compile(r"^(%s)\.jsonl$" % "|".join(re.escape(x) for x in sorted(SUBLAYERS)))
+_SUBL_RX = None
+
+
+def get_subl_rx():
+    """Ленивый кэш SUBL_RX: AST-разбор plm_logger.py — только при первом вызове.
+
+    Импорт `_paths` больше не парсит plm_logger.py (нужен лишь log_compliance.py);
+    повторные вызовы возвращают закэшированный regex.
+    """
+    global _SUBL_RX
+    if _SUBL_RX is None:
+        subl = _plm_sublayers()
+        _SUBL_RX = re.compile(r"^(%s)\.jsonl$"
+                              % "|".join(re.escape(x) for x in sorted(subl)))
+    return _SUBL_RX
 
 
 def classify_path(path) -> str:

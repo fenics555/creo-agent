@@ -20,7 +20,7 @@
 
 | Файл | Назначение | Запуск |
 |---|---|---|
-| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), канарейки (мёртвый чекер), baseline `data\gates_baseline.json` (без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
+| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), baseline `data\gates_baseline.json` (line-agnostic: `path.py:123:` нормализуется до `path.py:`; без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
 | audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
@@ -31,6 +31,7 @@
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
 | js_balance.py | лёгкая проверка JS без node: `balance()` (None/строка) + `balance_detail()` (depth, errs); без глобального `OUT` | `python js_balance.py` |
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
+| program_smoke.py | smoke всех программ класса Р: `python <engine> --help` (timeout 5 с, RC 0/1/2 без Traceback; `.bat` пропускаются); гейт `program_smoke` в `--full` | `python program_smoke.py [--root DIR]` |
 | ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup) | `python ruff_check.py [путь]` |
 | silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat) | `python z_guard_check.py [путь]` |
@@ -77,7 +78,7 @@
 |---|---|---|---|---|
 | navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
 | skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
-| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`); **`--pkg-check <dir> [--strict]`** — импорты пакета: `from X import Y` без такого имени, циклы импортов (импорты уровня модуля, DFS), модули-сироты (info; `--strict` → RC1); RC 0/1/2 | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` · `python ast_code_map.py --pkg-check <папка> [--strict]` |
+| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`); **`--pkg-check <dir> [--strict]`** — импорты пакета: `from X import Y` без такого имени, циклы импортов (импорты уровня модуля, DFS), модули-сироты (info; `--strict` → RC1); `--dead-func` — публичные top-level функции без вызовов (advisory, с `--pkg-check`/`--graph`); RC 0/1/2 | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` · `python ast_code_map.py --pkg-check <папка> [--strict] [--dead-func]` |
 
 ## ruff\ — portable линтер (READ-ONLY)
 
@@ -97,7 +98,7 @@
 4. Логи — `D:\AI\tmp\log\<имя>\`; временное — урна исполнителя (`CULTURE_files.md` §1).
 
 ## Единый контракт RC и `_paths.py`
-- **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; общие константы `LOG_NAMES`/`SECRET_RX`/`SUBL_RX` (последний — канон `SUBLAYERS` из `plm_logger.py` через AST); хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
+- **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; общие константы `LOG_NAMES`/`SECRET_RX`/`get_subl_rx()` (ленивый кэш regex `SUBL_RX`, канон `SUBLAYERS` из `plm_logger.py` через AST); хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
 - **RC 0 / 1 / 2** (все чекеры и раннеры): `0` — чисто/PASS; `1` — найдены дефекты/FAIL; `2` — нечего проверять/ошибка вызова. Анализаторы без RC — отчёт, вердикт ставит ревьювер; авто-гейт в nightly/pre-push — только с честным RC.
 
 <!-- GATES_MATRIX:BEGIN -->

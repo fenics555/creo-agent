@@ -54,6 +54,45 @@ def files_under(d):
     return [f for f in d.rglob("*") if f.is_file()] if d.exists() else []
 
 
+def _pid_alive(pid):
+    """Живой ли PID (Windows OpenProcess). Не смогли проверить -> считаем живым."""
+    try:
+        import ctypes
+        h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
+        ctypes.windll.kernel32.CloseHandle(h)
+        return True
+    except Exception:                          # noqa: BLE001 — чужая ОС/сбой ctypes: не трогаем lock
+        return True
+
+
+def _reap_stale_lock():
+    """diag_report.lock в корне log: если PID мёртв — автоудалить (warn, не роняя pre-push)."""
+    lock = LOG / "diag_report.lock"
+    if not lock.is_file():
+        return
+    try:
+        txt = lock.read_text(encoding="ascii", errors="replace").strip()
+    except OSError:
+        return
+    pid = int(txt) if txt.isdigit() else 0
+    if pid:
+        stale = not _pid_alive(pid)
+    else:                                      # пустой/битый: только «старый» (не гонка записи)
+        try:
+            stale = (time.time() - lock.stat().st_mtime) > 300
+        except OSError:
+            stale = False
+    if not stale:
+        return
+    try:
+        lock.unlink()
+        warn("diag_report.lock: стухший (pid=%s мёртв) — удалён" % (pid or "?"))
+    except OSError as e:
+        warn("diag_report.lock: стухший, но не удалён (%s)" % e)
+
+
 # --- 1. отчёты: файлы прямо в reports — только REPORT_* / DIAG_* (CULTURE_files §1) -----------
 others = [f.name for f in REPORTS.glob("*") if f.is_file()
           and not f.name.startswith(("REPORT_", "DIAG_"))]
@@ -70,6 +109,9 @@ if loose:
     bad("корень log: лишние файлы %s (логи живут в log\\<программа>\\)" % ", ".join(loose[:6]))
 else:
     ok("корень log: чисто (retention.json + сервисный diag_report.lock)")
+
+# --- 2b. diag_report.lock: автоочистка стухшего замка по мёртвому PID ------------------------
+_reap_stale_lock()
 
 # --- 3. урна: в корне urn — только папки исполнителей ---------------------------------------
 loose_urn = [f.name for f in URN.glob("*") if f.is_file()]

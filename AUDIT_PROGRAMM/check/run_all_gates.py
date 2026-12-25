@@ -73,6 +73,8 @@ GATES = [
      "full": True, "programs": ["plm_reader"], "kind": "hard", "timeout": 600},
     {"id": "tests_plm", "argv": [str(PLM_DIR / "run_all_tests.py"), "--quiet"], "fast": False,
      "full": True, "programs": ["plm_reader"], "kind": "legacy", "timeout": 600},
+    {"id": "program_smoke", "argv": [str(CHECK_DIR / "program_smoke.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 180},
 ]
 
 # --diff: какую зону изменений «покрывает» гейт (audit/agent/plm/repo).
@@ -93,6 +95,7 @@ GATE_AREAS = {
     "audit_settings": {"audit", "agent"},
     "smoke_plm": {"plm"},
     "tests_plm": {"plm"},
+    "program_smoke": {"audit", "agent", "plm"},
 }
 
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
@@ -112,6 +115,7 @@ CANARIES = {
     "audit_settings": ("AUDIT_PROGRAMM/check/audit_settings.py", "config.json"),
     "smoke_plm": ("plm_reader/smoke_plm_reader.py", "SMOKE OK"),
     "tests_plm": ("plm_reader/run_all_tests.py", "tests"),
+    "program_smoke": ("AUDIT_PROGRAMM/check/program_smoke.py", "Traceback"),
 }
 
 # Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).
@@ -129,11 +133,18 @@ DEFFECTS = {
     "Культура файлов / retention": ("culture_check"),
     "Журнал/логи: поля, слои, секреты, install_hooks": ("log_compliance"),
     "Витрина/JS-баланс": ("ui_check, ui_probe"),
+    "Сломанный --help движка программы": ("program_smoke (--full)"),
 }
 
 FORBIDDEN_RE = re.compile(r"(F821|Traceback|исключение:)", re.IGNORECASE)
 ZONERX = re.compile(r"\[(prod|tests|archive|dev|vendor|temp)\]")
 FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
+_NORM_RX = re.compile(r"(\.py):\d+(?::\d+)?:")
+
+
+def _norm_finding(s: str) -> str:
+    """Ключ находки без номера строки: path.py:123: -> path.py: (line-agnostic baseline)."""
+    return _NORM_RX.sub(r"\1:", s)
 
 
 def _now() -> str:
@@ -269,7 +280,8 @@ def _evaluate(g: dict, rc: int, out: str, base: dict) -> tuple[str, list[str], l
     finds = _findings(out)
     forbidden = [x for x in finds if _forbidden(x)]
     prev = base.get("gates", {}).get(g["id"], [])
-    new = [x for x in finds if x not in prev]
+    prev_norm = {_norm_finding(x) for x in prev}
+    new = [x for x in finds if _norm_finding(x) not in prev_norm]
     if rc == 2:
         return "FAIL", ["rc=2 (нечего/ошибка вызова)"] + (finds[:3]), new
     if forbidden:
@@ -321,10 +333,10 @@ def _update_baseline(gates, reason: str) -> int:
         if g["kind"] == "hard":
             acc[g["id"]] = []
         elif g["kind"] == "forbidden_only":
-            acc[g["id"]] = sorted(set(x for x in finds if _forbidden(x)))
+            acc[g["id"]] = sorted(set(_norm_finding(x) for x in finds if _forbidden(x)))
         else:
-            acc[g["id"]] = sorted(set(finds))
-        prev = prev_all.get(g["id"], [])
+            acc[g["id"]] = sorted(set(_norm_finding(x) for x in finds))
+        prev = [_norm_finding(x) for x in prev_all.get(g["id"], [])]
         cur = acc[g["id"]]
         added = [x for x in cur if x not in prev]
         removed = [x for x in prev if x not in cur]

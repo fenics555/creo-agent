@@ -7,7 +7,8 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
   • CLI-вход: файл движка (`engine`) существует;
   • UI: если заявлен (`gui`/`gui_bat`) — файл существует;
   • README: существует и упоминает API/команды;
-  • HTTP: для `plm_reader` — `plm_http.py` содержит `/api/db_worker`.
+  • HTTP: если в `tool.json` объявлено поле `http` (`{"file": ..., "marker": ...}`) —
+    указанный файл существует и содержит маркер.
 
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
 НЕ ломают проверку остальных программ: каждая программа изолирована.
@@ -20,8 +21,6 @@ import sys
 from pathlib import Path
 
 AGENT = AGENT_DIR
-
-HTTP_HINTS = {"plm_reader": ("plm_http.py", "/api/db_worker")}
 
 
 def _read_json(p):
@@ -194,8 +193,8 @@ def check_program(prog_dir):
         for cmd in sorted(set(have) - declared - {"schema", "ping"}):
             hit = "" if cmd in _GENERIC_CMDS else _cross_program_adapter(d, cmd, own, pid)
             if hit:
-                issues.append("WARN: schema_parity '%s' нет в tool.json, зовётся из %s "
-                              "(внешняя — уточнить контракт)" % (cmd, hit))
+                issues.append("schema_parity '%s' нет в tool.json, зовётся из %s "
+                              "(внешняя — контракт не объявлен)" % (cmd, hit))
             else:
                 issues.append("WARN: schema_parity '%s' есть в schema(), нет в tool.json "
                               "(внутренняя)" % cmd)
@@ -227,10 +226,10 @@ def check_program(prog_dir):
             pass
     # Писарь: чистоту api\in|out держит сам каркас (SKILL_core_api §2)
     issues.extend(_piscar_issues(d))
-    # HTTP (точечно)
-    hint = HTTP_HINTS.get(pid)
-    if hint:
-        fn, marker = hint
+    # HTTP (из манифеста: поле "http": {"file": ..., "marker": ...})
+    http = c.get("http")
+    if isinstance(http, dict) and http.get("file") and http.get("marker"):
+        fn, marker = str(http["file"]), str(http["marker"])
         hp = d / fn
         if not hp.is_file():
             issues.append("HTTP: нет %s" % fn)

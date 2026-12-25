@@ -68,6 +68,46 @@ REL_OK = textwrap.dedent('''\
         return 0
     ''')
 
+DEAD_A = textwrap.dedent('''\
+    def dead_exported():
+        return 1
+
+
+    def used():
+        return 2
+
+
+    def lonely():
+        return 9
+
+
+    def _priv():
+        return 3
+
+
+    __all__ = ["dead_exported"]
+    ''')
+
+BC_ADAPTER = textwrap.dedent('''\
+    class _Api:
+        def schema(self):
+            return [{"cmd": "c1"}]
+
+
+    def build_api(base_dir=""):
+        return _Api()
+    ''')
+
+BC_ADAPTER_EXT = textwrap.dedent('''\
+    class _Api:
+        def schema(self):
+            return [{"cmd": "c1"}, {"cmd": "ext_cmd"}]
+
+
+    def build_api(base_dir=""):
+        return _Api()
+    ''')
+
 
 def _write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,6 +141,38 @@ def build_sandbox():
     _write(SANDBOX / "portable_rel_ok" / "portable_rel_ok.py", REL_OK)
     _write(SANDBOX / "diff_empty.txt", "")
     _write(SANDBOX / "diff_repo.txt", "repo/CORE/SKILL_x.md\n")
+    # program_smoke: ok (rc0) и bad (Traceback)
+    _write(SANDBOX / "ps_root_ok" / "ps_ok" / "tool.json",
+           '{"id": "ps_ok", "class": "\u0420", "engine": "ps_ok.py"}\n')
+    _write(SANDBOX / "ps_root_ok" / "ps_ok" / "ps_ok.py", "print('usage: ok')\n")
+    _write(SANDBOX / "ps_root_bad" / "ps_bad" / "tool.json",
+           '{"id": "ps_bad", "class": "\u0420", "engine": "ps_bad.py"}\n')
+    _write(SANDBOX / "ps_root_bad" / "ps_bad" / "ps_bad.py", "raise RuntimeError('boom')\n")
+    # --dead-func
+    _write(SANDBOX / "pkg_deadfunc" / "a.py", DEAD_A)
+    _write(SANDBOX / "pkg_deadfunc" / "b.py", "from a import used\nx = used()\n")
+    # bridge_check: HTTP из tool.json + schema_parity external
+    _write(SANDBOX / "bc_http_ok" / "tool.json",
+           '{"id": "bchok", "class": "\u0420", "engine": "bchok.py", "commands": ["c1"], '
+           '"readme": "README.md", "http": {"file": "h.py", "marker": "/api/x"}}\n')
+    _write(SANDBOX / "bc_http_ok" / "bchok.py", "pass\n")
+    _write(SANDBOX / "bc_http_ok" / "bchok_api_adapter.py", BC_ADAPTER)
+    _write(SANDBOX / "bc_http_ok" / "README.md", "api docs\n")
+    _write(SANDBOX / "bc_http_ok" / "h.py", 'X = "/api/x"\n')
+    _write(SANDBOX / "bc_http_bad" / "tool.json",
+           '{"id": "bchbad", "class": "\u0420", "engine": "bchbad.py", "commands": ["c1"], '
+           '"readme": "README.md", "http": {"file": "h.py", "marker": "/api/missing"}}\n')
+    _write(SANDBOX / "bc_http_bad" / "bchbad.py", "pass\n")
+    _write(SANDBOX / "bc_http_bad" / "bchbad_api_adapter.py", BC_ADAPTER)
+    _write(SANDBOX / "bc_http_bad" / "README.md", "api docs\n")
+    _write(SANDBOX / "bc_http_bad" / "h.py", 'X = "/api/x"\n')
+    _write(SANDBOX / "bc_sp" / "tool.json",
+           '{"id": "spx", "class": "\u0420", "engine": "spx.py", "commands": ["c1"], '
+           '"readme": "README.md"}\n')
+    _write(SANDBOX / "bc_sp" / "spx.py", "pass\n")
+    _write(SANDBOX / "bc_sp" / "spx_api_adapter.py", BC_ADAPTER_EXT)
+    _write(SANDBOX / "bc_sp" / "README.md", "api docs\n")
+    _write(SANDBOX / "other_api_adapter.py", 'PID = "spx"\nCMD = \'ext_cmd\'\n')
     build_log_fixtures()
 
 
@@ -225,9 +297,9 @@ def cross_checkers():
     if "TIME: total=" not in outs.get("gates_fast", ""):
         fail += 1
         print("  FAIL run_all_gates: нет TIME")
-    if "schema_parity" not in outs.get("bridge_parity", ""):
+    if "schema_parity" in outs.get("bridge_parity", ""):
         fail += 1
-        print("  FAIL bridge: нет schema_parity")
+        print("  FAIL bridge_parity: остались schema_parity (паритет не закрыт)")
     total += 2
     rc_rb, _ = run_out([C / "portable_check.py", str(SANDBOX / "portable_rel_bad")])
     if rc_rb != 1:
@@ -248,6 +320,38 @@ def cross_checkers():
     if rc_r != 0 or not re.search(r"DIFF: выбрано 2 из \d+ гейтов", out_r):
         fail += 1
         print("  FAIL diff repo: rc=%d (ожидался culture+skills=2)" % rc_r)
+    total += 2
+    rc_pso, _ = run_out([C / "program_smoke.py", "--root", str(SANDBOX / "ps_root_ok")])
+    if rc_pso != 0:
+        fail += 1
+        print("  FAIL program_smoke ok: rc=%d" % rc_pso)
+    rc_psb, out_psb = run_out([C / "program_smoke.py", "--root", str(SANDBOX / "ps_root_bad")])
+    if rc_psb != 1 or "Traceback" not in out_psb:
+        fail += 1
+        print("  FAIL program_smoke bad: rc=%d (нужен 1 + Traceback)" % rc_psb)
+    total += 1
+    rc_df, out_df = run_out([AST, "--pkg-check", str(SANDBOX / "pkg_deadfunc"), "--dead-func"])
+    if rc_df != 0 or "lonely()" not in out_df or "dead_exported()" in out_df or "_priv()" in out_df:
+        fail += 1
+        print("  FAIL dead-func: rc=%d" % rc_df)
+    total += 3
+
+    def _bc_code(name):
+        return ("import sys; sys.path.insert(0, r'%s'); import bridge_check as b; "
+                "print(b.check_program(r'%s'))" % (C, SANDBOX / name))
+
+    _rc, out_h1 = run_out(["-c", _bc_code("bc_http_ok")])
+    if "HTTP" in out_h1:
+        fail += 1
+        print("  FAIL HTTP ok: HTTP сработал на валидном")
+    _rc, out_h2 = run_out(["-c", _bc_code("bc_http_bad")])
+    if "HTTP:" not in out_h2:
+        fail += 1
+        print("  FAIL HTTP bad: не поймал отсутствие маркера")
+    _rc, out_sp = run_out(["-c", _bc_code("bc_sp")])
+    if "schema_parity" not in out_sp or "WARN: schema_parity" in out_sp:
+        fail += 1
+        print("  FAIL schema_parity external: не CRITICAL")
     return total, fail
 
 

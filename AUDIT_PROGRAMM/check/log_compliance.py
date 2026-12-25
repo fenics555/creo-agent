@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 from _paths import (AGENT_DIR, AI_ROOT, REPO_DIR, TMP_LOG_DIR,
-                    classify_path, SECRET_RX, SUBL_RX)
+                    classify_path, SECRET_RX, get_subl_rx)
 
 try:                                             # консоль Windows роняет вывод с эмодзи
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -133,6 +133,8 @@ try:
     CAP_MB = _cap if isinstance(_cap, int) and _cap > 0 else 500
 except Exception:                                # noqa: BLE001, S110
     CAP_MB = 500
+
+SUBL_RX = get_subl_rx()                          # ленивый кэш _paths (парсит plm_logger один раз)
 
 
 # ----------------------------------------------------------------- A. retention
