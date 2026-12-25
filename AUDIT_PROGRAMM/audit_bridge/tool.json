@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "id": "audit_bridge",
+ "title": "МОСТ АУДИТА (гейты · живые каналы · diff)",
+ "version": "1",
+ "kind": "check",
+ "group": "prog",
+ "needs_creo": false,
+ "class": "Р",
+ "engine": "audit_bridge_api.py",
+ "readme": "README.md",
+ "settings": "settings/settings.json",
+ "log_dir": "tmp\\log\\audit_bridge",
+ "inherits": [],
+ "commands": [
+  "status",
+  "gates",
+  "bridges_health",
+  "diff"
+ ],
+ "cli": [
+  {
+   "name": "status",
+   "args": "",
+   "desc": "сводка по 4 командам и каналам + тренд прогонов в log_dir"
+  },
+  {
+   "name": "gates",
+   "args": "[--mode fast|full|diff]",
+   "desc": "прогон check\\run_all_gates.py, RC движка 0/1/2 сквозной"
+  },
+  {
+   "name": "bridges_health",
+   "args": "[--mode fast]",
+   "desc": "живой опрос каналов: TCP + GET, timeout ≤3 с на канал"
+  },
+  {
+   "name": "diff",
+   "args": "",
+   "desc": "check\\run_all_gates.py --diff"
+  }
+ ],
+ "ui": "ui_common",
+ "portable": "AUDIT_PROGRAMM/check/portable_check.py",
+ "notes": "Подпрограмма класса «Р» (Закон №7). Каркас держит Писарь сам (_rotate_out/_purge_stale_in, keep_out=200, max_age=600). Пути — от __file__, порты — из настроек; канон портов/health — scan\\services_live.py (агент 8765, Ollama 11434), ui_port 11520 — chrome_kilo_bridge\\config.json, 8767 — plm_reader\\plm_http.py, 11510 — llm_router. Окно (gui) не заявлено: ТЗ на мост без GUI — долг по SKILL_prog_tool_template §1 п.1.",
+ "inputs": [
+  {
+   "name": "channels",
+   "type": "list",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "timeout_sec",
+   "type": "int",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "gate_mode",
+   "type": "str",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "gate_timeout_sec",
+   "type": "int",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "settings_version",
+   "type": "int",
+   "desc": "ключ settings.json"
+  }
+ ]
+}

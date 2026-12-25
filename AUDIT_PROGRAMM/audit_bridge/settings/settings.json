@@ -1,0 +1,14 @@
+{
+ "schema": 1,
+ "settings_version": 1,
+ "gate_mode": "fast",
+ "gate_timeout_sec": 120,
+ "timeout_sec": 3,
+ "channels": [
+  {"name": "пульт/Chrome-мост", "port": null, "canon": "chrome_ui_port", "http": false, "health": "", "source": "chrome_kilo_bridge/config.json"},
+  {"name": "агент", "port": null, "canon": "агент", "http": false, "health": "/health", "source": "scan/services_live/settings/settings.json"},
+  {"name": "PLM", "port": 8767, "canon": "", "http": false, "health": "", "source": "plm_reader/plm_http.py DEFAULT_PORT"},
+  {"name": "шлюз LLM", "port": 11510, "canon": "", "http": false, "health": "", "source": "llm_router settings port"},
+  {"name": "Ollama", "port": null, "canon": "Ollama", "http": true, "health": "/api/ps", "source": "scan/services_live/settings/settings.json"}
+ ]
+}
