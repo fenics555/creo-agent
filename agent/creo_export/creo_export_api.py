@@ -54,6 +54,8 @@ class AgentApi:
         self._seq = 0
         self._journal_errs = 0
         self._lock = threading.Lock()
+        self._idem = {}
+        self.idem_ttl = 60.0
         self._journal = os.path.join(self.dout, '_api_journal.log')
         # РОТОР ОТВЕТОВ: out не растёт — держим последние keep_out.
         self.keep_out = int(keep_out) if keep_out else 200
@@ -169,6 +171,11 @@ class AgentApi:
         if act == 'ping':
             return {'ok': True, 'cmd': act, 'name': self.name,
                     'version': self.version, 'alive': True}
+        idem_key = cmd.get('idem_key') if isinstance(cmd, dict) else None
+        if idem_key:
+            hit = self._idem_lookup(idem_key)
+            if hit is not None:
+                return hit
         spec = self._cmds.get(act)
         if spec is None:
             return {'ok': False, 'cmd': act, 'error': 'неизвестная команда: %s' % act}
@@ -181,6 +188,8 @@ class AgentApi:
                 res = {'result': res}
             res.setdefault('ok', True)
             res.setdefault('cmd', act)
+            if idem_key:
+                self._idem_store(idem_key, res)
             return res
         except CommandError as exc:
             return {'ok': False, 'cmd': act, 'error': str(exc), 'code': exc.code}
@@ -254,6 +263,23 @@ class AgentApi:
         return False, last
 
     # ---------------- удобство (клиент) ----------------
+    def _idem_lookup(self, idem_key):
+        """Класс Ж: повтор с тем же idem_key в пределах TTL (60 с) отдаёт кэш прошлого
+        успешного ответа без повторного исполнения (идемпотентность)."""
+        now = time.time()
+        for k in [k for k, v in self._idem.items() if now - v[0] >= self.idem_ttl]:
+            self._idem.pop(k, None)
+        ent = self._idem.get(idem_key)
+        if ent and now - ent[0] < self.idem_ttl:
+            cached = dict(ent[1])
+            cached['idempotent_replay'] = True
+            return cached
+        return None
+
+    def _idem_store(self, idem_key, result):
+        """Запомнить успешный ответ под ключом идемпотентности (TTL 60 с)."""
+        self._idem[idem_key] = (time.time(), dict(result))
+
     def send(self, cmd, **params):
         """Положить команду в in с монотонным именем. Возвращает имя файла."""
         with self._lock:
