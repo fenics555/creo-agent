@@ -55,8 +55,22 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "db_info",
+   {
+    "name": "db_health",
+    "summary": "БД по settings dbs: integrity+size (ro)",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {
+      "role": {
+       "type": "string"
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "db_info",
    "summary": "локальная БД по settings dbs (ro)",
    "write": false,
    "params": {
@@ -72,8 +86,25 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "db_query",
+   {
+    "name": "db_maintenance",
+    "summary": "БД по settings dbs: integrity+backup copy, vacuum пропущен (ro)",
+    "write": true,
+    "params": {
+     "type": "object",
+     "properties": {
+      "role": {
+       "type": "string"
+      },
+      "apply": {
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "db_query",
    "summary": "локальная БД по settings dbs (ro)",
    "write": false,
    "params": {

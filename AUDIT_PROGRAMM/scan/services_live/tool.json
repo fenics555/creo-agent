@@ -69,8 +69,18 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "db_info",
+   {
+    "name": "db_health",
+    "summary": "локальная БД — честный ответ: не применимо (нет БД)",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "db_info",
    "summary": "локальная БД — честный отказ (нет)",
    "write": false,
    "params": {
@@ -79,8 +89,22 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "db_query",
+   {
+    "name": "db_maintenance",
+    "summary": "локальная БД — честный отказ (нет)",
+    "write": true,
+    "params": {
+     "type": "object",
+     "properties": {
+      "apply": {
+       "type": "boolean"
+      }
+     },
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "db_query",
    "summary": "локальная БД — честный отказ (нет)",
    "write": false,
    "params": {
@@ -136,8 +160,18 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "settings_get",
+   {
+    "name": "schema",
+    "summary": "контракт команд (JSON Schema)",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "settings_get",
    "summary": "настройки services_live",
    "write": false,
    "params": {

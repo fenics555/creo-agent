@@ -66,8 +66,22 @@ def _log_dir():
 # ---------- A: состояние ----------
 def h_status(cmd, api):
     d = _mod(api, 'services_live')
-    return {'ok': True, 'name': 'services_live', 'settings_file': _settings_path(),
-            'services': [s.get('name') for s in d.default_services()], 'log_dir': _log_dir()}
+    sp = _settings_path()
+    names = [s.get('name') for s in d.default_services()]
+    checks = {
+        'config:settings': [{'componentType': 'system',
+                             'status': 'pass' if os.path.isfile(sp) else 'warn'}],
+        'services:registry': [{'componentType': 'component',
+                               'observedValue': len(names), 'observedUnit': 'count',
+                               'status': 'pass' if names else 'warn'}],
+    }
+    overall = 'pass' if all(e.get('status') == 'pass'
+                            for arr in checks.values() for e in arr) else 'warn'
+    # прежние поля сохранены — прежние читатели status не ломаются
+    return {'ok': True, 'name': 'services_live', 'settings_file': sp,
+            'services': names, 'log_dir': _log_dir(),
+            'status': overall, 'version': api.version, 'releaseId': api.version,
+            'checks': checks}
 
 
 # ---------- B: настройки ----------
@@ -139,13 +153,23 @@ def h_log_tail(cmd, api):
 
 
 
+def h_schema(cmd, api):
+    return {'ok': True, 'name': api.name, 'version': api.version,
+            'commands': api.schema()}
+
 def _h_db_no(cmd, api):
     raise CommandError('локальной БД в папке программы нет — группа C по эталону «при потребности» (frame_reference.json)', code='no_db')
+
+def h_db_health(cmd, api):
+    # БД нет — честный непротиворечивый ответ (tool.json: «локальная БД — честный отказ (нет)»)
+    return {'ok': True, 'db': 'not_applicable', 'path': None, 'size': 0,
+            'integrity': 'no_db', 'why': 'реестра БД у services_live нет — проверка портов'}
 
 def build_api(base_dir=None, log=None):
     """Собрать API services_live (класс Р: проверка портов read-only)."""
     api = AgentApi(name='services_live', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='состояние: список сервисов')
+    api.add('schema', h_schema, doc='контракт команд (JSON Schema)')
     api.add('settings_get', h_settings_get, doc='настройки services_live')
     api.add('settings_set', h_settings_set, doc='записать настройку (apply)',
             read=False, meta={'key': 'строка', 'value': 'значение', 'apply': 'true'})
@@ -155,6 +179,8 @@ def build_api(base_dir=None, log=None):
     api.add('log_tail', h_log_tail, doc='последние строки журнала',
             meta={'name': 'файл|свежий', 'lines': 'число'})
     api.add('db_info', _h_db_no, doc='локальная БД — честный отказ (нет)')
+    api.add('db_health', h_db_health, doc='локальная БД — честный ответ: не применимо (нет БД)')
+    api.add('db_maintenance', _h_db_no, doc='локальная БД — честный отказ (нет)', read=False, meta={'apply': 'true'})
     api.add('db_stats', _h_db_no, doc='локальная БД — честный отказ (нет)')
     api.add('db_view', _h_db_no, doc='локальная БД — честный отказ (нет)')
     api.add('db_query', _h_db_no, doc='локальная БД — честный отказ (нет)')

@@ -88,10 +88,24 @@ def _ident(name):
 def h_status(cmd, api):
     d = _mod(api, 'navigator')
     st = d.load_settings()
-    return {'ok': True, 'name': 'navigator', 'settings_file': _settings_path(),
+    sp = _settings_path()
+    dbs = st.get('dbs') or {}
+    checks = {
+        'config:settings': [{'componentType': 'system',
+                             'status': 'pass' if os.path.isfile(sp) else 'warn'}],
+        'db:registry': [{'componentType': 'datastore',
+                         'observedValue': len(dbs), 'observedUnit': 'count',
+                         'status': 'pass' if dbs else 'warn'}],
+    }
+    overall = 'pass' if all(e.get('status') == 'pass'
+                            for arr in checks.values() for e in arr) else 'warn'
+    # прежние поля сохранены — прежние читатели status не ломаются
+    return {'ok': True, 'name': 'navigator', 'settings_file': sp,
             'agent_db': st.get('agent_db'), 'harvest_db': st.get('harvest_db'),
             'preview_w': st.get('preview_w'), 'max_zoom': st.get('max_zoom'),
-            'log_dir': _log_dir()}
+            'log_dir': _log_dir(),
+            'status': overall, 'version': api.version, 'releaseId': api.version,
+            'checks': checks}
 
 
 # ---------- B: настройки ----------
@@ -292,10 +306,55 @@ def h_db_doctor(cmd, api):
         c.close()
     return {'ok': ok == 'ok', 'integrity': ok, 'ro': True, 'applied': True}
 
+TOOLS = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+
+def _db_health_path(cmd):
+    # канон движка (load_settings): относительные dbs — от tools\agent
+    v = str((_db_set().get('dbs') or {}).get(cmd.get('role') or 'agent') or '')
+    if not v:
+        raise CommandError('dbs.%s отсутствует в settings\\settings.json' % (cmd.get('role') or 'agent'), code='no_db')
+    p = v if os.path.isabs(v) else os.path.join(TOOLS, 'agent', v.replace('/', os.sep))
+    if not os.path.isfile(p):
+        raise CommandError('база не найдена: %s' % p, code='no_db')
+    return p
+
+def h_schema(cmd, api):
+    return {'ok': True, 'name': api.name, 'version': api.version,
+            'commands': api.schema()}
+
+def h_db_health(cmd, api):
+    p = _db_health_path(cmd)
+    c = _db_conn(p)
+    try:
+        integ = c.execute('PRAGMA integrity_check').fetchone()[0]
+    finally:
+        c.close()
+    return {'ok': True, 'db': 'pass' if integ == 'ok' else 'fail',
+            'path': p, 'size': os.path.getsize(p), 'integrity': integ}
+
+def h_db_maintenance(cmd, api):
+    # закон модуля — только чтение (mode=ro): VACUUM честный пропуск, факт — backup-копия
+    p = _db_health_path(cmd)
+    c = _db_conn(p)
+    try:
+        integ = c.execute('PRAGMA integrity_check').fetchone()[0]
+    finally:
+        c.close()
+    bdir = os.path.join(HERE, 'backup')
+    os.makedirs(bdir, exist_ok=True)
+    out = os.path.join(bdir, os.path.basename(p) + '.pre_' + time.strftime('%Y-%m-%d_%H%M%S'))
+    shutil.copyfile(p, out)
+    return {'ok': True, 'vacuum': 'skipped (ro — закон: только чтение БД)',
+            'backup': out, 'integrity': integ, 'applied': True}
+
 def build_api(base_dir=None, log=None):
     """Собрать API navigator (класс Р: поиск/деталировка read-only)."""
     api = AgentApi(name='navigator', version='v1', base_dir=base_dir, log=log)
     api.add('status', h_status, doc='состояние: agent_db/harvest_db/preview_w')
+    api.add('schema', h_schema, doc='контракт команд (JSON Schema)')
+    api.add('db_health', h_db_health, doc='БД по settings dbs: integrity+size (ro)', meta={'role': 'agent|harvest'})
+    api.add('db_maintenance', h_db_maintenance, doc='БД по settings dbs: integrity+backup copy, vacuum пропущен (ro)',
+            read=False, meta={'role': 'agent|harvest', 'apply': 'true'})
     api.add('settings_get', h_settings_get, doc='настройки navigator')
     api.add('settings_set', h_settings_set, doc='записать настройку (apply)',
             read=False, meta={'key': 'строка', 'value': 'значение', 'apply': 'true'})
