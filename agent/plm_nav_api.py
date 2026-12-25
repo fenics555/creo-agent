@@ -481,7 +481,7 @@ def _structure(model, basis, fmt, depth):
                 continue
             k = key_of(card)
             mk = k if fmt == "consolidated" else (path + ">" + k)
-            attrs = {"qty": int(q or 1), "name": card.get("name") or "",
+            attrs = {"qty": int(q or 1) * mult, "name": card.get("name") or "",
                      "material": card.get("material") or "", "rev": card.get("rev") or "",
                      "kind": card.get("kind") or "", "model": child, "level": level}
             if mk in out:
@@ -489,7 +489,7 @@ def _structure(model, basis, fmt, depth):
             else:
                 out[mk] = attrs
             guard["n"] += 1
-            walk(child, level + 1, mk, 1)
+            walk(child, level + 1, mk, mult * int(q or 1))
     walk(model, 0, key_of(_node_card(con, model)), 1)
     con.close()
     return out

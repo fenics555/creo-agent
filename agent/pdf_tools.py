@@ -89,6 +89,8 @@ def pdf_status(name):
 
 def pdf_refresh(name, approval=True):
     """Пишущая: перепечать PDF из чертежа через CREOSON export_pdf."""
+    if not approval:
+        return {"error": "НЕ СОГЛАСОВАНО: approval=False — перепечать не выполнена"}
     _, res_drw, _ = _get_file_info(name)
     if not res_drw:
         return {"error": "нет чертежа"}

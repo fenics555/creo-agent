@@ -60,6 +60,8 @@ def tool_drafts_list():
 
 
 def tool_drafts_approve(name, approval=True):
+  if not approval:
+    return "НЕ СОГЛАСОВАНО: approval=False — принятие черновика не выполнено"
   src = DRAFTS / name
   if not src.exists():
     return "черновик не найден"

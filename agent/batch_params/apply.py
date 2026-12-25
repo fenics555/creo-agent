@@ -178,11 +178,19 @@ def apply_plan(plan, approve=False, copy_only=True, dry_run=False, on_log=None):
                 % why, "planned": len(steps), "stack_ready": False}
 
     results = []
+    copy_root = str(Path(r"D:\AI\PROBA")).lower()
     for i, s in enumerate(steps):
         if STOP["flag"]:
             log("СТОП на шаге %d из %d" % (i, len(steps)))
             return {"rc": 0, "detail": "остановлено СТОП на шаге %d" % i,
                     "done": len(results), "results": results, "stopped": True}
+        # copy_only по смыслу (правило 2 заголовка): в режиме «только копия» допускается
+        # шаг, чей файл лежит в PROBA-копии; боевой путь — честный отказ по шагу.
+        if copy_only and not str(Path(s["file"])).lower().startswith(copy_root):
+            results.append({"file": s["name"], "param": s["param"], "ok": False,
+                            "note": "copy_only=True: %s вне PROBA-копии — запись не начата" % s["file"]})
+            log("КОПИЯ: %s вне PROBA — шаг пропущен" % s["file"])
+            continue
         # ЩИТ «ТОЛЬКО КОПИЯ»: активная модель обязана совпадать с целевой.
         # Без этой сверки запись уходит в модель с тем же стемом (инцидент 03.10.2026).
         same, why_active = ensure_active(s["file"])
