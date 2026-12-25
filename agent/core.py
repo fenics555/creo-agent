@@ -4,9 +4,13 @@ r"""
 Только инфраструктура: пути, лог, трейс, алерты, Ollama, sqlite, текст.
 Никакой бизнес-логики.
 """
-import json, re, html as H, sqlite3, socket, datetime, urllib.request
+import json, re, html as H, sqlite3, socket, sys, datetime, urllib.request
 from pathlib import Path
 from storage import db as _storage_db
+
+_LOG_ERRS = 0
+_JOB_ERRS = 0
+_TRACE_ERRS = 0
 
 # ==== СКРЫТИЕ КОНСОЛЬНЫХ ОКОН (живая находка 24.09.2026: «моргает синим» — это мелькали окна)
 # Агент запускал процессы (скан, индексация, программы, задачи) без CREATE_NO_WINDOW, и на экране
@@ -75,7 +79,14 @@ def log(msg):
     with open(LOGF, "a", encoding="utf-8") as f:
       f.write(line + "\n")
       f.flush()
-  except Exception: pass
+  except Exception as exc:                     # журнал о самом себе -> stderr, однократно
+    global _LOG_ERRS
+    _LOG_ERRS += 1
+    if _LOG_ERRS == 1:
+      try:
+        sys.stderr.write("core ERROR journal_write: %s\n" % exc)
+      except Exception:  # noqa: BLE001
+        pass
   print(line)
 
 def log_tail(n=80):
@@ -96,8 +107,11 @@ def job(name, text, **kw):
     JOBSF.parent.mkdir(parents=True, exist_ok=True)
     with open(JOBSF, "a", encoding="utf-8") as f:
       f.write(line + "\n")
-  except Exception:
-    pass
+  except Exception as exc:                     # сбой журнала работ -> ERROR штатно, однократно
+    global _JOB_ERRS
+    _JOB_ERRS += 1
+    if _JOB_ERRS == 1:
+      log("ERROR core jobs_write: %s" % exc)
   log(line)
 
 def jobs_tail(n=40):
@@ -130,7 +144,11 @@ def trace(what, verdict, ms=None, detail=None):
     with open(LOGF, "a", encoding="utf-8") as f:
       f.write(line + "\n")
       f.flush()
-  except Exception: pass
+  except Exception as exc:                     # сбой записи трейса -> ERROR штатно, однократно
+    global _TRACE_ERRS
+    _TRACE_ERRS += 1
+    if _TRACE_ERRS == 1:
+      log("ERROR core trace_write: %s" % exc)
 
 def boot_report():
   lines = ["=== старт АГЕНТ v12 на %s ===" % HOST]
