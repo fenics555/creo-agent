@@ -20,7 +20,7 @@ try:
 except ImportError:
     try:
         # Try package import
-        from plm_reader import creo_read
+        from plm_reader import creo_read  # noqa: F401
         from plm_reader.creo_read import parse_toc, read
         print("Successfully imported from plm_reader package.")
     except ImportError as e:

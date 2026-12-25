@@ -12,7 +12,6 @@ r"""hol_check.py — ПРОВЕРКА ТАБЛИЦ ОТВЕРСТИЙ (клас�
 import csv
 import glob
 import io
-import os
 import sys
 import time
 from pathlib import Path

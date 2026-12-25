@@ -1,5 +1,4 @@
 import os
-import struct
 import re
 
 def iterate_table(file_path, table_start, limit=2048):

@@ -17,7 +17,6 @@
 Требует pymupdf (импорт ленивый — внутри функций движка).
 """
 import importlib.util
-import json
 import os
 import sys
 

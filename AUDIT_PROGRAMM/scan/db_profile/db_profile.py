@@ -13,12 +13,10 @@ page_count), и признак «мозг» (пишет агент: chat/history
 Пути к базам — из настроек settings\\settings.json (ключ dbs), либо аргументами. Абс. пути
 в коде нет (закон канона №2): базы ищем по признаку относительно папки инструмента.
 """
-import io
 import json
 import os
 import sqlite3
 import sys
-import time
 from pathlib import Path
 
 try:

@@ -15,7 +15,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def extract_all_strings(file_path, block_key=b'setup_data'):

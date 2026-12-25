@@ -15,7 +15,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def brute_force_probe(file_path, target_keys):
@@ -81,7 +80,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def brute_force_probe(file_path, target_keys):

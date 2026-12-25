@@ -1,4 +1,3 @@
-import os
 
 content = r"""# 📌 ЭТАЛОННЫЕ ПРИМЕРЫ СВЯЗЕЙ (Gold Standard)
 

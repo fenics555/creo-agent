@@ -13,14 +13,11 @@ r"""services_live — живая проверка стека дома (Волн�
 Настройки — settings\settings.json (ключ services: имя→порт→обязательность). Абс. путей в
 коде нет (канон №2): порты — из настроек, агент ищем по месту модуля.
 """
-import io
 import json
-import os
 import socket
 import subprocess
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import sys
-import time
 import urllib.error
 import urllib.request
 from pathlib import Path

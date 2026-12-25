@@ -13,10 +13,9 @@ sys.path.insert(0, SRC_DIR)
 sys.path.insert(0, PLM_DIR)
 
 try:
-    from plm_reader.creo_read import parse_toc, read
+    from plm_reader.creo_read import parse_toc, read  # noqa: F401
 except ImportError:
-    import creo_read
-    from creo_read import parse_toc, read
+    from creo_read import read
 
 def hex_dump(data, offset, length=64):
     """Print a hex dump of the data."""
@@ -24,7 +23,8 @@ def hex_dump(data, offset, length=64):
     chunk = data[offset : offset + length]
     print(f"  HEX: {chunk.hex(' ')}")
     try:
-        print(f"  STR: {chunk.decode('latin-1').replace('\\x00', '.')}")
+        decoded = chunk.decode('latin-1').replace('\\x00', '.')
+        print(f"  STR: {decoded}")
     except:
         print("  STR: (decode error)")
 

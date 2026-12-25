@@ -18,7 +18,7 @@ try:
     print("Successfully imported from plm_reader directly.")
 except ImportError:
     try:
-        from plm_reader import creo_read
+        from plm_reader import creo_read  # noqa: F401
         from plm_reader.creo_read import parse_toc, read
         print("Successfully imported from plm_reader package.")
     except ImportError as e:

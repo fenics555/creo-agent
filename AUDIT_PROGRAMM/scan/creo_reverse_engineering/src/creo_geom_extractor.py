@@ -1,7 +1,5 @@
-import re
 import os
 import sys
-import struct
 
 # Добавляем пути для импортов
 sys.path.append('D:/AI/tools/agent')

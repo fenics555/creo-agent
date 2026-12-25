@@ -147,8 +147,6 @@ DEFFECTS = {
 FORBIDDEN_RE = re.compile(
     r"(F821|Traceback|исключение:|invalid-syntax|E902|SyntaxError|^FAIL |^❌)",
     re.IGNORECASE)
-_SYNTAX_RX = re.compile(r"(invalid-syntax|E902)", re.IGNORECASE)
-_SRC_RX = re.compile(r"^(?:[A-Za-z]:)?[^:\n]+\.py")
 ZONERX = re.compile(r"\[(prod|tests|archive|dev|vendor|temp)\]")
 FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
 _NORM_RX = re.compile(r"(\.py):\d+(?::\d+)?:")
@@ -163,34 +161,8 @@ def _now() -> str:
     return _dt.datetime.now().strftime("%d.%m.%Y %H:%M")
 
 
-def _syntax_exempt(line: str) -> bool:
-    """Синтаксис (P0.2) судим по коду чекеров (check/index): зона `scan` — известный
-    легаси-долг (HTML-«.py», py3.12 f-strings), и не-Python .py не считается кодом."""
-    m = _SRC_RX.match(line.strip())
-    if not m:
-        return False
-    raw = m.group(0).strip()
-    if "scan" in [p.lower() for p in raw.replace("\\", "/").split("/")]:
-        return True
-    cands = [Path(raw)]
-    if not Path(raw).is_absolute():
-        cands += [TOOLS.parent / raw, AUDIT / raw, TOOLS / raw]
-    for p in cands:
-        try:
-            if p.is_file():
-                head = p.read_bytes()[:64].lstrip()
-                return head.startswith(b"<") or b"\x00" in head
-        except OSError:
-            continue
-    return False
-
-
 def _forbidden(line: str) -> bool:
     if FORBIDDEN_RE.search(line):
-        if _SYNTAX_RX.search(line) and not re.search(
-                r"(F821|Traceback|исключение:|^FAIL |^❌)", line, re.IGNORECASE):
-            if _syntax_exempt(line):
-                return False
         return True
     if "[CRITICAL]" in line or re.search(r"CRITICAL=[1-9]", line):
         z = ZONERX.search(line)

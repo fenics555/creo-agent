@@ -15,7 +15,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import parse_toc, read
 except ImportError:
-    import creo_read
     from creo_read import parse_toc, read
 
 class CreoMfgExtractor:
@@ -108,7 +107,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import parse_toc, read
 except ImportError:
-    import creo_read
     from creo_read import parse_toc, read
 
 class CreoMfgExtractor:
@@ -194,7 +192,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import parse_toc, read
 except ImportError:
-    import creo_read
     from creo_read import parse_toc, read
 
 class CreoMfgExtractor:

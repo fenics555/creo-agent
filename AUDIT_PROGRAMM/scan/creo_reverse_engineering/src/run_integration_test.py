@@ -1,6 +1,5 @@
 import sys
 import os
-import json
 
 # Настройка путей
 sys.path.append('D:/AI/tools/agent')

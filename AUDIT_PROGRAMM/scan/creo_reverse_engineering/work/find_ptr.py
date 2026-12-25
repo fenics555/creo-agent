@@ -1,4 +1,3 @@
-import os
 
 path = r'Z:\PTC\Work\001_15 ЦТКД Электон\ЦТКД 738.01.001-01 Фланец\ctkd_738_01_001-01.prt.11'
 with open(path, 'rb') as f:

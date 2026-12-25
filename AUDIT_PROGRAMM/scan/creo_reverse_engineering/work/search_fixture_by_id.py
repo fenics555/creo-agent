@@ -15,7 +15,6 @@ sys.path.insert(0, PLM_DIR)
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def search_files_for_ids(search_dir, target_ids):

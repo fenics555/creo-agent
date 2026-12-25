@@ -20,7 +20,6 @@ if hasattr(sys.stdout, 'reconfigure'):
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def navigate_creo_graph(file_path):

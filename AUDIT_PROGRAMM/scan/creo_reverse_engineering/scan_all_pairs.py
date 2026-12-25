@@ -1,5 +1,4 @@
 import sys
-import os
 
 sys.path.append('D:/AI/tools/agent')
 sys.path.append('D:/AI/tools/agent/creo_reverse_engineering/src')

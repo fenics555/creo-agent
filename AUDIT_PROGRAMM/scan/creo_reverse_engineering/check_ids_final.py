@@ -1,5 +1,4 @@
 import sys
-import os
 sys.path.append('D:/AI/tools/agent')
 from plm_reader.creo_read import read
 from creo_protocol_decoder import CreoProtocolDecoder

@@ -1,7 +1,6 @@
 import json
 import os
 import glob
-from collections import defaultdict
 
 INPUT_DIR = r"D:\AI\tools\agent\creo_reverse_engineering\output\raw_json"
 OUTPUT_FILE = r"D:\AI\tools\agent\creo_reverse_engineering\output\master_plm_graph.json"

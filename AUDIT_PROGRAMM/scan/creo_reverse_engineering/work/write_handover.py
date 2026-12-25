@@ -1,4 +1,3 @@
-import os
 
 content = """# HANDOVER TO NEXT AGENT: CREO REVERSE ENGINEERING (FIXTURE ID)
 

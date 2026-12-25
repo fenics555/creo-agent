@@ -20,7 +20,6 @@ if hasattr(sys.stdout, 'reconfigure'):
 try:
     from plm_reader.creo_read import read
 except ImportError:
-    import creo_read
     from creo_read import read
 
 def dump_values_around_keys(file_path, block_key=b'setup_data'):
