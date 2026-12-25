@@ -17,6 +17,11 @@ import sys
 from pathlib import Path
 from _paths import AGENT_DIR, PROBA_DIR
 
+try:      # cp1251-консоль не должна портить/ронять вывод (эмодзи и кириллица)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:                           # noqa: BLE001
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
+
 sys.path.insert(0, str(Path(__file__).parent))
 import js_balance  # noqa: E402  (сканер без node: строки/комментарии/регулярки/шаблоны)
 

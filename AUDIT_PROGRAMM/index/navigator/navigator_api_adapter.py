@@ -29,6 +29,11 @@ from navigator_api import AgentApi, CommandError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+_AUDIT_CHECK = os.path.join(os.path.dirname(os.path.dirname(HERE)), "check")
+if _AUDIT_CHECK not in sys.path:
+    sys.path.insert(0, _AUDIT_CHECK)
+from _paths import TMP_LOG_DIR  # noqa: E402 — единый корень tmp\log (без хардкода D:\AI\log)
+
 
 def _load(name):
     if HERE not in sys.path:
@@ -67,7 +72,7 @@ def _load_settings():
 
 
 def _log_dir():
-    d = os.path.join('D:', os.sep, 'AI', 'log', 'navigator')
+    d = str(TMP_LOG_DIR / "navigator")
     return d if os.path.isdir(os.path.dirname(d)) else os.path.join(HERE, 'log')
 
 

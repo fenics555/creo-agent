@@ -83,7 +83,11 @@ def check_js_syntax():
             log_fail("node --check failed: " + res[1])
         depth, errs = balance_detail(js)
         if errs:
-            log_fail("JS syntax: node --check OK, но js_balance нашёл расхождение: %s" % (errs,))
+            if res[0] == 0:
+                log_fail("JS syntax: node --check OK, но js_balance нашёл расхождение: %s" % (errs,))
+            else:
+                log_fail("JS syntax: node --check не прошёл (rc=%s), плюс js_balance нашёл расхождение: %s"
+                         % (res[0], errs))
         if len(ERRORS) == before:
             log_pass("JS syntax: node --check + js_balance (depth=%d, ошибок=0)" % depth)
         return

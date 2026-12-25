@@ -28,8 +28,6 @@ OK = [True]
 TOPIC = "_проба_инструмента"
 SKILL = "проба_инструмента"
 SKILL2 = "проба_неудача"      # скилл, прикинутый из НЕУДАЧИ (крах 24.09.2026: объявлен не сразу)
-note = ST._note(TOPIC)         # только своя тема пробы
-urn = URN_DIR / "cline" / TOPIC
 
 
 def chk(name, cond, extra=""):
@@ -51,7 +49,9 @@ def clean_probe():
     except OSError as e:
         print("WARN: уборка BACKLOG не выполнена: %s" % e)
     try:
-        if note.parent.exists():
+        note = globals().get("note")
+        urn = globals().get("urn")
+        if note is not None and urn is not None and note.parent.exists():
             urn.parent.mkdir(parents=True, exist_ok=True)
             if urn.exists():
                 shutil.rmtree(urn, ignore_errors=True)
@@ -61,6 +61,8 @@ def clean_probe():
 
 
 try:
+    note = ST._note(TOPIC)         # только своя тема пробы
+    urn = URN_DIR / "cline" / TOPIC
     # --- 1. инструмент зарегистрирован ---------------------------------------------------------
     names = [t["name"] for t in TR.TOOLS]
     chk("в реестре есть study_start", "study_start" in names)

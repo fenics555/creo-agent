@@ -118,7 +118,7 @@ def _connect(db, ro=True):
         import os as _os
         _sum = _os.path.join(_os.path.dirname(db), "summary.sqlite")
         if _os.path.exists(_sum):
-            c.execute("ATTACH DATABASE '%s' AS svod" % _sum)
+            c.execute("ATTACH DATABASE ? AS svod", (_sum,))
     except Exception:
         pass
     return c
@@ -305,7 +305,7 @@ def bom(model, depth=2, limit=2000):
             return
         rows = c.execute("SELECT child, qty FROM svod.bom WHERE LOWER(parent)=? LIMIT ?",
                          (parent_name, limit)).fetchall()
-        for i, (child, qty) in enumerate(rows):
+        for child, qty in rows:
             if len(out) >= limit:
                 return
             if (child, level) in seen:

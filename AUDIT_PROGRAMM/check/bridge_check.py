@@ -279,6 +279,12 @@ def _idem_issues(d, c):
                 has_replace = True
             elif isinstance(f, ast.Name) and f.id in replace_names:
                 has_replace = True
+        elif isinstance(n, ast.Attribute) and n.attr == "replace" \
+                and isinstance(n.value, ast.Name) and n.value.id == os_alias:
+            has_replace = True                      # os.replace передан как callable (map/partial)
+        elif isinstance(n, ast.Name) and n.id in replace_names \
+                and isinstance(n.ctx, ast.Load):
+            has_replace = True
     miss = []
     if not has_idem:
         miss.append("idem_key")

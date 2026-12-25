@@ -10,7 +10,8 @@ r"""КУЛЬТУРА ДОМА: проверка адресов файлов (24.
      python dev\culture_check.py --root D:\AI\PROBA\kultura_test
 Команда запуска: python dev\culture_check.py
 Изоляция: песочница `--root` (напр. PROBA\kultura_test) — проверка по копии, baseline и отчёт
-внутри песочницы; без аргумента — только чтение боевого дома.
+внутри песочницы; без аргумента — чтение боевого дома + автоочистка стухшего
+`diag_report.lock` (мёртвый PID; живой lock и чужие файлы не трогаются).
 """
 import hashlib
 from _paths import AI_ROOT

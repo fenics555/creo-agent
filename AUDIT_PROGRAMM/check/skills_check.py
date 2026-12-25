@@ -240,9 +240,9 @@ for root in ROOTS:
                         notes.append("%s: broken §ref .clinerules §%s" % (fn, pnum))
             else:
                 if lnum and re.fullmatch(r"\d+", lnum) and local_nums and lnum not in local_nums:
-                    # индекс/сборник или строка markdown-таблицы в нём — голый §N не ошибка;
+                    # индекс/сборник — голый §N это навигация, не ошибка;
                     # префиксные ссылки проверяются всегда (фикстура skref ловит broken §ref §99)
-                    if is_index(fn) or ("|" in line_at(t, m.start()) and is_index(fn)):
+                    if is_index(fn):
                         continue
                     notes.append("%s: broken §ref §%s (нет раздела)" % (fn, lnum))
         nums = [int(a or b) for a, b in HEADNUMRX.findall(t) if (a or b)]
