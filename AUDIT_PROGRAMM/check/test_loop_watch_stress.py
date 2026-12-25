@@ -61,7 +61,7 @@ for r in rows:
     con.execute("INSERT INTO session VALUES (?,?,?,?,?,?)", r)
 sf("r72", 90000, 98744)
 sf("r85", 122823, 100000)
-for i in range(3):
+for _ in range(3):
     toolp("subloop", "read", "same.json")
 sf("subdone", 100, 0)
 toolp("subhang", "read", "x.json")

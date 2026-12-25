@@ -19,7 +19,9 @@ import sys
 import textwrap
 from pathlib import Path
 
-from _paths import CHECK_DIR, URN_DIR, REPO_DIR, classify_path
+from _paths import CHECK_DIR, URN_DIR, REPO_DIR, classify_path, fix_stdio
+
+fix_stdio()
 
 SANDBOX = URN_DIR / "selftest_audit"
 TIMEOUT = 150   # 25.12.2026: подпроцесс не вешает раннер — rc=124 по таймауту
@@ -285,7 +287,7 @@ def cross_checkers():
         ("ui_probe", [C / "ui_probe.py"], (0, 1)),
         ("smoke_diag", [C / "smoke_diag.py", "--log-dir", str(smoke_log)], (0,)),
         ("pkg_plm", [AST, "--pkg-check", PLM], (0,)),
-        ("pkg_agent", [AST, "--pkg-check", AGENT], (1,)),
+        ("pkg_agent", [AST, "--pkg-check", AGENT], (0,)),   # agent чист: TEST-импорты через plm_reader.engine; детект держит sandbox-мутация
         ("md_graph", [AST, "--md-graph", REPO], (0,)),
         ("log_live", [C / "log_compliance.py"], (0,)),
         ("bridge_parity", [C / "bridge_check.py", "--program", "plm_reader"], (0,)),

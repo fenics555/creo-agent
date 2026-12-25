@@ -37,7 +37,8 @@ def _iter_manifests(root):
             continue
         try:
             m = json.loads(tj.read_text(encoding="utf-8-sig"))
-        except Exception:                        # noqa: BLE001
+        except Exception as e:                   # noqa: BLE001
+            print("WARN: program_smoke: skip %s: %s" % (tj, e), file=sys.stderr)
             continue
         if isinstance(m, dict) and str(m.get("class") or "").upper() in ("Р", "P", "R"):
             yield tj.parent, m

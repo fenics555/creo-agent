@@ -22,7 +22,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _paths import AGENT_DIR
+from _paths import AGENT_DIR, fix_stdio
+
+fix_stdio()
 
 AGENT = AGENT_DIR
 _ADAPTER_TIMEOUT = 10

@@ -32,8 +32,8 @@ for _a in sys.argv[1:]:
 
 try:                                    # Windows-консоль cp1251: печатаем UTF-8, но без жёсткого краша
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-except Exception:
-    pass
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 if SANDBOX:      # песочница: и проверяем, и пишем (эталон/отчёт) ТОЛЬКО внутри копии
     BASELINE = os.path.join(SANDBOX, "baseline.txt")
@@ -205,7 +205,8 @@ for root in ROOTS:
                 notes.append("NESTED: %s/%s: name mismatch (found %s, expected %s)" % (label_of(p), fn, m.group(1), exp))
         try:
             sz = os.path.getsize(p)
-        except Exception:
+        except Exception as e:
+            print("WARN: skills_check: getsize %s: %s" % (p, e), file=sys.stderr)
             continue
         if sz > 10240:
             notes.append("%s: oversize %d bytes (>10240)" % (fn, sz))

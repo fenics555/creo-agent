@@ -244,8 +244,8 @@ def read(w):
         try:
             if ("import %s" % nm) in parts[0] or ("from %s" % nm) in parts[0]:
                 parts.append(extra.read_text(encoding="utf-8", errors="replace"))
-        except Exception:
-            pass
+        except Exception as e:
+            print("WARN: design_check: %s" % e, file=sys.stderr)
     return "\n".join(parts)
 
 

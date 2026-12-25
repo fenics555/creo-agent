@@ -35,6 +35,15 @@ def ensure_agent_on_path() -> Path:
     return AGENT_DIR
 
 
+def fix_stdio() -> None:
+    """UTF-8 для stdout/stderr: не падать в cp1251/cp866-консоли при ручном запуске."""
+    for _stream in ("stdout", "stderr"):
+        try:
+            getattr(sys, _stream).reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            return
+
+
 ZONES = ("vendor", "temp", "archive", "tests", "dev", "prod")
 
 # Общие константы проверок (единый дом; ранее дублировались в чекерах).

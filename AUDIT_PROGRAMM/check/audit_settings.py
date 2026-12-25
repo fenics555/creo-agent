@@ -176,7 +176,7 @@ def main(only_dead=False):
         dynamics.extend(d)
 
     rows = []
-    for space, key, name, typ, defl, desc, ui in S.REGISTRY:
+    for space, key, name, typ, _, _, _ in S.REGISTRY:
         sites = all_reads.get(key, [])
         live = [s for s in sites if not s["gui"] and not s["thrown"]]
         gui_only = [s for s in sites if s["gui"]]
