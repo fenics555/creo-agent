@@ -154,6 +154,19 @@ def build_sandbox():
     # --dead-func
     _write(SANDBOX / "pkg_deadfunc" / "a.py", DEAD_A)
     _write(SANDBOX / "pkg_deadfunc" / "b.py", "from a import used\nx = used()\n")
+    # --dead-vars: 3 универсальных сценария (любые имена) + чистый defensive-init
+    _write(SANDBOX / "dv_linear" / "x.py",
+           "def f():\n    res = 1 + 1\n    res = 2 + 2\n    return res\n")
+    _write(SANDBOX / "dv_chain" / "x.py",
+           "def f():\n    alpha = 1\n    beta = alpha + 1\n    gamma = beta * 2\n"
+           "    return 0\n")
+    _write(SANDBOX / "dv_bypass" / "x.py",
+           "def f(v):\n    right = v + 1\n    fresh = v + 2\n    return right\n")
+    _write(SANDBOX / "dv_clean" / "x.py",
+           "def calc(v):\n    return v\n\n\ndef g(flag):\n    note = None\n    try:\n"
+           "        note = calc(flag)\n    except Exception:\n        note = 'err'\n    return note\n"
+           "\n\ndef h(v):\n    acc = 0\n    for i in range(v):\n        acc = acc + i\n"
+           "    return acc\n")
     # bridge_check: HTTP из tool.json + schema_parity external
     _write(SANDBOX / "bc_http_ok" / "tool.json",
            '{"id": "bchok", "class": "\u0420", "engine": "bchok.py", "commands": ["c1"], '
@@ -394,6 +407,24 @@ def cross_checkers():
         fail += 1
         print("  FAIL dead-func: rc=%d" % rc_df)
     total += 3
+
+    total += 4
+    rc_dl, out_dl = run_out([AST, "--dead-vars", str(SANDBOX / "dv_linear"), "--strict"])
+    if rc_dl != 1 or "DEAD f()" not in out_dl:
+        fail += 1
+        print("  FAIL dead-vars linear: rc=%d (ожидался 1 + DEAD f())" % rc_dl)
+    rc_dc2, out_dc2 = run_out([AST, "--dead-vars", str(SANDBOX / "dv_chain"), "--strict"])
+    if rc_dc2 != 1 or "DEADCHAIN f()" not in out_dc2:
+        fail += 1
+        print("  FAIL dead-vars chain: rc=%d (ожидался 1 + DEADCHAIN f())" % rc_dc2)
+    rc_db, out_db = run_out([AST, "--dead-vars", str(SANDBOX / "dv_bypass"), "--strict"])
+    if rc_db != 1 or "BYPASSED f()" not in out_db:
+        fail += 1
+        print("  FAIL dead-vars bypass: rc=%d (ожидался 1 + BYPASSED f())" % rc_db)
+    rc_dc, out_dc = run_out([AST, "--dead-vars", str(SANDBOX / "dv_clean"), "--strict"])
+    if rc_dc != 0 or re.search(r"DEAD \w+\(\)|DEADCHAIN \w+\(\)|BYPASSED \w+\(\)", out_dc):
+        fail += 1
+        print("  FAIL dead-vars clean: rc=%d (ложное срабатывание)" % rc_dc)
 
     def _bc_code(name):
         return ("import sys; sys.path.insert(0, r'%s'); import bridge_check as b; "

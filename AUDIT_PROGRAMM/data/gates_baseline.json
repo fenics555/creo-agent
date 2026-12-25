@@ -1,7 +1,7 @@
 {
  "meta": {
-  "updated": "25.12.2026 14:20",
-  "reason": "final check polish: fix_stdio + B007 + S110/S112"
+  "updated": "25.12.2026 19:58",
+  "reason": "dead-vars audit: ruff_f841 + ruff_arg001 gates (25.12.2026)"
  },
  "gates": {
   "ruff_f821": [],
@@ -41,6 +41,21 @@
   "stop_button_check": [],
   "study_check": [],
   "test_loop_watch_stress": [],
-  "test_rules_c1": []
+  "test_rules_c1": [],
+  "ruff_f841": [
+   "cleanup\\dup_scan\\gui.py: F841 Local variable `pct` is assigned to but never used",
+   "scan\\creo_reverse_engineering\\src\\creo_mfg_extractor_v3.py: F841 Local variable `window` is assigned to but never used",
+   "scan\\creo_reverse_engineering\\src\\show_top_nodes.py: F841 Local variable `nodes` is assigned to but never used",
+   "scan\\creo_reverse_engineering\\src\\show_top_nodes_v2.py: F841 Local variable `nodes` is assigned to but never used"
+  ],
+  "ruff_arg001": [
+   "audit_bridge\\audit_bridge_api.py: ARG001 Unused function parameter: `api`",
+   "audit_bridge\\audit_bridge_api.py: ARG001 Unused function parameter: `cmd`",
+   "check\\io_map.py: ARG001 Unused function parameter: `tree`",
+   "check\\stop_button_check.py: ARG001 Unused function parameter: `req`",
+   "check\\stop_button_check.py: ARG001 Unused function parameter: `timeout`",
+   "index\\navigator\\navigator.py: ARG001 Unused function parameter: `conn`",
+   "index\\skills_index\\skills_index.py: ARG001 Unused function parameter: `a`"
+  ]
  }
 }

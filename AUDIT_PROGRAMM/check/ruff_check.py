@@ -31,6 +31,9 @@ RUFF_CFG = RUFF_DIR / "ruff.toml"
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Обёртка ruff check для AUDIT_PROGRAMM (READ-ONLY)")
     ap.add_argument("path", nargs="?", default=str(CHECK_DIR), help="Целевой путь (по умолчанию AUDIT_PROGRAMM\\check)")
+    ap.add_argument("--select", default="", help="Правила ruff (замещает набор ruff.toml; напр. F841,ARG001)")
+    ap.add_argument("--exclude", action="append", default=[],
+                    help="ДОП. исключения к exclude из ruff.toml (можно повторять)")
     args = ap.parse_args(argv)
 
     if not RUFF_EXE.exists():
@@ -46,7 +49,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     cmd = [str(RUFF_EXE), "check", "--config", str(RUFF_CFG),
-           "--output-format", "concise", str(target)]
+           "--output-format", "concise"]
+    for ex in args.exclude:
+        cmd += ["--extend-exclude", ex]
+    if args.select.strip():
+        cmd += ["--select", args.select.strip()]
+    cmd.append(str(target))
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=120)

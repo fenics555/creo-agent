@@ -45,6 +45,17 @@ RUFF = str(CHECK_DIR / "ruff_check.py")
 GATES = [
     {"id": "ruff_f821", "argv": [RUFF, str(AUDIT)], "fast": True, "full": True,
      "programs": None, "kind": "forbidden_only", "timeout": 300},
+    # F841: мёртвые локальные (ruff). legacy до зачистки исторических находок:
+    # baseline помнит старые, любой НОВЫЙ F841 = FAIL. Скрэтч/тесты/заглушки вне зоны.
+    {"id": "ruff_f841", "argv": [RUFF, str(AUDIT), "--select", "F841",
+                                 "--exclude", "_disabled", "--exclude", "backup",
+                                 "--exclude", "__pycache__", "--exclude", "work",
+                                 "--exclude", "TEST", "--exclude", "tests",
+                                 "--exclude", "test_*.py"],
+     "fast": True, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+    # ARG001: неиспользуемые аргументы. Только полный прогон; адаптеры/**kwargs отсечены ruff.toml.
+    {"id": "ruff_arg001", "argv": [RUFF, str(AUDIT), "--select", "ARG001"],
+     "fast": False, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
     {"id": "bridge_check", "argv": [str(CHECK_DIR / "bridge_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "culture_check", "argv": [str(CHECK_DIR / "culture_check.py")], "fast": True,
@@ -97,6 +108,8 @@ GATES = [
 # Правки только в repo -> culture+skills; только AUDIT_PROGRAMM -> без pkg_plm/pkg_agent и т.д.
 GATE_AREAS = {
     "ruff_f821": {"audit"},
+    "ruff_f841": {"audit"},
+    "ruff_arg001": {"audit"},
     "bridge_check": {"audit", "agent", "plm", "tools"},
     "culture_check": {"audit", "repo", "tools"},
     "log_compliance": {"audit", "agent", "plm", "tools"},
@@ -125,6 +138,8 @@ GATE_AREAS = {
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
 CANARIES = {
     "ruff_f821": ("AUDIT_PROGRAMM/check/ruff_check.py", "ruff.toml"),
+    "ruff_f841": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
+    "ruff_arg001": ("AUDIT_PROGRAMM/ruff/ruff.toml", "ARG001"),
     "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
     "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
     "log_compliance": ("AUDIT_PROGRAMM/check/log_compliance.py", "install_hooks"),
@@ -154,7 +169,9 @@ CANARIES = {
 DEFFECTS = {
     "ImportError / нет атрибута в from X import Y": ("pkg_plm, pkg_agent, smoke_plm (п.9)"),
     "Синтаксис / F821 / FAIL / ❌ (strict forbidden)": ("ruff_f821 (strict forbidden; baseline не прячет FAIL)"),
-    "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует (кроме F841=0 в финальной валидации)"),
+    "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (legacy)"),
+    "ARG001 (неиспользуемые аргументы, вне адаптеров/**kw)": ("ruff_arg001 (--full, legacy)"),
+    "Dead store / застрявшая old_*/new_*": ("ast_code_map --dead-vars --strict (advisory, вне гейтов)"),
     "Живые ссылки на узлы дома (live-refs)": ("pkg_plm, pkg_agent, self_test"),
     "Единство версии релиза и кэша витрины (version.json == ?v=V<N>)": ("bridge_check, ui_check"),
     "pythonw_io (sys.stderr/stdout.write без guard в *_gui/*_http/*_api)": ("silent_home, self_test"),

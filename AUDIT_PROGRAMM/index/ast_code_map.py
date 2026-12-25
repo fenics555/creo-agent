@@ -8,6 +8,8 @@ ast_code_map.py — универсальный AST-картограф и ана�
   3. --diff-check <repo> [--base REF]  : Реверс-чек PR: поиск изменённых сигнатур и их Callers.
   4. --pkg-check <dir> [--strict]      : Импорты пакета: `from X import Y` (есть ли имя Y),
                                          циклы импортов (DFS), модули-сироты (без __main__ и входящих).
+  5. --dead-vars <dir|file> [--strict] : Поток данных: мёртвые записи (dead store) и застрявшие
+                                         old_*/new_* (new посчитан, но наружу ушло old).
 
 Ограничения статики: SQL в f-строке/конкатенации не детектится (только ast.Constant);
 open(mode_var) помечается open(UNKNOWN); ast.unparse требует Python 3.9+ (иначе unparse_safe отдаёт <expr>).
@@ -661,6 +663,326 @@ def analyze_package(root: Path) -> dict[str, Any]:
             "dead_funcs": _pkg_dead_funcs(mods), "live_refs": _live_ref_issues(mods)}
 
 
+# ---------- dead-vars: поток данных внутри функции (--dead-vars) ----------
+# Фильтры согласованы с разведкой 25.12.2026 (см. plan §dead-vars):
+# цели цикла/with/except/comprehension, распаковка, AugAssign, первый store параметра,
+# defensive-init (WEAK), ветвление и loop-init исключаются; чтение в RHS/на той же
+# строке (col_offset) снимает «мёртвость».
+DV_SKIP_PARTS = {"_disabled", "backup", "__pycache__", "test", "tests", "work", "fixtures"}
+DV_COMPOUNDS = tuple(c for c in (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                                 ast.With, ast.AsyncWith,
+                                 getattr(ast, "Match", ast.Pass)) if isinstance(c, type))
+DV_SENTINEL_CALLS = {"set", "dict", "list", "tuple", "frozenset"}
+DV_DYNAMIC = {"exec", "eval", "globals", "locals", "vars", "__import__"}
+
+
+def _dv_skip(rel: Path) -> bool:
+    if any(part.lower() in DV_SKIP_PARTS for part in rel.parts[:-1]):
+        return True
+    name = rel.name.lower()
+    return name.startswith("test_") or name == "conftest.py"
+
+
+def _dv_walk(node: ast.AST, path: list[ast.AST]):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        return
+    yield node, path
+    for child in ast.iter_child_nodes(node):
+        yield from _dv_walk(child, path + [node])
+
+
+def _dv_sentinel(value: ast.AST | None) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, ast.Constant):
+        return value.value in (None, False, 0, "", b"")
+    if isinstance(value, (ast.List, ast.Tuple, ast.Dict, ast.Set)):
+        return not getattr(value, "elts", None) and not getattr(value, "keys", None)
+    if isinstance(value, ast.Call):
+        f = value.func
+        name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else "")
+        return name in DV_SENTINEL_CALLS and not value.args
+    return False
+
+
+def _dv_store_meta(name_node: ast.Name, path: list[ast.AST], params: set[str]) -> dict[str, Any]:
+    meta: dict[str, Any] = {"kind": "assign", "value": None, "compounds": 0,
+                            "nearest": None, "deps": set()}
+    for anc in reversed(path):
+        if isinstance(anc, (ast.For, ast.AsyncFor)):
+            if any(t is name_node for t in ast.walk(anc.target)):
+                meta["kind"] = "loopvar"
+                break
+        if isinstance(anc, (ast.With, ast.AsyncWith)):
+            for item in anc.items:
+                if item.optional_vars is not None and any(
+                        t is name_node for t in ast.walk(item.optional_vars)):
+                    meta["kind"] = "withvar"
+                    return meta
+        if isinstance(anc, ast.ExceptHandler) and anc.name == name_node.id:
+            meta["kind"] = "exc"
+            break
+        if isinstance(anc, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            meta["kind"] = "comp"
+            break
+        if isinstance(anc, ast.AugAssign) and any(t is name_node for t in ast.walk(anc.target)):
+            meta["kind"] = "aug"
+            break
+        if isinstance(anc, ast.Assign):
+            if isinstance(anc.targets[0], (ast.Tuple, ast.List)):
+                meta["kind"] = "unpack"
+            meta["value"] = anc.value
+            break
+        if isinstance(anc, ast.AnnAssign):
+            meta["value"] = anc.value
+            break
+    if meta["kind"] == "assign" and name_node.id in params:
+        meta["kind"] = "arg"
+    meta["nearest"] = None
+    for anc in reversed(path):
+        if isinstance(anc, DV_COMPOUNDS):
+            meta["compounds"] += 1
+            if meta["nearest"] is None:
+                meta["nearest"] = id(anc)
+    meta["deps"] = set()
+    if meta["value"] is not None:
+        meta["deps"] = {n.id for n in ast.walk(meta["value"])
+                        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    return meta
+
+
+def _dv_params(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    a = fn.args
+    names = {x.arg for x in list(a.posonlyargs) + list(a.args) + a.kwonlyargs}
+    if a.vararg:
+        names.add(a.vararg.arg)
+    if a.kwarg:
+        names.add(a.kwarg.arg)
+    return names
+
+
+def _dv_load_feeds(node: ast.Name, path: list[ast.AST]) -> bool:
+    """Load стоит в RHS присваивания (питает другое вычисление) — ещё не сток.
+
+    Сток = любое иное чтение (return/raise/yield, аргумент Call, вызов метода на
+    объекте, мутация obj.attr/arr[i], условие, итерация) — консервативно и без
+    привязки к именам: так значение реально используется.
+    """
+    for anc in reversed(path):
+        if isinstance(anc, ast.Call):          # аргумент/callee вызова = потребление значения
+            return False
+        if isinstance(anc, ast.AugAssign):
+            return any(sub is node for sub in ast.walk(anc.value))
+        if isinstance(anc, (ast.Assign, ast.AnnAssign)):
+            tgts = anc.targets if isinstance(anc, ast.Assign) else [anc.target]
+            if any(isinstance(t, (ast.Attribute, ast.Subscript)) for t in tgts):
+                return False                   # мутация obj.attr / arr[i] = сток
+            return anc.value is not None and any(sub is node for sub in ast.walk(anc.value))
+        if isinstance(anc, ast.stmt):
+            return False
+    return False
+
+
+def _dv_has_dynamic(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    for stmt in fn.body:
+        for node, _path in _dv_walk(stmt, [fn]):
+            if isinstance(node, ast.Call):
+                f = node.func
+                name = f.id if isinstance(f, ast.Name) else (f.attr if isinstance(f, ast.Attribute) else "")
+                if name in DV_DYNAMIC:
+                    return True
+    return False
+
+
+def _dv_nested_loads(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """Имена, читаемые во вложенных def/lambda (замыкания): их значение живое."""
+    names: set[str] = set()
+
+    def scan(node: ast.AST) -> None:
+        for sub in ast.iter_child_nodes(node):
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                ast.Lambda, ast.ClassDef)):
+                for inner in ast.walk(sub):
+                    if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Load):
+                        names.add(inner.id)
+                continue
+            scan(sub)
+
+    for stmt in fn.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef,
+                             ast.Lambda, ast.ClassDef)):
+            for inner in ast.walk(stmt):
+                if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Load):
+                    names.add(inner.id)
+        else:
+            scan(stmt)
+    return names
+
+
+def _dv_analyze_function(fn: ast.FunctionDef | ast.AsyncFunctionDef,
+                         rel: str) -> tuple[list[dict], list[dict], list[dict]]:
+    params = _dv_params(fn)
+    if _dv_has_dynamic(fn):                    # exec/eval/globals: статический поток недостоверен
+        return [], [], []
+    events: dict[str, list[tuple[str, int, int, dict]]] = {}
+    for stmt in fn.body:
+        for node, path in _dv_walk(stmt, [fn]):
+            if not isinstance(node, ast.Name):
+                continue
+            if isinstance(node.ctx, ast.Store):
+                events.setdefault(node.id, []).append(
+                    ("S", node.lineno, node.col_offset, _dv_store_meta(node, path, params)))
+            elif isinstance(node.ctx, ast.Load):
+                events.setdefault(node.id, []).append(
+                    ("L", node.lineno, node.col_offset,
+                     {"sink": not _dv_load_feeds(node, path)}))
+    dead: list[dict] = []
+    chains: list[dict] = []
+    bypassed: list[dict] = []
+    loads = {n: [(ln, cl) for k, ln, cl, _ in s if k == "L"] for n, s in events.items()}
+    first_arg = set()                          # параметр: только ПЕРВЫЙ store = нормализация аргумента
+    for n, seq in events.items():
+        stores_n = sorted((ln, cl) for k, ln, cl, _m in seq if k == "S")
+        for k, ln, cl, m in seq:
+            if k == "S" and m["kind"] == "arg" and stores_n and (ln, cl) == stores_n[0]:
+                first_arg.add((n, ln, cl))
+    for name, seq in events.items():
+        seq.sort(key=lambda t: (t[1], t[2], 0 if t[0] == "S" else 1))
+        for i, (kind, line, col, meta) in enumerate(seq[:-1]):
+            if kind != "S":
+                continue
+            nxt, nline, _ncol, nmeta = seq[i + 1]
+            if nxt != "S":
+                continue
+            if meta["kind"] in ("loopvar", "withvar", "exc", "comp", "unpack", "aug"):
+                continue
+            if meta["kind"] == "arg" and (name, line, col) in first_arg:
+                continue
+            if name.startswith("_"):
+                continue                       # dummy-имя (_unused), не отчёт
+            if meta["compounds"]:
+                continue                       # ранний store в ветви: if/try/while
+            if nmeta["kind"] in ("aug", "loopvar", "withvar", "exc", "comp", "unpack"):
+                continue
+            if nmeta["compounds"]:
+                continue                       # перезапись глубже: loop-init/defensive
+            if any((line < ln < nline) or (ln == nline and cl > col) for ln, cl in loads[name]):
+                continue                       # чтение в RHS перезаписи / цепочка на строке
+            if _dv_sentinel(meta["value"]):
+                continue                       # WEAK: x = None; x = f()
+            dead.append({"file": rel, "line": line, "func": fn.name, "name": name,
+                         "overwrite_line": nline,
+                         "pure": not isinstance(meta["value"], ast.Call)})
+    # --- универсальный граф Def->Use (без привязки к именам) ---
+    local_names = {n for n, s in events.items() if any(k == "S" for k, _l, _c, _m in s)}
+    assigns: list[dict] = []
+    for name, seq in events.items():
+        for kind, line, col, meta in seq:
+            if kind != "S":
+                continue
+            if meta["kind"] == "arg":
+                if (name, line, col) in first_arg:
+                    continue               # первое присваивание параметру — нормализация аргумента
+            elif meta["kind"] != "assign":
+                continue
+            assigns.append({
+                "name": name, "line": line, "col": col,
+                "deps": meta["deps"] & local_names - {name},
+                "inputs": meta["deps"] & (local_names | params) - {name},
+                "value": meta["value"], "compounds": meta["compounds"],
+                "nearest": meta["nearest"], "pure": not isinstance(meta["value"], ast.Call),
+            })
+    live_names = {n for n, s in events.items()
+                  if any(k == "L" and m.get("sink") for k, _l, _c, m in s)}
+    closure = _dv_nested_loads(fn)
+    live_names |= closure
+    edges: list[tuple[int, int, str, set[str]]] = []
+    for n, seq in events.items():
+        for kind, ln, cl, meta in seq:
+            if kind == "S" and meta["kind"] != "arg":
+                deps = meta["deps"] & set(events) - {n}
+                if deps:
+                    edges.append((ln, cl, n, deps))
+    changed = True
+    while changed:                             # значение живо, если питает живое вычисление
+        changed = False
+        for _ln, _cl, target, deps in edges:
+            if target in live_names and not deps <= live_names:
+                live_names |= deps
+                changed = True
+
+    def _def_live(d: dict) -> bool:
+        pos = (d["line"], d["col"])
+        if any(k == "L" and m.get("sink") and (ln, cl) > pos
+               for k, ln, cl, m in events.get(d["name"], [])):
+            return True
+        return any(d["name"] in deps and target in live_names and (ln, cl) > pos
+                   for ln, cl, target, deps in edges)
+
+    for d in assigns:
+        d["sink"] = _def_live(d)
+
+    def _candidate(d: dict) -> bool:
+        pos = (d["line"], d["col"])
+        feeds_someone = any(k == "L" and (ln, cl) > pos
+                            for k, ln, cl, _m in events.get(d["name"], []))
+        return (bool(d["deps"]) and feeds_someone and not d["sink"]
+                and d["compounds"] == 0 and d["name"] not in params
+                and d["name"] not in closure and not d["name"].startswith("_"))
+
+    for d in assigns:                          # Dead Chain: расчёт есть, до стока не дошёл
+        if _candidate(d):
+            chains.append({"file": rel, "line": d["line"], "func": fn.name,
+                           "name": d["name"], "deps": sorted(d["deps"]),
+                           "pure": d["pure"]})
+    for late in assigns:                       # Bypassed: поздний расчёт не использован,
+        if late["compounds"] or not late["pure"] or not late["inputs"]:
+            continue                           # а наружу ушло раннее значение из тех же входов
+        if late["name"] in closure or late["name"].startswith("_"):
+            continue
+        if any(k[0] == "L" and (k[1], k[2]) > (late["line"], late["col"])
+               for k in events.get(late["name"], [])):
+            continue
+        for early in assigns:
+            if early is late or early["compounds"] or early["nearest"] != late["nearest"]:
+                continue
+            if (early["line"], early["col"]) >= (late["line"], late["col"]):
+                continue
+            if not (late["inputs"] & (early["inputs"] | {early["name"]})):
+                continue
+            if not early["sink"]:
+                continue                       # раннее тоже мертво — это Dead Chain
+            bypassed.append({"file": rel, "func": fn.name, "late": late["name"],
+                             "late_line": late["line"], "early": early["name"],
+                             "early_line": early["line"]})
+            break
+    return dead, chains, bypassed
+
+
+def analyze_dead_vars(root: Path) -> dict[str, Any]:
+    base = root.parent if root.is_file() else root
+    files = [p for p in iter_py_files(root) if not _dv_skip(p.relative_to(base))]
+    dead: list[dict] = []
+    chains: list[dict] = []
+    bypassed: list[dict] = []
+    errors: list[dict] = []
+    for path in files:
+        rel = str(path.relative_to(base)).replace("\\", "/")
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=rel)
+        except (OSError, SyntaxError) as exc:
+            errors.append({"file": rel, "error": str(exc)})
+            continue
+        for fn in ast.walk(tree):
+            if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                d, c, b = _dv_analyze_function(fn, rel)
+                dead.extend(d)
+                chains.extend(c)
+                bypassed.extend(b)
+    return {"root": str(root), "files_scanned": len(files), "dead_stores": dead,
+            "dead_chains": chains, "bypassed": bypassed, "errors": errors}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="AST-картограф и анализатор связей Python (READ-ONLY)")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -669,7 +991,9 @@ def main() -> int:
     mode.add_argument("--diff-check", type=Path, help="Корень git-репозитория для реверс-чека сигнатур")
     mode.add_argument("--md-graph", type=Path, help="Корень репозитория .md: References / Referenced by / Orphans")
     mode.add_argument("--pkg-check", type=Path, help="Пакет: from X import Y (атрибуты), циклы импортов, модули-сироты")
-    parser.add_argument("--strict", action="store_true", help="--pkg-check: сироты считаются дефектом (RC1)")
+    mode.add_argument("--dead-vars", type=Path, help="Поток данных: dead store и застрявшие old_*/new_*")
+    parser.add_argument("--strict", action="store_true",
+                        help="--pkg-check/--dead-vars: находки считаются дефектом (RC1)")
     parser.add_argument("--dead-func", action="store_true",
                         help="Публичные top-level функции без вызовов (advisory; с --pkg-check/--graph)")
     parser.add_argument("--target", type=str, default="", help="Фильтр по имени файла или функции в --graph")
@@ -800,6 +1124,48 @@ def main() -> int:
             lines.append("\n## ЗОНЫ")
             lines.append("- нет-имена: " + " ".join("%s=%d" % (k, v) for k, v in z["missing"].items()))
             lines.append("- сироты: " + " ".join("%s=%d" % (k, v) for k, v in z["orphans"].items()))
+            if res["errors"]:
+                lines.append(f"\n## Ошибки разбора ({len(res['errors'])})")
+                for e in res["errors"]:
+                    lines.append(f"- {e['file']}: {e['error']}")
+            text_out = "\n".join(lines)
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text_out + "\n", encoding="utf-8")
+        print(text_out)
+        return rc
+
+    elif args.dead_vars:
+        root = args.dead_vars.resolve()
+        if not root.exists():
+            print(f"ERROR: path not found: {root}", file=sys.stderr)
+            return 2
+        res = analyze_dead_vars(root)
+        bad = res["dead_stores"] or res["dead_chains"] or res["bypassed"]
+        rc = 2 if res["files_scanned"] == 0 else (1 if (args.strict and bad) else 0)
+        if args.json:
+            text_out = json.dumps({**res, "strict": bool(args.strict), "rc": rc},
+                                  ensure_ascii=False, indent=2)
+        else:
+            lines = [f"# DEAD VARS: {root} (files={res['files_scanned']}, "
+                     f"dead={len(res['dead_stores'])}, chains={len(res['dead_chains'])}, "
+                     f"bypassed={len(res['bypassed'])})"]
+            lines.append(f"\n## Мёртвые записи (dominated overwrite) ({len(res['dead_stores'])})"
+                         + (" [strict]" if args.strict else " (info, в RC не входят)"))
+            for d in res["dead_stores"]:
+                kind = "pure" if d["pure"] else "redundant-compute"
+                lines.append(f"- {d['file']}:{d['line']}: DEAD {d['func']}() {d['name']}"
+                             f" -> перезапись в {d['overwrite_line']} [{kind}]")
+            lines.append(f"\n## Тупиковые цепочки (dead chain) ({len(res['dead_chains'])})")
+            for c in res["dead_chains"]:
+                src = ", ".join(c["deps"]) or "?"
+                lines.append(f"- {c['file']}:{c['line']}: DEADCHAIN {c['func']}() "
+                             f"{c['name']} <- [{src}] не доходит до стока")
+            lines.append(f"\n## Обход свежего расчёта (bypassed) ({len(res['bypassed'])})")
+            for b in res["bypassed"]:
+                lines.append(f"- {b['file']}:{b['late_line']}: BYPASSED {b['func']}() "
+                             f"{b['late']} посчитан позже {b['early']} "
+                             f"({b['early_line']}) и не использован, наружу ушло {b['early']}")
             if res["errors"]:
                 lines.append(f"\n## Ошибки разбора ({len(res['errors'])})")
                 for e in res["errors"]:

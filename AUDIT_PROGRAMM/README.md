@@ -111,7 +111,9 @@
 |---|---|
 | ImportError / нет атрибута в from X import Y | pkg_plm, pkg_agent, smoke_plm (п.9) |
 | Синтаксис / F821 / FAIL / ❌ (strict forbidden) | ruff_f821 (strict forbidden; baseline не прячет FAIL) |
-| F401/F841/F811 (гигиена) | ruff_f821 — фон, не блокирует (кроме F841=0 в финальной валидации) |
+| F401/F841/F811 (гигиена) | ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (legacy) |
+| ARG001 (неиспользуемые аргументы, вне адаптеров/**kw) | ruff_arg001 (--full, legacy) |
+| Dead store / застрявшая old_*/new_* | ast_code_map --dead-vars --strict (advisory, вне гейтов) |
 | Живые ссылки на узлы дома (live-refs) | pkg_plm, pkg_agent, self_test |
 | Единство версии релиза и кэша витрины (version.json == ?v=V<N>) | bridge_check, ui_check |
 | pythonw_io (sys.stderr/stdout.write без guard в *_gui/*_http/*_api) | silent_home, self_test |

@@ -9,5 +9,11 @@ exclude = ["backup", "_trash_*", "data/backup", "tests/fixtures", ".pytest_cache
 select = ["F", "E722", "W605", "B", "BLE", "S"]
 ignore = ["E501", "E402", "E701", "E702", "S101", "S603", "S607"]
 
+[lint.flake8-unused-arguments]
+# **kw / *args в обёртках — интерфейсный контракт, не сигнал (327 из 370 ARG001, разведка 25.12.2026)
+ignore-variadic-names = true
+
 [lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# адаптеры реализуют контракт tool.json: def h_x(cmd, api) — параметры диктует интерфейс
+"*_api_adapter.py" = ["ARG001"]
