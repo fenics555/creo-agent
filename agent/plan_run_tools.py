@@ -24,7 +24,7 @@ R_LOG_DIR = Path(r"D:\AI\tmp\log\plans")   # папка планов и журн
 
 
 def tool_plan_build(root="", param="", limit=300, as_json=False, **kw):
-    """Построить ЕДИНЫЙ план `plan.json` из плана batch_params (без записи, без Creo).
+    r"""Построить ЕДИНЫЙ план `plan.json` из плана batch_params (без записи, без Creo).
 
     root  — папка с моделями; пусто = боевая библиотека стандартных изделий.
     param — параметры через `;`: `GROUP=std;МАССА=0.1`.
@@ -72,7 +72,7 @@ def tool_plan_run(plan_json="", approve=0, dry_run=1, **kw):
 
 
 def tool_plan_report(limit=40, **kw):
-    """Журнал шагов `plan_run`: последние строки из `log\plans\plan_run.log`."""
+    r"""Журнал шагов `plan_run`: последние строки из `log\plans\plan_run.log`."""
     try:
         import runner as R
     except Exception as e:
