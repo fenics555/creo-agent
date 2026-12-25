@@ -15,12 +15,13 @@ r"""КУЛЬТУРА ДОМА: проверка адресов файлов (24.
 import hashlib
 from _paths import AI_ROOT
 import sys
+import time
 from pathlib import Path
 
 try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 # 03.10.2026: `--root` — песочница. По умолчанию боевой дом, но проверку можно целиком
 # увести на копию: правки и «сломанные» образцы проверяются без риска для дома.
@@ -120,7 +121,11 @@ a, b = ROOT / ".clinerules", REPO / ".clinerules"
 if not (a.exists() and b.exists()):
     bad(".clinerules: нет одной из копий (%s / %s)" % (a, b))
 elif hashlib.sha256(a.read_bytes()).hexdigest() != hashlib.sha256(b.read_bytes()).hexdigest():
-    bad(".clinerules: копии в корне и в repo РАЗОШЛИСЬ — синхронизировать")
+    time.sleep(0.6)                          # 3-строчный retry против гонки автосейва git_sync
+    if hashlib.sha256(a.read_bytes()).hexdigest() != hashlib.sha256(b.read_bytes()).hexdigest():
+        bad(".clinerules: копии в корне и в repo РАЗОШЛИСЬ — синхронизировать")
+    else:
+        ok(".clinerules: копии совпали после retry (гонка git_sync)")
 else:
     ok(".clinerules: копии в корне и в repo совпадают")
 
