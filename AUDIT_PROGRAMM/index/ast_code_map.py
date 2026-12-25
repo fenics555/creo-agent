@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "check"))
-from _paths import classify_path  # noqa: E402 — единый классификатор зон
+from _paths import classify_path, AI_ROOT, TOOLS_DIR, REPO_DIR  # noqa: E402 — зоны и корни дома
 
 SKIP_DIRS = {
     ".git", "__pycache__", ".venv", "venv", "env", "node_modules",
@@ -501,6 +501,62 @@ def _pkg_dead_funcs(mods: dict) -> list[dict]:
     return dead
 
 
+_REPO_SKILLS = None
+
+
+def _repo_skill_names():
+    global _REPO_SKILLS
+    if _REPO_SKILLS is None:
+        try:
+            _REPO_SKILLS = ({p.name for p in REPO_DIR.rglob("SKILL_*.md")}
+                            if REPO_DIR.is_dir() else set())
+        except OSError:
+            _REPO_SKILLS = set()
+    return _REPO_SKILLS
+
+
+def _string_consts(tree):
+    """Строковые ast.Constant без docstring'ов."""
+    doc = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body = getattr(n, "body", None)
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                doc.add(id(body[0].value))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in doc:
+            yield n
+
+
+def _live_ref_issues(mods: dict) -> list[dict]:
+    """Живые ссылки на узлы дома: строки `AUDIT_PROGRAMM/`, `tools/`, `repo/` или
+    `SKILL_*.md` (без шаблонов `<...>`/`*`) обязаны существовать на диске (advisory WARN)."""
+    out: list[dict] = []
+    bases = (("AUDIT_PROGRAMM/", TOOLS_DIR), ("tools/", AI_ROOT), ("repo/", AI_ROOT))
+    for info in mods.values():
+        for node in _string_consts(info["tree"]):
+            s = node.value.strip()
+            if not s or "\n" in s or any(ch in s for ch in "<>*{}%"):
+                continue
+            norm = s.replace("\\", "/")
+            target = None
+            for pref, base in bases:
+                if norm.startswith(pref):
+                    target = base / norm
+                    break
+            if target is not None:
+                if not target.exists():
+                    out.append({"file": info["file"], "line": node.lineno,
+                                "literal": s, "why": "нет цели на диске"})
+                continue
+            if norm.startswith("SKILL_") and norm.endswith(".md") and "/" not in norm:
+                if norm not in _repo_skill_names():
+                    out.append({"file": info["file"], "line": node.lineno,
+                                "literal": s, "why": "SKILL не найден в repo"})
+    return out
+
+
 def analyze_package(root: Path) -> dict[str, Any]:
     """--pkg-check: атрибуты `from X import Y`, циклы импортов, модули-сироты (READ-ONLY)."""
     files = iter_py_files(root)
@@ -580,7 +636,7 @@ def analyze_package(root: Path) -> dict[str, Any]:
     return {"root": str(root), "files_scanned": len(files),
             "modules": sorted(mods), "missing_attrs": missing,
             "cycles": cycles, "orphans": orphans, "zones": zones, "errors": errors,
-            "dead_funcs": _pkg_dead_funcs(mods)}
+            "dead_funcs": _pkg_dead_funcs(mods), "live_refs": _live_ref_issues(mods)}
 
 
 def main() -> int:
@@ -714,6 +770,10 @@ def main() -> int:
                 lines.append(f"\n## Публичные функции без вызовов (dead-func, advisory) ({len(df)})")
                 for d in df:
                     lines.append(f"- {d['file']}:{d['line']}: {d['name']}()")
+            lr = res.get("live_refs") or []
+            lines.append(f"\n## WARN: живые ссылки на узлы дома не найдены (advisory) ({len(lr)})")
+            for r in lr:
+                lines.append(f"- WARN {r['file']}:{r['line']}: {r['literal']} — {r['why']}")
             z = res["zones"]
             lines.append("\n## ЗОНЫ")
             lines.append("- нет-имена: " + " ".join("%s=%d" % (k, v) for k, v in z["missing"].items()))

@@ -188,6 +188,27 @@ def build_sandbox():
     _write(SANDBOX / "skref" / "repo" / "SKILL_ref_test.md",
            "name: ref_test\ndescription: test\n\n## 1. Intro\n"
            "see §99 and SKILL_nope.md §7 and .clinerules §9.99 and placeholder §N and §X and SKILL_X.md §3\n")
+    # инвариант 1: живые ссылки на узлы дома
+    _write(SANDBOX / "pkg_liveref" / "a.py",
+           'REFS = ["AUDIT_PROGRAMM/check/ruff_check.py", "AUDIT_PROGRAMM/check/__nope__.py",\n'
+           '        "repo/__nope__.md", "SKILL_core_edit_gotchas.md",\n'
+           '        "SKILL_core_edit_gotchas_missing.md", "tools/agent/git_sync.py",\n'
+           '        "tools/__nope__/x.py", "SKILL_<name>.md"]\n')
+    # инвариант 2: версия релиза == кэш витрины
+    _write(SANDBOX / "vc_bad" / "tool.json", '{"id": "vc_bad", "class": "X"}\n')
+    _write(SANDBOX / "vc_bad" / "version.json", '{"version": "V9"}\n')
+    _write(SANDBOX / "vc_bad" / "index.html", '<script src="a.js?v=V8"></script>\n')
+    _write(SANDBOX / "vc_ok" / "tool.json", '{"id": "vc_ok", "class": "X"}\n')
+    _write(SANDBOX / "vc_ok" / "version.json", '{"version": "V9"}\n')
+    _write(SANDBOX / "vc_ok" / "index.html", '<script src="a.js?v=V9"></script>\n')
+    # инвариант 3: pythonw_io
+    _write(SANDBOX / "pyio" / "x_gui.py", "import sys\n\n\ndef f():\n    sys.stderr.write('x')\n")
+    _write(SANDBOX / "pyio" / "y_gui.py",
+           "import sys\n\n\ndef f():\n    if sys.stderr:\n        sys.stderr.write('y')\n")
+    _write(SANDBOX / "pyio" / "z_other.py", "import sys\n\n\ndef f():\n    sys.stderr.write('z')\n")
+    # инвариант 4: полнота CODE_FILES поставки
+    _write(SANDBOX / "comp" / "engine.py", "X = 1\n")
+    _write(SANDBOX / "comp" / "rogue_worker.py", "X = 1\n")
     build_log_fixtures()
 
 
@@ -382,6 +403,41 @@ def cross_checkers():
             or ".clinerules §9.99" not in out_sk):
         fail += 1
         print("  FAIL skills §ref: битые ссылки не пойманы")
+    total += 1
+    _rc, out_lr = run_out([AST, "--pkg-check", str(SANDBOX / "pkg_liveref")])
+    if ("__nope__.py" not in out_lr or "repo/__nope__.md" not in out_lr
+            or "SKILL_core_edit_gotchas_missing.md" not in out_lr
+            or "ruff_check.py" in out_lr or "git_sync.py" in out_lr
+            or "SKILL_<name>.md" in out_lr):
+        fail += 1
+        print("  FAIL live-refs: неверный резолв ссылок")
+    total += 3
+    _rc, out_vcb = run_out(["-c", _bc_code("vc_bad")])
+    if "version_cache" not in out_vcb:
+        fail += 1
+        print("  FAIL version_cache (bridge bad): не поймано")
+    _rc, out_vco = run_out(["-c", _bc_code("vc_ok")])
+    if "version_cache" in out_vco or "[]" not in out_vco:
+        fail += 1
+        print("  FAIL version_cache (bridge ok): ложное срабатывание")
+    _rc, out_vcu = run_out([C / "ui_check.py", "--version-check-dir", str(SANDBOX / "vc_bad")])
+    if _rc != 1 or "MISMATCH" not in out_vcu:
+        fail += 1
+        print("  FAIL version_cache (ui_check): rc=%d" % _rc)
+    total += 1
+    _rc, out_pio = run_out([C / "silent_home_log_check.py", str(SANDBOX / "pyio")])
+    if ("PYTHONW_IO" not in out_pio or "x_gui.py" not in out_pio
+            or "y_gui.py" in out_pio or "z_other.py" in out_pio):
+        fail += 1
+        print("  FAIL pythonw_io: неверный AST-детект guard")
+    total += 1
+    code_comp = ("import sys; sys.path.insert(0, r'%s'); import make_version_json as m; "
+                 "print(m.code_completeness_issues(r'%s'))"
+                 % (C.parent.parent / "plm_reader", SANDBOX / "comp"))
+    _rc, out_cmp = run_out(["-c", code_comp])
+    if "rogue_worker.py" not in out_cmp or "engine.py" in out_cmp:
+        fail += 1
+        print("  FAIL code completeness: не поймана полнота CODE_FILES")
     return total, fail
 
 

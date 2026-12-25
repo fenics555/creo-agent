@@ -8,8 +8,53 @@ ui\app.js, ui\index.html, ui\subprograms.html.
 Команда запуска: python dev\ui_check.py (после правок витрины).
 Изоляция: боевые пути не писались; temp — PROBA\agent8767\testtmp (самочистимый).
 """
+import json
+import re
 import sys
+from pathlib import Path
 from _paths import AGENT_DIR, PROBA_DIR
+
+
+def version_cache_issues(prog_dir):
+    """Инвариант: `version.json.version` (V<N>) == маркеры `?v=V<N>` в локальных *.html."""
+    prog = Path(prog_dir)
+    vj = prog / "version.json"
+    if not vj.is_file():
+        return []
+    try:
+        ver = str(json.loads(vj.read_text(encoding="utf-8-sig")).get("version") or "")
+    except Exception:                                # noqa: BLE001
+        return []
+    if not re.fullmatch(r"V\d+", ver):
+        return []
+    issues = []
+    for hp in sorted(prog.rglob("*.html")):
+        if any(p in ("__pycache__", "backup") or p.startswith("backup") for p in hp.parts):
+            continue
+        try:
+            t = hp.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in sorted(set(re.findall(r"\?v=(V\d+)", t))):
+            if m != ver:
+                try:
+                    rel = hp.relative_to(prog).as_posix()
+                except ValueError:
+                    rel = str(hp)
+                issues.append("version_cache: %s ?v=%s != version.json %s" % (rel, m, ver))
+    return issues
+
+
+if "--version-check-dir" in sys.argv:
+    _i = sys.argv.index("--version-check-dir")
+    if _i + 1 >= len(sys.argv):
+        print("--version-check-dir требует DIR", file=sys.stderr)
+        sys.exit(2)
+    _vc = version_cache_issues(sys.argv[_i + 1])
+    for _x in _vc:
+        print(_x)
+    print("VERSION_CACHE: " + ("OK" if not _vc else "MISMATCH (%d)" % len(_vc)))
+    sys.exit(1 if _vc else 0)
 
 PATHS = [
     (str(AGENT_DIR / "ui" / "app.js"), 'app.js'),
@@ -77,6 +122,9 @@ for _f in (UI / 'app.js', UI / 'index.html'):
 
 _idx = (UI / 'index.html').read_text(encoding='utf-8', errors='replace')
 _app = (UI / 'app.js').read_text(encoding='utf-8', errors='replace')
+for _x in version_cache_issues(AGENT_DIR):
+    print(_x)
+    bad = True
 # 23.11.2026: «вариант 2» (rail/zone/applyLayout) заменён витриной «макет B&W» (коммит d85d546,
 # раскладка v4, затем текущая чат-витрина). Опорные элементы обновлены по фактическому коду.
 for _where, _txt, _what in (('index.html', _idx, 'id="login-screen"'), ('index.html', _idx, 'id="center"'),

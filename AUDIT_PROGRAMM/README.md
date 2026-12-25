@@ -23,7 +23,7 @@
 | run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), baseline `data\gates_baseline.json` (line-agnostic: `path.py:123:` нормализуется до `path.py:`; без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
 | audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
-| bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
+| bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); http/команды из `tool.json`; инварианты: `version.json.version == ?v=V<N>` в `*.html`, class Ж — `WARN: [IDEM_TODO]` (`idem_key`+`os.replace`); **в pre-push** | `python bridge_check.py` |
 | culture_check.py | проверка адресов/культуры файлов; `reports` — `REPORT_*/DIAG_*` (CULTURE_files §1), `retention.json` — 1..365 | `python culture_check.py [--root DIR]` |
 | log_compliance.py | закон журналов/логов: retention (ключи из CULTURE §1, home_cap_mb из AST `CAP_MB`), поля/слои/уровни/секреты JSONL (home + layers, хвост через `seek`, обход всех str), `install_hooks` ядра (AST main-guard + `ENTRYPOINTS`), лог-пути класса Р под `TMP_LOG_DIR\<pid>`; AST-проверки (SUBLAYERS/CAP_MB/константы), CRITICAL на prod, WARN на dev/tests | `python log_compliance.py [--program id] [--json]` |
 | dead_settings.py | DEPRECATED-обёртка над `audit_settings` (`only_dead`); RC 1 при мёртвых | `python dead_settings.py` |
@@ -33,12 +33,12 @@
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
 | program_smoke.py | smoke всех программ класса Р: `python <engine> --help` (timeout 5 с, RC 0/1/2 без Traceback; `.bat` пропускаются); гейт `program_smoke` в `--full` | `python program_smoke.py [--root DIR]` |
 | ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup) | `python ruff_check.py [путь]` |
-| silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR | `python silent_home_log_check.py [путь] [--json]` |
+| silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR; инвариант `[WARN] [PYTHONW_IO]` — `sys.stderr/stdout.write` в `*_gui/*_http/*_api` без guard (advisory, baseline не меняет) | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat) | `python z_guard_check.py [путь]` |
 | self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2) | `python self_test_audit_programm.py` |
 | skills_check.py | регрессия шапок скиллов; **в планировщике** | `python skills_check.py` |
 | study_check.py | проверка инструмента конспекта | `python study_check.py` |
-| ui_check.py | регрессия витрины агента; единый список `DEPRECATED` | `python ui_check.py` |
+| ui_check.py | регрессия витрины агента; единый список `DEPRECATED`; инвариант `version.json.version == ?v=V<N>` в локальных `*.html` (`--version-check-dir DIR` — изолированный прогон) | `python ui_check.py` |
 | ui_probe.py | автотест витрины; баланс — `js_balance.balance_detail`; при node запускаются ОБА (расхождение = находка) | `python ui_probe.py` |
 | stop_button_check.py | проверка кнопки «СТОП» (песочница PROBA) | `python stop_button_check.py` |
 | smoke_diag.py | smoke журнала/фильтров/отчёта + маскировка секретов (`Bearer`, `password=`, `secret=`, `key=`) | `python smoke_diag.py` |
@@ -78,7 +78,7 @@
 |---|---|---|---|---|
 | navigator | поиск по индексу → деталировка → PDF | READ-ONLY | для «живого состава» | `navigator_gui.bat` / `python navigator.py find\|bom\|pdf` |
 | skills_index | семантический поиск по дому (вектор через шлюз LLM) | READ-ONLY | нет | `python skills_index.py` |
-| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`); **`--pkg-check <dir> [--strict]`** — импорты пакета: `from X import Y` без такого имени, циклы импортов (импорты уровня модуля, DFS), модули-сироты (info; `--strict` → RC1); `--dead-func` — публичные top-level функции без вызовов (advisory, с `--pkg-check`/`--graph`); RC 0/1/2 | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` · `python ast_code_map.py --pkg-check <папка> [--strict] [--dead-func]` |
+| ast_code_map | AST-карта классов/функций/сигнатур, граф Callers/Callees+I/O+SQL, реверс-чек сигнатур (`--skeleton`/`--graph`/`--diff-check`); **`--md-graph <repo>`** — граф ссылок по `.md`: References / Referenced by / скиллы-сироты (`Orphans`); **`--pkg-check <dir> [--strict]`** — импорты пакета: `from X import Y` без такого имени, циклы импортов (импорты уровня модуля, DFS), модули-сироты (info; `--strict` → RC1); `--dead-func` — публичные top-level функции без вызовов (advisory, с `--pkg-check`/`--graph`); живые ссылки на узлы дома (`AUDIT_PROGRAMM/`, `tools/`, `repo/`, `SKILL_*.md` без шаблонов) — advisory WARN; RC 0/1/2 | READ-ONLY | нет | `python ast_code_map.py --skeleton <путь>` · `python ast_code_map.py --md-graph D:\AI\repo` · `python ast_code_map.py --pkg-check <папка> [--strict] [--dead-func]` |
 
 ## ruff\ — portable линтер (READ-ONLY)
 

@@ -18,6 +18,7 @@ import ast
 import importlib.util
 from _paths import AGENT_DIR
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -166,6 +167,35 @@ def _cross_program_adapter(d, cmd, own_adapter, pid):
     return ""
 
 
+_VCACHE_RX = re.compile(r"\?v=(V\d+)")
+
+
+def _version_cache_issues(d):
+    """Инвариант: `version.json.version` (V<N>) == маркеры `?v=V<N>` в локальных *.html."""
+    vj = d / "version.json"
+    if not vj.is_file():
+        return []
+    ver = str(_read_json(vj).get("version") or "")
+    if not re.fullmatch(r"V\d+", ver):
+        return []
+    issues = []
+    for hp in sorted(d.rglob("*.html")):
+        if any(p in ("__pycache__", "backup") or p.startswith("backup") for p in hp.parts):
+            continue
+        try:
+            txt = hp.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for m in sorted(set(_VCACHE_RX.findall(txt))):
+            if m != ver:
+                try:
+                    rel = hp.relative_to(d).as_posix()
+                except ValueError:
+                    rel = str(hp)
+                issues.append("version_cache: %s ?v=%s != version.json %s" % (rel, m, ver))
+    return issues
+
+
 def _idem_issues(d, c):
     """Класс Ж: наличие `idem_key` и атомарной записи (`tmp + os.replace`) в `*_api.py`.
 
@@ -212,16 +242,17 @@ def check_program(prog_dir):
     c = _read_json(d / "tool.json")
     if not c:
         return ["нет/битый tool.json"]
+    vcache = _version_cache_issues(d)
     cls = str(c.get("class") or "").upper()
     if cls in ("Ж", "ZH", "J"):                          # класс Ж: идемпотентность (WARN: [IDEM_TODO])
-        return _idem_issues(d, c)
+        return vcache + _idem_issues(d, c)
     if cls not in ("Р", "P", "R"):
-        return []                                        # гейт только для классов Р/Ж
+        return vcache                                    # гейт только для классов Р/Ж
     cmds = c.get("commands") or []
     if not cmds:
-        return []                                        # мосты проверяем для объявленных команд
+        return vcache                                    # мосты проверяем для объявленных команд
     pid = c.get("id") or d.name
-    issues = []
+    issues = list(vcache)
     # API
     have, err = _adapter_cmds(pid, d)
     if err:

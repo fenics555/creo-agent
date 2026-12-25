@@ -109,6 +109,64 @@ def _is_critical(handler, parents):
     return False
 
 
+PYTHONW_IO_SUFFIX = ("_gui.py", "_http.py", "_api.py")
+
+
+def _is_sys_stream(node, names=("stderr", "stdout")):
+    return (isinstance(node, ast.Attribute) and node.attr in names
+            and isinstance(node.value, ast.Name) and node.value.id == "sys")
+
+
+def _io_scope(node, parents):
+    cur = parents.get(node)
+    while cur is not None and not isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
+        cur = parents.get(cur)
+    return cur
+
+
+def _has_stream_guard(scope):
+    if scope is None:
+        return False
+    for n in ast.walk(scope):
+        if isinstance(n, ast.If):
+            for sub in ast.walk(n.test):
+                if _is_sys_stream(sub):
+                    return True
+                if (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+                        and sub.func.id == "hasattr" and len(sub.args) >= 2):
+                    a1 = sub.args[1]
+                    if isinstance(a1, ast.Constant) and a1.value in ("stderr", "stdout"):
+                        return True
+    return False
+
+
+def check_pythonw_io(p: Path):
+    """Инвариант: `sys.stderr/stdout.write` в *_gui/*_http/*_api без guard (pythonw)."""
+    if not p.name.lower().endswith(PYTHONW_IO_SUFFIX):
+        return []
+    try:
+        src = p.read_text(encoding="utf-8-sig", errors="replace")
+        tree = ast.parse(src, filename=str(p))
+    except (OSError, SyntaxError):
+        return []
+    parents = {}
+    for node in ast.walk(tree):
+        for ch in ast.iter_child_nodes(node):
+            parents[ch] = node
+    hits = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        f = node.func
+        if not (isinstance(f, ast.Attribute) and f.attr == "write" and _is_sys_stream(f.value)):
+            continue
+        stream = f.value.attr
+        if _has_stream_guard(_io_scope(node, parents)):
+            continue
+        hits.append({"line": node.lineno, "stream": stream, "expr": "sys.%s.write" % stream})
+    return hits
+
+
 def check_file(p: Path):
     try:
         src = p.read_text(encoding="utf-8-sig", errors="replace")
@@ -148,16 +206,21 @@ def main(argv=None) -> int:
         print("нет .py для проверки", file=sys.stderr)
         return 2
     findings = []
+    pyio = []
     for p in files:
         for h in check_file(p):
             findings.append({"file": str(p), "line": h["line"], "except": h["type"],
                              "severity": h["severity"], "zone": classify_path(p)})
+        for h in check_pythonw_io(p):
+            pyio.append({"file": str(p), "line": h["line"], "zone": classify_path(p),
+                         "expr": h["expr"], "stream": h["stream"]})
     zones = {z: sum(1 for r in findings if r["zone"] == z) for z in ZONES}
     czones = {z: sum(1 for r in findings if r["zone"] == z and r["severity"] == "CRITICAL")
               for z in ZONES}
     if a.json:
         out = json.dumps({"target": str(target), "files": len(files),
-                          "zones": zones, "critical": czones, "findings": findings},
+                          "zones": zones, "critical": czones, "findings": findings,
+                          "pythonw_io": pyio},
                          ensure_ascii=False, indent=2)
     else:
         lines = ["%s:%d: [%s] [%s] except %s — только pass/return без лога/raise"
@@ -171,6 +234,12 @@ def main(argv=None) -> int:
                          % zones["archive"])
         lines.append("CRITICAL: prod=%d, tests=%d (понижено), archive=%d, dev=%d"
                      % (czones["prod"], czones["tests"], czones["archive"], czones["dev"]))
+        if pyio:
+            lines.append("PYTHONW_IO: %d предупреждений (advisory WARN, baseline не меняется)"
+                         % len(pyio))
+            for r in pyio:
+                lines.append("  [WARN] [PYTHONW_IO] [%s] %s (line %d): %s без guard %s"
+                             % (r["zone"], r["file"], r["line"], r["expr"], r["stream"]))
         out = "\n".join(lines)
     if a.out:
         outp = Path(a.out)
