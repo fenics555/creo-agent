@@ -52,6 +52,7 @@ class AgentApi:
         self._stop = False
         self._thread = None
         self._seq = 0
+        self._journal_errs = 0
         self._lock = threading.Lock()
         self._journal = os.path.join(self.dout, '_api_journal.log')
         # РОТОР ОТВЕТОВ: out не растёт — держим последние keep_out.
@@ -70,8 +71,13 @@ class AgentApi:
         try:
             with open(self._journal, 'a', encoding='utf-8') as fh:
                 fh.write(line + '\n')
-        except OSError:
-            pass
+        except OSError as exc:                     # журнал не может писать о себе -> stderr, однократно
+            self._journal_errs += 1
+            if self._journal_errs == 1:
+                try:
+                    sys.stderr.write('plan_run_api ERROR journal_write: %s\n' % exc)
+                except Exception:  # noqa: BLE001
+                    pass
         if self._log_fn:
             try:
                 self._log_fn(line)
@@ -192,8 +198,8 @@ class AgentApi:
             with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(res, fh, ensure_ascii=False, indent=2)
             self._replace_retry(tmp, path)
-        except OSError:
-            pass
+        except OSError as exc:                     # сбой сохранения ответа -> ERROR через журнал
+            self._log('SAVE ERROR answer %s: %s' % (name, exc), 'err')
         ok = res.get('ok')
         self._log('[API] %-14s -> %s' % (res.get('cmd'),
                   'OK' if ok else res.get('error')), 'ok' if ok else 'err')

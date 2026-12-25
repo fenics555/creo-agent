@@ -44,6 +44,7 @@ CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _FASTENER = re.compile(r"(DIN|ISO|ГОСТ|BOLT|SCREW|NUT|WASHER|БОЛТ|ГАЙК|ШАЙБ|ШПИЛЬК|ШАЙБА)", re.I)
 _SERVICE = re.compile(r"(SBORKA_MM|SBORKA_MFG|MFG_NC|MM_PART|TEMPLATE|REGEN_BACKUP|^NONE$)", re.I)
 _RUN = {"scan": None, "worker": None}
+_WRITE_ERRS = 0   # plm-6: анти-спам, однократно (http_write)
 _FACET_CACHE = {}
 _VIEWS_LOCK = threading.Lock()
 VIEWS_FILE = AGENT_DIR / "data" / "plm_views.json"
@@ -578,8 +579,8 @@ def _rebuild_fts():
             con.commit()
         finally:
             con.close()
-    except Exception:
-        pass
+    except Exception as exc:                      # plm-6: тихий сбой пересборки индекса -> core.log, ERROR
+        _home("PLM", "ERROR", "rebuild_fts", str(exc))
 
 
 def occurrences(model):
@@ -614,22 +615,33 @@ def variants(model):
     con = _con()
     try:
         rows = []
+        agg = [0, "", "WARN"]   # plm-6: агрегат (один журнал на вызов): ожидаемое(no such table)->WARN, сбой->ERROR
         try:
             rows += [dict(r) for r in con.execute(
                 "SELECT generic, instance, params, source, 'family' AS via FROM family "
                 "WHERE generic=? COLLATE NOCASE OR instance=? COLLATE NOCASE LIMIT 500",
                 (model, model)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:              # plm-6: тихий пропуск -> журнал (агрегат)
+            agg[0] += 1
+            if "no such table" not in str(exc):
+                agg[2] = "ERROR"
+            if not agg[1]:
+                agg[1] = "family: %s" % exc
         try:
             rows += [dict(r) for r in con.execute(
                 "SELECT parent AS generic, child AS instance, '' AS params, source, 'links' AS via "
                 "FROM links WHERE source='family' AND (parent=? COLLATE NOCASE OR child=? COLLATE NOCASE) "
                 "LIMIT 500", (model, model)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:              # plm-6: тихий пропуск -> журнал (агрегат)
+            agg[0] += 1
+            if "no such table" not in str(exc):
+                agg[2] = "ERROR"
+            if not agg[1]:
+                agg[1] = "links: %s" % exc
         for r in rows:
             r["params"] = r.get("params") or "—"
+        if agg[0]:
+            _home("PLM", agg[2], "variants", "misses=%d %s" % (agg[0], agg[1]), model=model)
         return {"ok": True, "model": model, "items": rows, "total": len(rows)}
     finally:
         con.close()
@@ -640,30 +652,45 @@ def revisions(model):
     con = _con()
     try:
         rows = []
+        agg = [0, "", "WARN"]   # plm-6: агрегат (один журнал на вызов): ожидаемое(no such table)->WARN, сбой->ERROR
         try:
             rows += [{"kind": "changes", "date": r[4] or "", "who": r[3] or "",
                       "rev": r[1] or "", "detail": (r[2] or "") + ": " + (r[0] or "")}
                      for r in con.execute(
                          "SELECT item, rev, kind, who, ts FROM changes WHERE item=? COLLATE NOCASE "
                          "ORDER BY ts DESC LIMIT 300", (model,)).fetchall()]
-        except sqlite3.Error:
-            pass
+        except sqlite3.Error as exc:              # plm-6: тихий пропуск -> журнал (агрегат)
+            agg[0] += 1
+            if "no such table" not in str(exc):
+                agg[2] = "ERROR"
+            if not agg[1]:
+                agg[1] = "changes: %s" % exc
         try:
             rows += [{"kind": "history", "date": r[1] or "", "who": (r[2] or "") + " / " + (r[3] or ""),
                       "rev": r[4] or "", "detail": r[5] or ""}
                      for r in con.execute(
-                         "SELECT model, ts, user, computer, rev, action FROM history "
-                         "WHERE model=? COLLATE NOCASE ORDER BY ts DESC LIMIT 300", (model,)).fetchall()]
-        except sqlite3.Error:
-            pass
+                          "SELECT model, ts, user, computer, rev, action FROM history "
+                          "WHERE model=? COLLATE NOCASE ORDER BY ts DESC LIMIT 300", (model,)).fetchall()]
+        except sqlite3.Error as exc:              # plm-6: тихий пропуск -> журнал (агрегат)
+            agg[0] += 1
+            if "no such table" not in str(exc):
+                agg[2] = "ERROR"
+            if not agg[1]:
+                agg[1] = "history: %s" % exc
         try:
             rows += [{"kind": "arch", "date": r[1] or "", "who": "архив", "rev": "",
                       "detail": (r[2] or "") + ": " + (r[3] or "") + " → " + (r[4] or "")}
                      for r in con.execute(
-                         "SELECT model, arch_date, dim, old_val, new_val FROM arch_dim_ch "
-                         "WHERE model=? COLLATE NOCASE ORDER BY arch_date DESC LIMIT 300", (model,)).fetchall()]
-        except sqlite3.Error:
-            pass
+                          "SELECT model, arch_date, dim, old_val, new_val FROM arch_dim_ch "
+                          "WHERE model=? COLLATE NOCASE ORDER BY arch_date DESC LIMIT 300", (model,)).fetchall()]
+        except sqlite3.Error as exc:              # plm-6: тихий пропуск -> журнал (агрегат)
+            agg[0] += 1
+            if "no such table" not in str(exc):
+                agg[2] = "ERROR"
+            if not agg[1]:
+                agg[1] = "arch_dim_ch: %s" % exc
+        if agg[0]:
+            _home("PLM", agg[2], "revisions", "misses=%d %s" % (agg[0], agg[1]), model=model)
         rows.sort(key=lambda x: x.get("date") or "", reverse=True)
         return {"ok": True, "model": model, "items": rows[:500], "total": len(rows)}
     finally:
@@ -1045,6 +1072,7 @@ def _proxy(handler, path, qs=None, body=None, method="GET"):
     passthrough с сохранением `Content-Disposition`. Если 8767 не отвечает — False,
     и вызывающий обработчик идёт по-старому (локальный путь или 404 реестра).
     """
+    global _WRITE_ERRS  # plm-6: анти-спам, однократно
     try:
         q = urllib.parse.urlencode({k: (v[0] if isinstance(v, list) else v) for k, v in (qs or {}).items()})
         url = PREVIEW_HTTP + path + (("?" + q) if q else "")
@@ -1075,8 +1103,11 @@ def _proxy(handler, path, qs=None, body=None, method="GET"):
     handler.end_headers()
     try:
         handler.wfile.write(raw)
-    except Exception:
-        pass
+    except Exception as exc:                      # plm-6: обрыв клиента — ожидаемо (WARN), прочий сбой — ERROR; однократно
+        _WRITE_ERRS += 1
+        if _WRITE_ERRS == 1:
+            lvl = "WARN" if isinstance(exc, (BrokenPipeError, ConnectionResetError)) else "ERROR"
+            _home("BRIDGE", lvl, "http_write", str(exc))
     return True
 
 

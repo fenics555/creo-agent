@@ -11,10 +11,10 @@ except Exception:
     _hl = None
 
 
-def _warn(ev, e):
+def _warn(ev, e, level="WARN"):
     if _hl is not None:
         try:
-            _hl.emit("SYS", "WARN", "purge_versions", ev, str(e), err_kind="RUNTIME")
+            _hl.emit("SYS", level, "purge_versions", ev, str(e), err_kind="RUNTIME")
         except Exception:
             pass
 
@@ -189,13 +189,16 @@ def main():
 
     # Журнал прогона: до 02.10.2026 его не было вовсе (только last_purge.json).
     _run_log = ld / ("run_%s.txt" % datetime.datetime.now().strftime("%Y-%m-%d_%H%M%S"))
+    say_errs = [0]  # plm-6: анти-спам, однократно
     def _say(s):
         print(s)
         try:
             with open(_run_log, "a", encoding="utf-8") as f:
                 f.write("%s %s\n" % (datetime.datetime.now().strftime("%H:%M:%S"), s))
-        except Exception:
-            pass
+        except Exception as e:                     # журнал о самом себе -> core.log (фактический механизм), ERROR, однократно
+            say_errs[0] += 1
+            if say_errs[0] == 1:
+                _warn("run_log_write", e, "ERROR")
 
     try:
         if a.execute:
