@@ -8,6 +8,9 @@
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
+import core
+
+_GUARD_ERRS = 0
 
 ROUTER_BASE = "http://127.0.0.1:11510"
 PREFIX = "/router"
@@ -70,6 +73,12 @@ def handle(handler, raw_path, method, body=None):
     handler.end_headers()
     try:
         handler.wfile.write(raw)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        global _GUARD_ERRS
+        _GUARD_ERRS += 1
+        if _GUARD_ERRS == 1:  # анти-спам: однократно
+            if isinstance(e, ConnectionError):  # клиент закрыт — ожидаемо
+                core.log("WARN router_proxy: вывод клиенту прерван — соединение закрыто")
+            else:
+                core.log("ERROR router_proxy: вывод клиенту не удался: %s" % e)
     return True

@@ -20,6 +20,9 @@ import threading
 import time
 
 from web import auth
+import core
+
+_GUARD_ERRS = 0
 
 # Палитра потоков Реки — из отчёта Этапа 1 (plm_toolwin.py:3721–3722).
 RIVER_PALETTE = ["#5b8db8", "#6fbf7c", "#e8a33d", "#b07cd1", "#c47a3a",
@@ -395,8 +398,14 @@ def _stream(handler, qs):
             handler.wfile.flush()
             frames += 1
             time.sleep(1.5)
-    except Exception:
-        pass
+    except Exception as e:
+        global _GUARD_ERRS
+        _GUARD_ERRS += 1
+        if _GUARD_ERRS == 1:  # анти-спам: однократно
+            if isinstance(e, ConnectionError):  # клиент закрыт — ожидаемо
+                core.log("WARN river SSE: вывод клиенту прерван — соединение закрыто")
+            else:
+                core.log("ERROR river SSE: сбор или вывод не удался: %s" % e)
     return True
 
 
