@@ -45,6 +45,8 @@ GATES = [
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "culture_check", "argv": [str(CHECK_DIR / "culture_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    {"id": "log_compliance", "argv": [str(CHECK_DIR / "log_compliance.py")], "fast": True,
+     "full": True, "programs": None, "kind": "legacy", "timeout": 300},
     {"id": "skills_check", "argv": [str(CHECK_DIR / "skills_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "self_test", "argv": [str(CHECK_DIR / "self_test_audit_programm.py")], "fast": True,
@@ -74,6 +76,7 @@ CANARIES = {
     "ruff_f821": ("AUDIT_PROGRAMM/check/ruff_check.py", "ruff.toml"),
     "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
     "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
+    "log_compliance": ("AUDIT_PROGRAMM/check/log_compliance.py", "install_hooks"),
     "skills_check": ("AUDIT_PROGRAMM/check/skills_check.py", "baseline"),
     "self_test": ("AUDIT_PROGRAMM/check/self_test_audit_programm.py", "pkg_ok"),
     "pkg_plm": ("plm_reader/plm_queries.py", "def "),
@@ -100,6 +103,7 @@ DEFFECTS = {
     "Тихий except (CRITICAL/MINOR)": ("silent_home, self_test"),
     "Гейт мёртв (путь/канарейка)": ("canaries (run_all_gates)"),
     "Культура файлов / retention": ("culture_check"),
+    "Журнал/логи: поля, слои, секреты, install_hooks": ("log_compliance"),
     "Витрина/JS-баланс": ("ui_check, ui_probe"),
 }
 

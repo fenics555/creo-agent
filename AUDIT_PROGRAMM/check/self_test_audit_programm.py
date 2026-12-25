@@ -75,6 +75,24 @@ def build_sandbox():
     _write(SANDBOX / "pkg_cycle" / "b.py", "import a\n")
     _write(SANDBOX / "pkg_orphan" / "solo.py", "ONLY = 1\n")
     (SANDBOX / "gates_empty").mkdir(parents=True, exist_ok=True)
+    build_log_fixtures()
+
+
+RET_OK = '{"urn": 14, "root": 14, "reports": 28, "agent": 56, "home": 5}\n'
+LOG_OK = ('{"ts": "2026-01-01T00:00:00", "layer": "SYS", "level": "INFO", '
+          '"program": "x", "event": "e", "msg": "m", "err_kind": "OK", '
+          '"run_id": "r", "pid": 1, "host": "h"}\n')
+LOG_SECRET = LOG_OK.replace('"msg": "m"', '"msg": "token=secret123abc"')
+LOG_BADLAYER = LOG_OK.replace('"layer": "SYS"', '"layer": "FOO"')
+
+
+def build_log_fixtures():
+    """Изолированные корни логов для mutation-тестов log_compliance (--log-dir)."""
+    for name, row in (("log_ok", LOG_OK), ("log_secret", LOG_SECRET),
+                      ("log_badlayer", LOG_BADLAYER)):
+        root = SANDBOX / name
+        _write(root / "retention.json", RET_OK)
+        _write(root / "home" / "2026-01-01.jsonl", row)
 
 
 def run(argv):
@@ -211,6 +229,9 @@ def main() -> int:
         ("skills smoke",  C / "skills_check.py", [], 0),
         ("culture smoke", C / "culture_check.py", [], 0),
         ("bridge smoke",  C / "bridge_check.py", [], 0),
+        ("log clean",     C / "log_compliance.py", ["--log-dir", str(sb / "log_ok")], 0),
+        ("log secret",    C / "log_compliance.py", ["--log-dir", str(sb / "log_secret")], 1),
+        ("log badlayer",  C / "log_compliance.py", ["--log-dir", str(sb / "log_badlayer")], 1),
     ]
 
     rows = []

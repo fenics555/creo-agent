@@ -25,6 +25,7 @@
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
 | culture_check.py | проверка адресов/культуры файлов; `reports` — `REPORT_*/DIAG_*` (CULTURE_files §1), `retention.json` — 1..365 | `python culture_check.py [--root DIR]` |
+| log_compliance.py | закон журналов/логов: retention (ключи из CULTURE §1, home_cap_mb), поля/слои/уровни/секреты JSONL (home + layers), `install_hooks` ядра из SKILL §2, лог-пути класса Р; CRITICAL на prod, WARN на dev/tests | `python log_compliance.py [--program id] [--json]` |
 | dead_settings.py | DEPRECATED-обёртка над `audit_settings` (`only_dead`); RC 1 при мёртвых | `python dead_settings.py` |
 | design_check.py | проверка дизайна окон дома | `python design_check.py` |
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
@@ -115,6 +116,7 @@
 | Тихий except (CRITICAL/MINOR) | silent_home, self_test |
 | Гейт мёртв (путь/канарейка) | canaries (run_all_gates) |
 | Культура файлов / retention | culture_check |
+| Журнал/логи: поля, слои, секреты, install_hooks | log_compliance |
 | Витрина/JS-баланс | ui_check, ui_probe |
 <!-- GATES_MATRIX:END -->
 
