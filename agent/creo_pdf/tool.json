@@ -83,5 +83,202 @@
  ],
  "approval": false,
  "ui": "ui_common",
- "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить."
+ "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить.",
+ "api_adapter": "creo_pdf_api_adapter.py",
+ "commands": [
+  {
+   "name": "db_backup",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "execute",
+   "summary": "запуск штатного bat (write, нужен apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "timeout": {
+      "type": "integer"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы через env.find_logs_dir()",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "preview",
+   "summary": "read: что исполняет движок",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки settings/settings.json",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "запись настроек — честный отказ",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_spec",
+   "summary": "объявленный path settings/settings.json",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: bat, настройки (пустые), logs_dir",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "schema",
+   "summary": "контракт команд (JSON Schema)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ]
 }

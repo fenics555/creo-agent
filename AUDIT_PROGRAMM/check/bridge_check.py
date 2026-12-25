@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 r"""bridge_check.py — release-гейт «Закон Четырёх Мостов» (Закон №7).
 
-Проверяет для программ класса «Р», объявивших `commands` в `tool.json`:
+Проверяет для программ классов «Р» и «Ж», объявивших `commands` в `tool.json`:
   • файловый API: `*_api_adapter.py` импортируется, `build_api()` реально содержит
     хендлер для КАЖДОЙ команды из `commands`;
   • CLI-вход: файл движка (`engine`) существует;
@@ -9,7 +9,8 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
   • README: существует и упоминает API/команды;
   • HTTP: если в `tool.json` объявлено поле `http` (`{"file": ..., "marker": ...}`) —
     указанный файл существует и содержит маркер.
-  • Класс Ж: `idem_key` и атомарная запись (`tmp + os.replace`) в `*_api.py` (advisory WARN: [IDEM_TODO]);
+  • Класс Ж: сверка `commands` (объекты `{name,...}`) ↔ `schema()` по именам — parity как у Р;
+    затем `idem_key` и атомарная запись (`tmp + os.replace`) в `*_api.py` (advisory WARN: [IDEM_TODO]);
     операции с картой `self._idem` вне `with self._lock:` (advisory WARN: [IDEM_LOCK], RC=0).
 
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
@@ -42,6 +43,23 @@ def _read_json(p):
         return json.loads(Path(p).read_text(encoding="utf-8-sig"))
     except Exception:                                    # noqa: BLE001
         return {}
+
+
+def _norm_name(c):
+    """Имя команды из записи tool.json или schema(): dict → name/cmd, иначе str(c)."""
+    if isinstance(c, dict):
+        return str(c.get("name") or c.get("cmd") or "")
+    return str(c)
+
+
+def _cmd_names(cmds):
+    """Множество имён команд tool.json: объекты commands → name/cmd, строки как есть; прочее — пропустить."""
+    names = set()
+    for c in cmds or []:
+        n = _norm_name(c)
+        if n:
+            names.add(n)
+    return names
 
 
 def _adapter_file(pid, d):
@@ -84,7 +102,7 @@ def _adapter_cmds(pid, d):
             except Exception as e:                        # noqa: BLE001
                 return None, "адаптер не импортируется: schema() не JSON: %s" % e
             try:
-                return {c["cmd"] for c in data}, None
+                return {_norm_name(c) for c in data}, None
             except Exception as e:                        # noqa: BLE001
                 return None, "адаптер не импортируется: schema() не cmd-записи: %s" % e
         if line.startswith("@@ERR@@"):
@@ -359,34 +377,16 @@ def _idem_issues(d, c):
     return issues
 
 
-def check_program(prog_dir):
-    """Вернуть список проблем для одной программы (пусто = все мосты на месте)."""
-    d = Path(prog_dir)
-    c = _read_json(d / "tool.json")
-    if not c:
-        return ["нет/битый tool.json"]
-    vcache = _version_cache_issues(d)
-    cls = str(c.get("class") or "").upper()
-    if cls in ("Ж", "ZH", "J"):                          # класс Ж: идемпотентность (WARN: [IDEM_TODO])
-        return vcache + _idem_issues(d, c)
-    if cls not in ("Р", "P", "R"):
-        return vcache                                    # гейт только для классов Р/Ж
-    cmds = c.get("commands") or []
-    if not cmds:
-        return vcache                                    # мосты проверяем для объявленных команд
-    pid = c.get("id") or d.name
-    issues = list(vcache)
-    # API
+def _parity_issues(d, pid, declared):
+    """Сверка tool.json commands ↔ build_api().schema() по множеству имён команд."""
     have, err = _adapter_cmds(pid, d)
     if err:
-        issues.append(err)
-    else:
-        missing = [x for x in cmds if x not in have and x.lower() not in ("schema", "ping")]
-        if missing:
-            issues.append("API: нет хендлеров для %s" % ", ".join(missing))
-    # schema_parity: команды из schema(), которых нет в tool.json commands
-    if not err and have:
-        declared = {str(x) for x in cmds}
+        return [err]
+    issues = []
+    missing = sorted(x for x in declared if x not in have and x.lower() not in ("schema", "ping"))
+    if missing:
+        issues.append("API: нет хендлеров для %s" % ", ".join(missing))
+    if have:
         own = _adapter_file(pid, d)
         for cmd in sorted(set(have) - declared - {"schema", "ping"}):
             hit = "" if cmd in _GENERIC_CMDS else _cross_program_adapter(d, cmd, own, pid)
@@ -396,6 +396,32 @@ def check_program(prog_dir):
             else:
                 issues.append("WARN: schema_parity '%s' есть в schema(), нет в tool.json "
                               "(внутренняя)" % cmd)
+    return issues
+
+
+def check_program(prog_dir):
+    """Вернуть список проблем для одной программы (пусто = все мосты на месте)."""
+    d = Path(prog_dir)
+    c = _read_json(d / "tool.json")
+    if not c:
+        return ["нет/битый tool.json"]
+    vcache = _version_cache_issues(d)
+    cls = str(c.get("class") or "").upper()
+    cmds = c.get("commands") or []
+    pid = c.get("id") or d.name
+    if cls in ("Ж", "ZH", "J"):                          # класс Ж: parity + идемпотентность (WARN)
+        issues = list(vcache)
+        if cmds:
+            issues.extend(_parity_issues(d, pid, _cmd_names(cmds)))
+        issues.extend(_idem_issues(d, c))
+        return issues
+    if cls not in ("Р", "P", "R"):
+        return vcache                                    # гейт только для классов Р/Ж
+    if not cmds:
+        return vcache                                    # мосты проверяем для объявленных команд
+    issues = list(vcache)
+    # API + schema_parity по именам (commands могут быть объектами)
+    issues.extend(_parity_issues(d, pid, _cmd_names(cmds)))
     # CLI
     eng = c.get("engine")
     if not eng or not (d / eng).is_file():
@@ -570,7 +596,7 @@ def main(argv=None):
                 print("  ❌ %s: %s" % (pid, x))
         return 1
     n_warn = sum(len(v) for v in warn_map.values())
-    print("bridge_check: все программы класса Р с commands — мосты на месте"
+    print("bridge_check: все программы классов Р/Ж с commands — мосты на месте"
           + ("" if not n_warn else " (WARN: %d)" % n_warn))
     return 0
 

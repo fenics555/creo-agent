@@ -10,20 +10,251 @@
  "gui": "gui.py",
  "gui_bat": "batch_params_gui.bat",
  "readme": "README.md",
- "cli": ["--param ИМЯ=ЗНАЧЕНИЕ", "--approve", "--dry_run"],
- "inputs": [
-   {"name": "root", "type": "path",
-    "default": "Z:\\PTC\\CREO-START\\Libraries\\Библиотека_стандартных_изделий",
-    "desc": "папка с моделями для плана"},
-   {"name": "param", "type": "string", "default": "GROUP=std",
-    "desc": "параметры через «;»: ИМЯ=ЗНАЧЕНИЕ"}
+ "cli": [
+  "--param ИМЯ=ЗНАЧЕНИЕ",
+  "--approve",
+  "--dry_run"
  ],
- "outputs": {"plan": "PLAN_batch_params_*.md", "report": "REPORT_batch_params_apply_*.md",
-             "log": "batch_params_*.json"},
+ "inputs": [
+  {
+   "name": "root",
+   "type": "path",
+   "default": "Z:\\PTC\\CREO-START\\Libraries\\Библиотека_стандартных_изделий",
+   "desc": "папка с моделями для плана"
+  },
+  {
+   "name": "param",
+   "type": "string",
+   "default": "GROUP=std",
+   "desc": "параметры через «;»: ИМЯ=ЗНАЧЕНИЕ"
+  }
+ ],
+ "outputs": {
+  "plan": "PLAN_batch_params_*.md",
+  "report": "REPORT_batch_params_apply_*.md",
+  "log": "batch_params_*.json"
+ },
  "settings": "settings/settings.json",
- "deps": ["../plm_reader/creo_read", "creo_ops_tools", "ui_common"],
+ "deps": [
+  "../plm_reader/creo_read",
+  "creo_ops_tools",
+  "ui_common"
+ ],
  "approval": true,
  "ui": "ui_common",
- "rc": {"0": "применено или проба", "1": "часть шагов не вышла", "2": "нет CREOSON или нечего делать", "3": "нет согласия"},
- "notes": "Класс Ж. План строится БЕЗ Creo (чтение файлов). Запись - только с approve, на копии, через доказанный set_param. При мёртвом CREOSON - честный отказ RC 2, а не «успех»."
+ "rc": {
+  "0": "применено или проба",
+  "1": "часть шагов не вышла",
+  "2": "нет CREOSON или нечего делать",
+  "3": "нет согласия"
+ },
+ "notes": "Класс Ж. План строится БЕЗ Creo (чтение файлов). Запись - только с approve, на копии, через доказанный set_param. При мёртвом CREOSON - честный отказ RC 2, а не «успех».",
+ "api_adapter": "batch_params_api_adapter.py",
+ "commands": [
+  {
+   "name": "apply",
+   "summary": "применить план (WRITE: нужен apply; требует CREOSON/Creo)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "params": {
+      "type": "string"
+     },
+     "root": {
+      "type": "string"
+     },
+     "dry_run": {
+      "type": "boolean"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_backup",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки журнала",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "plan",
+   "summary": "план правки параметров (read-only, без Creo)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "root": {
+      "type": "string"
+     },
+     "params": {
+      "type": "array"
+     },
+     "only": {
+      "type": "array"
+     },
+     "save": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки batch_params",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: root",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "schema",
+   "summary": "контракт команд (JSON Schema)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ]
 }

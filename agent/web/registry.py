@@ -417,6 +417,21 @@ def handle_get(handler, p):
     return auth.json_response(handler, {"error": "нет в реестре"}, 404)
 
 
+def _cmd_names(cmds):
+    """Имена команд из контракта tool.json (commands): объект → name/cmd, строка → сама, прочее — пропустить."""
+    out = []
+    for c in cmds or []:
+        if isinstance(c, dict):
+            n = c.get("name") or c.get("cmd")
+        elif isinstance(c, str):
+            n = c
+        else:
+            continue
+        if n:
+            out.append(str(n))
+    return out
+
+
 def handle_post(handler, p, body):
     # UR-012 (frame_reference.cli): обязательная проверка body is not None.
     if body is None:
@@ -438,7 +453,7 @@ def handle_post(handler, p, body):
         if not os.path.isdir(api_in):
             return auth.json_response(handler, {"id": pid, "error": "каркас api\\ не объявлен — run/apply не принимается"}, 400)
         # Н18: имя команды — фактическая из контракта tool.json (commands), без зашитого "run".
-        cmds = [str(c) for c in ((d or {}).get("commands") or [])]
+        cmds = _cmd_names((d or {}).get("commands"))
         name = sub
         if cmds and sub not in cmds:
             name = "execute" if "execute" in cmds else ("apply" if "apply" in cmds else sub)

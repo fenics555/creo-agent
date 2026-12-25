@@ -11,6 +11,7 @@
 Переносимость: все пути — ОТНОСИТЕЛЬНО ЭТОГО ФАЙЛА (папка api\\ рядом с программой);
 жёстких дисков нет (паспорт класса Р: миграция на другой ПК).
 """
+import hashlib
 import json
 import os
 import sys
@@ -54,8 +55,9 @@ class AgentApi:
         self._seq = 0
         self._journal_errs = 0
         self._lock = threading.Lock()
-        self._idem = {}
-        self.idem_ttl = 60.0
+        with self._lock:
+            self._idem = {}
+        self.idem_ttl = 86400.0
         self._journal = os.path.join(self.dout, '_api_journal.log')
         # РОТОР ОТВЕТОВ: out не растёт — держим последние keep_out.
         self.keep_out = int(keep_out) if keep_out else 200
@@ -92,11 +94,36 @@ class AgentApi:
                                 'meta': meta or {}}
         return self
 
+    def _json_type(self, hint):
+        """Type-hint из meta -> JSON Schema type; не распознал -> string."""
+        h = str(hint or '').lower()
+        for kw, t in (('число', 'integer'), ('int', 'integer'),
+                      ('number', 'number'), ('float', 'number'),
+                      ('bool', 'boolean'), ('true', 'boolean'), ('false', 'boolean'),
+                      ('список', 'array'), ('array', 'array'), ('list', 'array'),
+                      ('объект', 'object'), ('object', 'object'), ('dict', 'object'),
+                      ('план', 'object')):
+            if kw in h:
+                return t
+        return 'string'
+
+    def _json_params(self, meta):
+        """JSON Schema из строковых подсказок meta (additionalProperties=false)."""
+        props = {k: {'type': self._json_type(v)} for k, v in (meta or {}).items()}
+        return {'type': 'object', 'properties': props, 'additionalProperties': False}
+
     def schema(self):
-        """Самодокумент: список команд с параметрами и признаком write."""
-        return [{'cmd': c, 'doc': self._cmds[c]['doc'],
-                 'write': not self._cmds[c]['read'], 'params': self._cmds[c]['meta']}
-                for c in sorted(self._cmds)]
+        """Самодокумент — ЕДИНЫЙ машиночитаемый источник (ЭТАЛОН V3 §2):
+        name/summary/write/params (JSON Schema). Ключи cmd/doc/meta сохранены
+        для прежних потребителей; tool.json и гейт строятся из schema()."""
+        out = []
+        for c in sorted(self._cmds):
+            e = self._cmds[c]
+            out.append({'cmd': c, 'name': c, 'doc': e['doc'], 'summary': e['doc'],
+                        'write': not e['read'],
+                        'params': self._json_params(e['meta']),
+                        'meta': e['meta']})
+        return out
 
     # ---------------- поток ----------------
     def start(self):
@@ -172,16 +199,23 @@ class AgentApi:
             return {'ok': True, 'cmd': act, 'name': self.name,
                     'version': self.version, 'alive': True}
         idem_key = cmd.get('idem_key') if isinstance(cmd, dict) else None
-        if idem_key:
-            hit = self._idem_lookup(idem_key)
-            if hit is not None:
-                return hit
         spec = self._cmds.get(act)
         if spec is None:
             return {'ok': False, 'cmd': act, 'error': 'неизвестная команда: %s' % act}
         if not spec['read'] and not bool(cmd.get('apply')):
             return {'ok': False, 'cmd': act, 'dry_run': True,
                     'error': 'write-команда: нужен флаг "apply": true'}
+        if idem_key:
+            state, cached = self._idem_begin(idem_key, cmd)
+            if state == 'hit':
+                replay = dict(cached or {})
+                replay['idempotent_replay'] = True
+                return replay
+            if state == 'failed':
+                return {'ok': False, 'cmd': act, 'error': cached,
+                        'code': 1003, 'idempotent_replay': True}
+            if state == 1003:
+                return {'ok': False, 'cmd': act, 'error': cached, 'code': 1003}
         try:
             res = spec['fn'](cmd, self)
             if not isinstance(res, dict):
@@ -189,11 +223,16 @@ class AgentApi:
             res.setdefault('ok', True)
             res.setdefault('cmd', act)
             if idem_key:
-                self._idem_store(idem_key, res)
+                self._idem_finish(idem_key, ok=True, result=res)
             return res
         except CommandError as exc:
+            if idem_key:
+                self._idem_finish(idem_key, ok=False, error=str(exc))
             return {'ok': False, 'cmd': act, 'error': str(exc), 'code': exc.code}
         except Exception as exc:  # noqa: BLE001
+            if idem_key:
+                self._idem_finish(idem_key, ok=False,
+                                  error='%s: %s' % (type(exc).__name__, exc))
             self._log('EXEC ERR %s: %s' % (act, exc), 'err')
             return {'ok': False, 'cmd': act,
                     'error': '%s: %s' % (type(exc).__name__, exc),
@@ -263,22 +302,55 @@ class AgentApi:
         return False, last
 
     # ---------------- удобство (клиент) ----------------
-    def _idem_lookup(self, idem_key):
-        """Класс Ж: повтор с тем же idem_key в пределах TTL (60 с) отдаёт кэш прошлого
-        успешного ответа без повторного исполнения (идемпотентность)."""
-        now = time.time()
-        for k in [k for k, v in self._idem.items() if now - v[0] >= self.idem_ttl]:
-            self._idem.pop(k, None)
-        ent = self._idem.get(idem_key)
-        if ent and now - ent[0] < self.idem_ttl:
-            cached = dict(ent[1])
-            cached['idempotent_replay'] = True
-            return cached
-        return None
+    @staticmethod
+    def _params_hash(params):
+        """sha256 нормализованных params (sort_keys, без idem_key) — сверка повтора по ключу."""
+        body = {k: v for k, v in (params or {}).items() if k != 'idem_key'}
+        raw = json.dumps(body, sort_keys=True, default=str)
+        return hashlib.sha256(raw.encode('utf-8')).hexdigest()
 
-    def _idem_store(self, idem_key, result):
-        """Запомнить успешный ответ под ключом идемпотентности (TTL 60 с)."""
-        self._idem[idem_key] = (time.time(), dict(result))
+    def _idem_begin(self, idem_key, params):
+        """Класс Ж (эталон V3 §5): узнать повтор или пометить in_flight — под self._lock.
+
+        Возвращает (state, payload):
+          (None, None)      — записи нет, помечено in_flight -> исполняем;
+          (1003, сообщение) — in_flight конфликт или params mismatch;
+          ('hit', result)   — done -> вернуть сохранённый ответ, не исполнять;
+          ('failed', error) — вернуть сохранённую ошибку, не исполнять молча.
+        Просроченные (age > idem_ttl) удаляются здесь же, под тем же Lock."""
+        h = self._params_hash(params)
+        now = time.time()
+        with self._lock:
+            stale = [k for k, v in self._idem.items()
+                     if now - v.get('start', now) > self.idem_ttl]
+            for k in stale:
+                self._idem.pop(k, None)
+            ent = self._idem.get(idem_key)
+            if ent is None:
+                self._idem[idem_key] = {'state': 'in_flight', 'params_hash': h,
+                                        'result': None, 'error': None,
+                                        'start': now, 'end': None}
+                return (None, None)
+            if ent.get('params_hash') != h:
+                return (1003, 'idem params mismatch')
+            state = ent.get('state')
+            if state == 'in_flight':
+                return (1003, 'idem in-flight conflict')
+            if state == 'done':
+                return ('hit', ent.get('result'))
+            return ('failed', ent.get('error'))
+
+    def _idem_finish(self, idem_key, ok, result=None, error=None):
+        """Закрыть запись идемпотентности: in_flight -> done | failed, под self._lock."""
+        now = time.time()
+        with self._lock:
+            ent = self._idem.get(idem_key)
+            if ent is None:
+                return
+            ent['state'] = 'done' if ok else 'failed'
+            ent['result'] = dict(result) if isinstance(result, dict) else result
+            ent['error'] = None if ok else str(error)
+            ent['end'] = now
 
     def send(self, cmd, **params):
         """Положить команду в in с монотонным именем. Возвращает имя файла."""

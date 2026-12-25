@@ -15,7 +15,6 @@
 ПРАВИЛА ДОМА (SKILL_api.md): пути от __file__; write только с apply; Creo нужен ТОЛЬКО для run.
 """
 import importlib.util
-import json
 import os
 import sys
 
