@@ -5,9 +5,10 @@ r"""log_compliance.py — гейт соответствия журналов/л�
   * A1-A3 — `retention.json`: utf-8-sig, разрешённые ключи (парсятся из
     `CORE\CULTURE_files.md` §1, неизвестный -> WARN), опциональный `home_cap_mb`
     50..5000 (дефолт = CAP_MB из `home_log.py` через AST) и сумма журнала home <= cap;
-  * B1-B6 — хвост (200 строк) последнего журнала `home\*.jsonl` (схема home_log:
-    10 обязательных полей) и `*\layers\*.jsonl` (схема plm_logger): JSON, поля,
-    layer/level в наборах, err_kind, отсутствие утечек секретов (обход ВСЕХ строк);
+  * B1-B6 — хвост (не более 200 строк и 256 КБ) последнего журнала `home\*.jsonl`
+    (схема home_log, наборы из home_log.py) и `*\layers\*.jsonl` (схема plm_logger,
+    наборы LEVELS/_ERR_KINDS/SUBLAYERS из plm_logger.py, фолбэк — дефолты): JSON,
+    поля, layer/level/err_kind, отсутствие утечек секретов в этих строках;
   * E1-E3 — ядро журнала: designated точки входа (AST main-guard + `ENTRYPOINTS`)
     обязаны звать `install_hooks()`; константы `home_log.py` = §1 скилла;
     двухканальность plm_reader (autonomous `engine.log` НЕ ругаем);
@@ -31,7 +32,7 @@ import sys
 
 from pathlib import Path
 
-from _paths import (AGENT_DIR, AI_ROOT, REPO_DIR, TMP_LOG_DIR,
+from _paths import (AGENT_DIR, AI_ROOT, DEF_SUBL, PLM_DIR, REPO_DIR, TMP_LOG_DIR,
                     classify_path, SECRET_RX, get_subl_rx)
 
 try:                                             # консоль Windows роняет вывод с эмодзи
@@ -127,6 +128,26 @@ def _home_log_consts():
             _as_set(got.get("ERR_KINDS"), DEF_ERR))
 
 
+def _plm_logger_consts():
+    """Наборы слоёв из plm_logger.py (LEVELS/_ERR_KINDS/SUBLAYERS), фолбэк — дефолты."""
+    got = _literal_sets(PLM_DIR / "plm_logger.py",
+                        {"SUBLAYERS", "LEVELS", "_ERR_KINDS"})
+    subl = _as_set(got.get("SUBLAYERS"), DEF_SUBL)
+    levels = _as_set(got.get("LEVELS"), DEF_LEVELS)
+    errs = set(DEF_ERR)
+    raw = got.get("_ERR_KINDS")
+    if isinstance(raw, (list, tuple)):
+        kinds = [p[0] for p in raw
+                 if isinstance(p, (list, tuple)) and p and isinstance(p[0], str)]
+        if kinds:
+            errs = set(kinds) | {"OK"}
+    return subl, levels, errs
+
+
+HOME_LAYERS, HOME_LEVELS, HOME_ERRS = _home_log_consts()
+PLM_SUBL, PLM_LEVELS, PLM_ERRS = _plm_logger_consts()
+PLM_LAYERS = {"PLM"}                             # plm_logger._row: layer="PLM"
+
 HOME_LAYERS, HOME_LEVELS, HOME_ERRS = _home_log_consts()
 try:
     _cap = _literal_sets(AGENT_HOME_LOG, {"CAP_MB"}).get("CAP_MB")
@@ -192,19 +213,23 @@ def check_retention(program=None):
 
 
 # ----------------------------------------------------------------- B. по строкам
-def _tail(path, limit):
-    """Хвост файла через seek с конца (не читаем мегабайты целиком)."""
+def _tail(path, limit, max_bytes=256 * 1024):
+    """Хвост файла через seek с конца: не более limit строк и max_bytes байт."""
     try:
         with open(path, "rb") as f:
             f.seek(0, 2)
             size = f.tell()
             block = 8192
             data = b""
-            while size > 0 and data.count(b"\n") <= limit:
-                step = min(block, size)
+            read = 0
+            while size > 0 and data.count(b"\n") <= limit and read < max_bytes:
+                step = min(block, size, max_bytes - read)
                 size -= step
+                read += step
                 f.seek(size)
                 data = f.read(step) + data
+        if size > 0 and data:                    # обрезали начало файла — убрать неполную строку
+            data = data.split(b"\n", 1)[1] if b"\n" in data else b""
         rows = [x for x in data.decode("utf-8", "replace").splitlines() if x.strip()]
         return rows[-limit:]
     except OSError:
@@ -231,6 +256,10 @@ def _secret_hit(obj):
 
 
 def check_rows(rows, fields, kind, src):
+    if kind == "layers":
+        layer_set, level_set, err_set = PLM_LAYERS, PLM_LEVELS, PLM_ERRS
+    else:
+        layer_set, level_set, err_set = HOME_LAYERS, HOME_LEVELS, HOME_ERRS
     for i, line in enumerate(rows, 1):
         try:
             obj = json.loads(line)
@@ -243,20 +272,25 @@ def check_rows(rows, fields, kind, src):
         if missing:
             add("CRITICAL", "prod", "B2", "%s: строка %d — нет полей %s"
                 % (rel(src), i, ",".join(missing)))
-        if obj.get("layer") not in HOME_LAYERS:
+        if obj.get("layer") not in layer_set:
             add("CRITICAL", "prod", "B3", "%s: строка %d — layer=%r вне набора"
                 % (rel(src), i, obj.get("layer")))
-        if obj.get("level") not in HOME_LEVELS:
+        if obj.get("level") not in level_set:
             add("CRITICAL", "prod", "B4", "%s: строка %d — level=%r вне набора"
                 % (rel(src), i, obj.get("level")))
         if "err_kind" not in obj:
             add("WARN", "prod", "B5", "%s: строка %d — нет err_kind (старая строка)"
                 % (rel(src), i))
-        elif obj.get("err_kind") not in HOME_ERRS:
+        elif obj.get("err_kind") not in err_set:
             add("CRITICAL", "prod", "B5", "%s: строка %d — err_kind=%r вне набора"
                 % (rel(src), i, obj.get("err_kind")))
-        if kind == "layers" and obj.get("sublayer") is None:
-            add("WARN", "prod", "B3", "%s: строка %d — нет sublayer" % (rel(src), i))
+        if kind == "layers":
+            sl = obj.get("sublayer")
+            if sl is None:
+                add("WARN", "prod", "B3", "%s: строка %d — нет sublayer" % (rel(src), i))
+            elif sl not in PLM_SUBL:
+                add("CRITICAL", "prod", "B3", "%s: строка %d — sublayer=%r вне набора"
+                    % (rel(src), i, sl))
         hit = _secret_hit(obj)
         if hit:
             add("CRITICAL", "prod", "B6", "%s: строка %d — утечка секрета (%s)"

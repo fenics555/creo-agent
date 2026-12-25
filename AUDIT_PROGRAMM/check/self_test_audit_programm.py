@@ -209,6 +209,11 @@ def build_sandbox():
     # инвариант 4: полнота CODE_FILES поставки
     _write(SANDBOX / "comp" / "engine.py", "X = 1\n")
     _write(SANDBOX / "comp" / "rogue_worker.py", "X = 1\n")
+    # P0 batch1: культура на пустом root, z_guard module-level, --diff зона tools
+    (SANDBOX / "cul_empty").mkdir(parents=True, exist_ok=True)
+    _write(SANDBOX / "zmod" / "zmod_bad.py",
+           'open("' + "Z" + ':/tmp/x.txt", "w").write("x")\n')
+    _write(SANDBOX / "diff_tools.txt", "tools/llm_router/llm_router.py\n")
     build_log_fixtures()
 
 
@@ -438,6 +443,20 @@ def cross_checkers():
     if "rogue_worker.py" not in out_cmp or "engine.py" in out_cmp:
         fail += 1
         print("  FAIL code completeness: не поймана полнота CODE_FILES")
+    total += 3
+    _rc, out_ce = run_out([C / "culture_check.py", "--root", str(SANDBOX / "cul_empty")])
+    if _rc not in (0, 1) or "Traceback" in out_ce:
+        fail += 1
+        print("  FAIL culture empty root: rc=%d/Traceback" % _rc)
+    _rc, out_zg = run_out([C / "z_guard_check.py", str(SANDBOX / "zmod")])
+    if _rc != 1 or "<module>" not in out_zg:
+        fail += 1
+        print("  FAIL z_guard module-level: rc=%d (нужен 1 + <module>)" % _rc)
+    _rc, out_dt = run_out([C / "run_all_gates.py", "--diff",
+                           "--diff-paths", str(SANDBOX / "diff_tools.txt")])
+    if _rc != 0 or not re.search(r"DIFF: выбрано 3 из \d+ гейтов", out_dt):
+        fail += 1
+        print("  FAIL diff tools: rc=%d (ожидался tools=3)" % _rc)
     return total, fail
 
 

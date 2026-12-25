@@ -24,7 +24,7 @@ from _paths import CHECK_DIR
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
              "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules"}
-ZISH = re.compile(r"Z:[\\/]|\\\\[A-Za-z0-9_.-]+[\\/]|update_target")
+ZISH = re.compile(r"Z:[\\/]|(?<![A-Za-z0-9_:])\\\\[A-Za-z0-9_.-]+[\\/]|update_target")
 OS_FUNCS = {"remove", "unlink", "replace", "rename", "makedirs", "mkdir"}
 SHUTIL_FUNCS = {"copy", "copy2", "copytree", "copyfile", "move", "rmtree"}
 PATH_WRITE = {"write_text", "write_bytes"}
@@ -58,24 +58,86 @@ def _wkind(call: ast.Call):
     return None
 
 
-def _scan_func(node) -> bool:
-    """Пишущая операция и Z-ish строка в одной функции (без спуска в вложенные def/class)."""
-    has_w = False
-    has_z = False
+def _docstring_ids(tree):
+    ids = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body = getattr(n, "body", None)
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                ids.add(id(body[0].value))
+    return ids
 
-    def walk(n):
-        nonlocal has_w, has_z
-        for ch in ast.iter_child_nodes(n):
-            if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                continue
-            if isinstance(ch, ast.Call) and _wkind(ch):
-                has_w = True
-            if isinstance(ch, ast.Constant) and isinstance(ch.value, str) and ZISH.search(ch.value):
-                has_z = True
-            walk(ch)
 
-    walk(node)
-    return has_w and has_z
+def _walk_scope(root):
+    """Узлы области без спуска во вложенные def/class (корень включается)."""
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        if n is not root and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        yield n
+        stack.extend(ast.iter_child_nodes(n))
+
+
+def _expr_has_z(expr, znames, doc_ids):
+    for n in ast.walk(expr):
+        if (isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and id(n) not in doc_ids and ZISH.search(n.value)):
+            return True
+        if isinstance(n, ast.Name) and (n.id in znames or n.id == "update_target"):
+            return True
+    return False
+
+
+def _write_dests(call):
+    """Пути-назначения пишущего вызова (Z ищем именно в них, не в данных)."""
+    kind = _wkind(call)
+    if not kind:
+        return []
+    f = call.func
+    if kind == "open":
+        return [call.args[0]] if call.args else []
+    if kind in ("write_text", "write_bytes"):
+        return [f.value]
+    if kind.startswith("os."):
+        if f.attr in ("remove", "unlink", "rmdir", "mkdir", "makedirs"):
+            return [call.args[0]] if call.args else []
+        return [call.args[-1]] if call.args else []          # replace/rename: dst последний
+    if kind.startswith("shutil."):
+        if f.attr == "rmtree":
+            return [call.args[0]] if call.args else []
+        return [call.args[-1]] if call.args else []          # copy/move: dst последний
+    return []
+
+
+def _scan_func(node, doc_ids=frozenset()) -> bool:
+    """Пишущий вызов в области, чей путь-назначение Z-ish (с учётом локальных Z-переменных)."""
+    nodes = list(_walk_scope(node))
+    znames = set()
+    for n in nodes:
+        if isinstance(n, ast.Assign):
+            tgts, val = n.targets, n.value
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            tgts, val = [n.target], n.value
+        else:
+            continue
+        if _expr_has_z(val, znames, doc_ids):
+            for t in tgts:
+                if isinstance(t, ast.Name):
+                    znames.add(t.id)
+    for n in nodes:
+        if isinstance(n, ast.Call) and _wkind(n):
+            for dst in _write_dests(n):
+                if _expr_has_z(dst, znames, doc_ids):
+                    return True
+    return False
+
+
+def _has_yes_literal(tree) -> bool:
+    """Есть ли в AST строковый литерал ровно "--yes" (не в комментарии/docstring-имени)."""
+    return any(isinstance(n, ast.Constant) and n.value == "--yes" for n in ast.walk(tree))
 
 
 def check_py(p: Path):
@@ -83,17 +145,21 @@ def check_py(p: Path):
         src = p.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return []
-    if p.name == "doctor.py" and "--yes" in src:
-        return []  # owner-only утилита с защитой --yes
     try:
         tree = ast.parse(src)
     except SyntaxError:
         return []
+    if p.name == "doctor.py" and _has_yes_literal(tree):
+        return []  # owner-only утилита с защитой --yes (проверено по AST-литералу)
+    doc_ids = _docstring_ids(tree)
     hits = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if _scan_func(node):
+            if _scan_func(node, doc_ids):
                 hits.append({"line": node.lineno, "name": getattr(node, "name", "?")})
+        elif isinstance(node, ast.Module):
+            if _scan_func(node, doc_ids):
+                hits.append({"line": 1, "name": "<module>"})
     return hits
 
 

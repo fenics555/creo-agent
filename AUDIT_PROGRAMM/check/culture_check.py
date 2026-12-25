@@ -107,11 +107,11 @@ loose = [f.name for f in LOG.glob("*") if f.is_file()
          and f.name not in ("retention.json", "diag_report.lock")]   # SKILL §2: замок diag_report — сервисный в корне
 if loose:
     bad("корень log: лишние файлы %s (логи живут в log\\<программа>\\)" % ", ".join(loose[:6]))
-else:
-    ok("корень log: чисто (retention.json + сервисный diag_report.lock)")
 
 # --- 2b. diag_report.lock: автоочистка стухшего замка по мёртвому PID ------------------------
 _reap_stale_lock()
+if not loose:
+    ok("корень log: чисто (retention.json + сервисный diag_report.lock)")
 
 # --- 3. урна: в корне urn — только папки исполнителей ---------------------------------------
 loose_urn = [f.name for f in URN.glob("*") if f.is_file()]
@@ -121,7 +121,8 @@ else:
     ok("urn: в корне только папки исполнителей")
 
 # --- 4. урна: пустых папок быть не должно ---------------------------------------------------
-empty_urn = [d.name for d in URN.iterdir() if d.is_dir() and not any(d.iterdir())]
+empty_urn = ([d.name for d in URN.iterdir() if d.is_dir() and not any(d.iterdir())]
+             if URN.is_dir() else [])
 if empty_urn:
     warn("urn: пустые папки исполнителей %s (создаются сами при первой записи — можно убрать)"
          % ", ".join(empty_urn))
@@ -145,14 +146,14 @@ ok("PROBA: защищённая песочница (CULTURE §1) — пробы 
 
 # --- 6. конспекты живут в памяти дома (repo\ИЗУЧЕНО), а не в ИЗУЧИТЬ (тот вне гита) ----------
 legacy = [d.name for d in STUDY.iterdir() if d.is_dir() and (d / "STUDY_NOTES.md").exists()] \
-    if STUDY.exists() else []
+    if STUDY.is_dir() else []
 if legacy:
     bad("конспекты вне памяти дома: %s — перенести в repo\\ИЗУЧЕНО\\<тема>\\" % ", ".join(legacy))
 else:
     ok("конспектов в ИЗУЧИТЬ нет (память дома — repo\\ИЗУЧЕНО)")
 
 notes = [d for d in (REPO / "ИЗУЧЕНО").iterdir() if d.is_dir() and (d / "STUDY_NOTES.md").exists()] \
-    if (REPO / "ИЗУЧЕНО").exists() else []
+    if (REPO / "ИЗУЧЕНО").is_dir() else []
 if notes:
     ok("конспектов в repo\\ИЗУЧЕНО: %d (%s)" % (len(notes), ", ".join(d.name for d in notes)))
 else:
@@ -160,16 +161,24 @@ else:
 
 # --- 7. обе копии .clinerules обязаны совпадать ---------------------------------------------
 a, b = ROOT / ".clinerules", REPO / ".clinerules"
-if not (a.exists() and b.exists()):
+if not (a.is_file() and b.is_file()):
     bad(".clinerules: нет одной из копий (%s / %s)" % (a, b))
-elif hashlib.sha256(a.read_bytes()).hexdigest() != hashlib.sha256(b.read_bytes()).hexdigest():
-    time.sleep(0.6)                          # 3-строчный retry против гонки автосейва git_sync
-    if hashlib.sha256(a.read_bytes()).hexdigest() != hashlib.sha256(b.read_bytes()).hexdigest():
-        bad(".clinerules: копии в корне и в repo РАЗОШЛИСЬ — синхронизировать")
-    else:
-        ok(".clinerules: копии совпали после retry (гонка git_sync)")
 else:
-    ok(".clinerules: копии в корне и в repo совпадают")
+    try:
+        ha = hashlib.sha256(a.read_bytes()).hexdigest()
+        hb = hashlib.sha256(b.read_bytes()).hexdigest()
+        if ha != hb:
+            time.sleep(0.6)                      # 3-строчный retry против гонки автосейва git_sync
+            ha = hashlib.sha256(a.read_bytes()).hexdigest()
+            hb = hashlib.sha256(b.read_bytes()).hexdigest()
+            if ha != hb:
+                bad(".clinerules: копии в корне и в repo РАЗОШЛИСЬ — синхронизировать")
+            else:
+                ok(".clinerules: копии совпали после retry (гонка git_sync)")
+        else:
+            ok(".clinerules: копии в корне и в repo совпадают")
+    except OSError as e:
+        bad(".clinerules: не читаются (%s)" % e)
 
 # --- 8. retention.json: ключи только для существующих папок log ------------------------------
 import json  # noqa: E402
@@ -193,7 +202,7 @@ except Exception as e:
 
 # --- 9. data\backup: пустых папок быть не должно ---------------------------------------------
 bk = ROOT / "data" / "backup"
-empty_bk = [d.name for d in bk.iterdir() if d.is_dir() and not any(d.iterdir())] if bk.exists() else []
+empty_bk = [d.name for d in bk.iterdir() if d.is_dir() and not any(d.iterdir())] if bk.is_dir() else []
 if empty_bk:
     bad("data\\backup: пустые папки %s" % ", ".join(empty_bk[:6]))
 else:

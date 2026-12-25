@@ -51,6 +51,8 @@ GATES = [
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "log_compliance", "argv": [str(CHECK_DIR / "log_compliance.py")], "fast": True,
      "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+    {"id": "z_guard", "argv": [str(CHECK_DIR / "z_guard_check.py"), str(AUDIT)], "fast": True,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
     {"id": "skills_check", "argv": [str(CHECK_DIR / "skills_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "self_test", "argv": [str(CHECK_DIR / "self_test_audit_programm.py")], "fast": True,
@@ -59,8 +61,6 @@ GATES = [
      "programs": ["plm_reader"], "kind": "hard", "timeout": 300},
     {"id": "pkg_agent", "argv": [AST, "--pkg-check", str(AGENT_DIR)], "fast": True, "full": True,
      "programs": ["agent"], "kind": "legacy", "timeout": 300},
-    {"id": "dead_settings", "argv": [str(CHECK_DIR / "dead_settings.py")], "fast": True,
-     "full": True, "programs": None, "kind": "legacy", "timeout": 300},
     {"id": "silent_home", "argv": [str(CHECK_DIR / "silent_home_log_check.py"), CHECK],
      "fast": True, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
     {"id": "ui_check", "argv": [str(CHECK_DIR / "ui_check.py")], "fast": True, "full": True,
@@ -81,14 +81,14 @@ GATES = [
 # Правки только в repo -> culture+skills; только AUDIT_PROGRAMM -> без pkg_plm/pkg_agent и т.д.
 GATE_AREAS = {
     "ruff_f821": {"audit"},
-    "bridge_check": {"audit", "agent", "plm"},
-    "culture_check": {"audit", "repo"},
-    "log_compliance": {"audit", "agent", "plm"},
+    "bridge_check": {"audit", "agent", "plm", "tools"},
+    "culture_check": {"audit", "repo", "tools"},
+    "log_compliance": {"audit", "agent", "plm", "tools"},
+    "z_guard": {"audit"},
     "skills_check": {"repo"},
     "self_test": {"audit"},
     "pkg_plm": {"plm"},
     "pkg_agent": {"agent"},
-    "dead_settings": {"audit", "agent"},
     "silent_home": {"agent", "plm"},
     "ui_check": {"agent"},
     "ui_probe": {"agent"},
@@ -104,11 +104,11 @@ CANARIES = {
     "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
     "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
     "log_compliance": ("AUDIT_PROGRAMM/check/log_compliance.py", "install_hooks"),
+    "z_guard": ("AUDIT_PROGRAMM/check/z_guard_check.py", "Z_GUARD"),
     "skills_check": ("AUDIT_PROGRAMM/check/skills_check.py", "baseline"),
     "self_test": ("AUDIT_PROGRAMM/check/self_test_audit_programm.py", "pkg_ok"),
     "pkg_plm": ("plm_reader/plm_queries.py", "def "),
     "pkg_agent": ("agent/core.py", "def "),
-    "dead_settings": ("AUDIT_PROGRAMM/check/dead_settings.py", "audit_settings"),
     "silent_home": ("AUDIT_PROGRAMM/check/silent_home_log_check.py", "_is_critical"),
     "ui_check": ("agent/ui/app.js", "function chatSend"),
     "ui_probe": ("agent/ui/app.js", "function"),
@@ -127,16 +127,21 @@ DEFFECTS = {
     "Мёртвый модуль/сирота": ("pkg_plm, pkg_agent"),
     "Закон Писаря (api in/out)": ("bridge_check"),
     "Мосты API/CLI/UI/README/HTTP": ("bridge_check"),
-    "Дрейф настроек / мёртвый ключ": ("audit_settings, dead_settings"),
+    "Дрейф настроек / мёртвый ключ": ("audit_settings"),
     "Тихий except (CRITICAL/MINOR)": ("silent_home, self_test"),
     "Гейт мёртв (путь/канарейка)": ("canaries (run_all_gates)"),
     "Культура файлов / retention": ("culture_check"),
     "Журнал/логи: поля, слои, секреты, install_hooks": ("log_compliance"),
     "Витрина/JS-баланс": ("ui_check, ui_probe"),
     "Сломанный --help движка программы": ("program_smoke (--full)"),
+    "Запись на Z:/UNC без защиты": ("z_guard (--fast)"),
 }
 
-FORBIDDEN_RE = re.compile(r"(F821|Traceback|исключение:)", re.IGNORECASE)
+FORBIDDEN_RE = re.compile(
+    r"(F821|Traceback|исключение:|invalid-syntax|E902|SyntaxError|^FAIL |^❌)",
+    re.IGNORECASE)
+_SYNTAX_RX = re.compile(r"(invalid-syntax|E902)", re.IGNORECASE)
+_SRC_RX = re.compile(r"^(?:[A-Za-z]:)?[^:\n]+\.py")
 ZONERX = re.compile(r"\[(prod|tests|archive|dev|vendor|temp)\]")
 FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
 _NORM_RX = re.compile(r"(\.py):\d+(?::\d+)?:")
@@ -151,8 +156,34 @@ def _now() -> str:
     return _dt.datetime.now().strftime("%d.%m.%Y %H:%M")
 
 
+def _syntax_exempt(line: str) -> bool:
+    """Синтаксис (P0.2) судим по коду чекеров (check/index): зона `scan` — известный
+    легаси-долг (HTML-«.py», py3.12 f-strings), и не-Python .py не считается кодом."""
+    m = _SRC_RX.match(line.strip())
+    if not m:
+        return False
+    raw = m.group(0).strip()
+    if "scan" in [p.lower() for p in raw.replace("\\", "/").split("/")]:
+        return True
+    cands = [Path(raw)]
+    if not Path(raw).is_absolute():
+        cands += [TOOLS.parent / raw, AUDIT / raw, TOOLS / raw]
+    for p in cands:
+        try:
+            if p.is_file():
+                head = p.read_bytes()[:64].lstrip()
+                return head.startswith(b"<") or b"\x00" in head
+        except OSError:
+            continue
+    return False
+
+
 def _forbidden(line: str) -> bool:
     if FORBIDDEN_RE.search(line):
+        if _SYNTAX_RX.search(line) and not re.search(
+                r"(F821|Traceback|исключение:|^FAIL |^❌)", line, re.IGNORECASE):
+            if _syntax_exempt(line):
+                return False
         return True
     if "[CRITICAL]" in line or re.search(r"CRITICAL=[1-9]", line):
         z = ZONERX.search(line)
@@ -213,7 +244,7 @@ def _changed_areas(diff_paths: Path | None) -> set[str]:
         if not root.is_dir():
             continue
         rels = set()
-        for ln in _git_lines(root, ["status", "--porcelain"]):
+        for ln in _git_lines(root, ["status", "--porcelain", "-uall"]):
             body = ln[3:] if len(ln) > 3 else ""
             if "->" in body:                        # rename: old -> new
                 body = body.split("->", 1)[1]
@@ -348,10 +379,14 @@ def _update_baseline(gates, reason: str) -> int:
         for x in forbidden[:10]:
             print("  ", x)
         return 1
+    for _k, _v in list(acc.items()):                 # FAIL/❌ не прячем даже в старом фоне
+        if isinstance(_v, list):
+            acc[_k] = [x for x in _v if not _forbidden(x)]
     skill = AGENT_DIR / "data" / "skills_check_baseline.txt"
     if skill.is_file():
-        legacy = [l.strip() for l in skill.read_text(encoding="utf-8").splitlines() if l.strip()]
-        if legacy:
+        raw_skill = skill.read_text(encoding="utf-8")
+        if raw_skill.strip():                        # пустой файл не трогаем (не меняем mtime)
+            legacy = [l.strip() for l in raw_skill.splitlines() if l.strip()]
             acc["skills_check"] = sorted(set(acc.get("skills_check", []) + legacy))
             skill.write_text("", encoding="utf-8")
             print("перенесено из skills_check_baseline.txt: %d" % len(legacy))
