@@ -5,10 +5,12 @@ r"""archive_hub_api.py — API-каркас archive_hub (V1).
 Write-команды требуют apply=true. Пути — относительно этого файла.
 Регламент: CORE\SKILL_api.md; каркас свой у каждой программы.
 """
+import inspect
 import json
 import os
 import threading
 import time
+import uuid
 
 import hub_lib as H
 
@@ -30,6 +32,9 @@ class AgentApi:
         self.cmds = {}
         self.base_dir = base_dir or BASE
         self.log = log
+        self.keep_out = 200
+        self.max_age = 600
+        self._journal = os.path.join(self.base_dir, 'out', '_api_journal.log')
         os.makedirs(os.path.join(self.base_dir, 'in'), exist_ok=True)
         os.makedirs(os.path.join(self.base_dir, 'out'), exist_ok=True)
 
@@ -73,31 +78,109 @@ class AgentApi:
             raise CommandError('unknown command: ' + name)
         if not c['read'] and not apply:
             raise CommandError('write command needs apply=true: ' + name)
-        return c['fn'](args or {})
+        fn = c['fn']
+        try:
+            arity = len(inspect.signature(fn).parameters)
+        except (ValueError, TypeError):
+            arity = 2
+        if arity >= 2:
+            return fn(args or {}, self)
+        return fn(args or {})
+
+    def _log(self, text, kind='info'):
+        line = '%s %s' % (time.strftime('%H:%M:%S'), text)
+        try:  # noqa: S110
+            with open(self._journal, 'a', encoding='utf-8') as f:
+                f.write(line + '\n')
+        except OSError:
+            pass
+        if self.log:
+            try:
+                self.log(line)
+            except Exception:  # noqa: BLE001, S110
+                pass
+
+    def _unlink(self, path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+    def _rotate_out(self):
+        """Писарь: в out держим последние keep_out=200 ответов (*.json), журнал не трогаем."""
+        outd = os.path.join(self.base_dir, 'out')
+        try:
+            files = sorted((f for f in os.listdir(outd) if f.endswith('.json')),
+                           key=lambda f: os.path.getmtime(os.path.join(outd, f)),
+                           reverse=True)
+            for old in files[self.keep_out:]:
+                self._unlink(os.path.join(outd, old))
+        except OSError:
+            pass
+
+    def _purge_stale_in(self, max_age=600):
+        """Писарь: осиротевшее in старше max_age секунд (.json/.tmp/.busy/.bad) — след
+        мёртвого запуска, не работа."""
+        inbox = os.path.join(self.base_dir, 'in')
+        try:
+            now = time.time()
+            for f in os.listdir(inbox):
+                p = os.path.join(inbox, f)
+                if not f.endswith(('.json', '.tmp', '.busy', '.bad')):
+                    continue
+                if now - os.path.getmtime(p) > max_age:
+                    self._unlink(p)
+        except OSError:
+            pass
 
     def pump(self):
         inbox = os.path.join(self.base_dir, 'in')
         for fn in sorted(os.listdir(inbox)):
             p = os.path.join(inbox, fn)
             try:
-                req = json.load(open(p, 'r', encoding='utf-8'))
-            except Exception:
+                with open(p, 'r', encoding='utf-8') as f:
+                    req = json.load(f)
+            except Exception as e:  # noqa: BLE001
+                self._log('битый JSON %s: %s' % (fn, e), 'err')
                 continue
-            resp = {'id': fn, 'ok': False}
+            if not isinstance(req, dict):
+                self._log('битый запрос %s: не объект' % fn, 'err')
+                continue
+            cmd = req.get('cmd') or req.get('command')
+            params = req.get('params')
+            if params is None:
+                params = req.get('args')
+            trace_id = uuid.uuid4().hex[:12]
+            resp = {'id': fn, 'cmd': cmd, 'trace_id': trace_id, 'ok': False}
             try:
-                resp['data'] = self.execute(req.get('command'), req.get('args'), bool(req.get('apply')))
+                if cmd == 'schema':
+                    data = self.schema()
+                elif cmd == 'ping':
+                    data = {'alive': True, 'name': self.name, 'version': self.version}
+                else:
+                    data = self.execute(cmd, params, bool(req.get('apply')))
+                resp['data'] = data
+                resp['result'] = data
                 resp['ok'] = True
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 resp['error'] = str(e)
             outp = os.path.join(self.base_dir, 'out', fn)
             tmp = outp + '.tmp'
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(resp, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, outp)
+            try:
+                with open(tmp, 'w', encoding='utf-8') as f:
+                    json.dump(resp, f, ensure_ascii=False, indent=1)
+                os.replace(tmp, outp)
+            except OSError as e:
+                self._log('ответ %s: %s' % (fn, e), 'err')
+            self._log('[API] %-14s -> %s' % (cmd or '-',
+                      'OK' if resp['ok'] else resp.get('error')),
+                      'ok' if resp['ok'] else 'err')
             try:
                 os.remove(p)
             except OSError:
                 pass
+        self._rotate_out()
+        self._purge_stale_in(self.max_age)
 
     def start(self, interval=1.0):
         self._stop = False

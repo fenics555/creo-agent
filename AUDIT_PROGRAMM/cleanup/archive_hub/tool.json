@@ -117,18 +117,28 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "list",
-   "summary": "точки восстановления",
-   "write": false,
-   "params": {
-    "type": "object",
-    "properties": {},
-    "additionalProperties": false
-   }
-  },
-  {
-   "name": "readme",
+   {
+    "name": "list",
+    "summary": "точки восстановления",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "ping",
+    "summary": "сервис: живость каркаса",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "readme",
    "summary": "README инструмента",
    "write": false,
    "params": {
@@ -154,28 +164,38 @@
     "additionalProperties": false
    }
   },
-  {
-   "name": "run",
-   "summary": "снимок по профилю (write, apply)",
-   "write": true,
-   "params": {
-    "type": "object",
-    "properties": {
-     "profile": {
-      "type": "string"
+   {
+    "name": "run",
+    "summary": "снимок по профилю (write, apply)",
+    "write": true,
+    "params": {
+     "type": "object",
+     "properties": {
+      "profile": {
+       "type": "string"
+      },
+      "root": {
+       "type": "string"
+      },
+      "apply": {
+       "type": "boolean"
+      }
      },
-     "root": {
-      "type": "string"
-     },
-     "apply": {
-      "type": "boolean"
-     }
-    },
-    "additionalProperties": false
-   }
-  },
-  {
-   "name": "settings_get",
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "schema",
+    "summary": "сервис: машиночитаемый самодокумент каркаса",
+    "write": false,
+    "params": {
+     "type": "object",
+     "properties": {},
+     "additionalProperties": false
+    }
+   },
+   {
+    "name": "settings_get",
    "summary": "настройки archive_hub",
    "write": false,
    "params": {

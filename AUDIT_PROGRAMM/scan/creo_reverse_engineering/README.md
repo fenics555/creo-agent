@@ -1,6 +1,10 @@
 ﻿# creo_reverse_engineering — CR-TOOLKIT — реверс-инжиниринг Creo (набор исследовательских скриптов)
 
-Контракт `tool.json`: class Р, kind read, needs_creo, engine `creo_orchestrator.py` (:8-9). Закон — по ссылкам: `.clinerules` §§, `SKILL_api.md`, `SKILL_recon.md`.
+Контракт `tool.json`: class Б, kind read, needs_creo, engine `creo_orchestrator.py` (:8-9). Закон — по ссылкам: `.clinerules` §§, `SKILL_api.md`, `SKILL_recon.md`.
+
+## 🔌 API
+
+**API нет** (класс Б). Файлового транспорта `api\in|out` нет (папки пусты — :20), API-каркас не предоставляется; запуск — ручной CLI: `python creo_orchestrator.py` / `python run_validation.py`. Папка исследовательская. `creo_reverse_engineering_api.py`/`creo_reverse_engineering_api_adapter.py` — исторический каркас, не активный API.
 
 ## Назначение и принцип работы движка
 
@@ -9,8 +13,8 @@
 → признаки (src/creo_geom_extractor.py:19), классификация `AE_Type`
 (src/creo_feature_classifier.py:89), дерево по `parent_id`/`sub_feat_id`
 (src/creo_tree_builder.py:24,69). Движок — ручной скрипт: `execute()` полный цикл + отчёт
-(creo_orchestrator.py:32-121). Управление из API — файловый транспорт `api\in|out`
-(api.py:22), реестр ручек — адаптер (adapter.py:69-87).
+(creo_orchestrator.py:32-121). Управление из API — исторический каркас
+(api.py:22, adapter.py:69-87), активный API нет (класс Б).
 
 ## Состав файлов
 
@@ -25,7 +29,7 @@
 настройки зашиты в скриптах (Z:-пути — кандидат на вынос, tool.json:19).
 `settings_set` — честный отказ (adapter.py:40-41).
 
-## Команды API и CLI (группы A–E)
+## Команды исторического каркаса A–E (не активный API)
 
 Только в `build_api()` (adapter.py:70-86) + встроенные каркаса `ping`/`schema`
 (api.py:163,160). Write — **[WRITE]**, нужен `"apply": true` (api.py:169-171).

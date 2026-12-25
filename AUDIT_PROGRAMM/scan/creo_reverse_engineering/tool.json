@@ -5,7 +5,7 @@
  "kind": "read",
  "group": "Creo",
  "needs_creo": true,
- "class": "Р",
+ "class": "Б",
  "engine": "creo_orchestrator.py",
  "gui": "",
  "gui_bat": "",

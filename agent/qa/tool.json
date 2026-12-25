@@ -5,7 +5,7 @@
  "kind": "check",
  "group": "house",
  "needs_creo": false,
- "class": "Р",
+ "class": "Б",
  "engine": "qa_run.py",
  "gui": "",
  "gui_bat": "",

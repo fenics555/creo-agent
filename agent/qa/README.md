@@ -1,7 +1,11 @@
 # qa — QA — тесты качества агента
 
 ## Назначение и принцип работы движка
-Тестовое покрытие (класс Р, kind=check, окно нет — tool.json:8,22). `qa_run.py`: вход на агент по кредиту ENV или `..\data\secrets.json` (:40–50), прогон 17 кейсов через `/ask` (:115–133), вердикт: ожидаемый инструмент (:173–175), chat/agreement/отказ (:150–171), think (:178–179), латиница >25% (:180–182), Traceback (:183–185); итог в `qa_results.json` (:222–225); pid-замок (:99–108); база — ENV QA_BASE важнее `agent_url` (:11–23), посты (:29–30). `mission_test.py` — цепь ask→log→setcfg, токен только ENV (:5–9). `run_behavior.py` — `behavior_tools.run()` (:5,10). API-транспорт `api\in|out` (qa_api.py:22): адаптивный опрос (:108–122), захват `.busy` (:128–131), карантин `.bad` (:145–148), ротация keep_out=200 (:202–212); write — только с `"apply": true` (:169–171) (`SKILL_api.md`).
+Тестовое покрытие (класс Б, kind=check, окно нет — tool.json:8,22). `qa_run.py`: вход на агент по кредиту ENV или `..\data\secrets.json` (:40–50), прогон 17 кейсов через `/ask` (:115–133), вердикт: ожидаемый инструмент (:173–175), chat/agreement/отказ (:150–171), think (:178–179), латиница >25% (:180–182), Traceback (:183–185); итог в `qa_results.json` (:222–225); pid-замок (:99–108); база — ENV QA_BASE важнее `agent_url` (:11–23), посты (:29–30). `mission_test.py` — цепь ask→log→setcfg, токен только ENV (:5–9). `run_behavior.py` — `behavior_tools.run()` (:5,10). API-транспорт `api\in|out` (qa_api.py:22): адаптивный опрос (:108–122), захват `.busy` (:128–131), карантин `.bad` (:145–148), ротация keep_out=200 (:202–212); write — только с `"apply": true` (:169–171) (`SKILL_api.md`).
+
+## 🔌 API
+
+**API нет** (класс Б). Файлового транспорта `api\in|out` нет (папки пусты), API-каркас не предоставляется; запуск — CLI `python qa\qa_run.py` (GUI нет — tool.json:10–11). `qa_api.py`/`qa_api_adapter.py` — исторический каркас, не активный API.
 
 ## Состав файлов
 | Файл | Роль |
@@ -15,7 +19,7 @@
 | qa_results.json | последний прогон |
 | tool.json | контракт |
 | settings\settings.json | настройки |
-| api\in, api\out | транспорт (пустые; журнала нет) |
+| api\in, api\out | исторический каркас (папки пусты; в `out\` — след прежнего прогона `_api_journal.log`) |
 
 ## Ключи settings\settings.json
 | Ключ | Тип (tool.json inputs) | По умолчанию | На что влияет |
@@ -23,7 +27,7 @@
 | agent_url | str | http://127.0.0.1:8765 | база движка: ENV QA_BASE важнее (qa_run.py:12–14); посты (:29–30); default mission_test.py:6 |
 | schema | не объявлен | 1 | кодом не читается — сирота (settings.json:2) |
 
-## Команды API и CLI (группы A–E)
+## Команды исторического каркаса A–E (не активный API)
 14 зарегистрированных (build_api, adapter:123–141) + встроенные. [W] — write, нужен `"apply": true` (qa_api.py:169–171).
 - A_жизнь: `status` (adapter:125, handler :57–61); `ping` — встроенный (qa_api.py:163); `schema` — встроенный (:160).
 - B_настройки: `settings_get` (:126), `settings_spec` (:127), `settings_set` [W] (:128, handler :76–94, бэкап `.pre_` :86–87). view/reset/export — нет.
