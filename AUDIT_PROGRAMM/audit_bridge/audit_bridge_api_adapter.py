@@ -17,11 +17,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 _COMMANDS = {}
 
-# Док-подписи 4 команд (совпадают с cli-описаниями tool.json — один источник формулировок).
-_DOCS = {'status': 'сводка по 4 командам и каналам + тренд прогонов в log_dir',
-         'gates': 'прогон check\\run_all_gates.py, RC движка 0/1/2 сквозной',
-         'bridges_health': 'живой опрос каналов: TCP + GET, timeout ≤3 с на канал',
-         'diff': 'check\\run_all_gates.py --diff'}
+
+def _tool():
+    """Чтение tool.json — один дом описаний команд (§0.1), по образцу copy_server_api_adapter.py:16–18."""
+    with open(os.path.join(HERE, 'tool.json'), encoding='utf-8') as fh:
+        return json.load(fh)
 
 
 def register(cmd, handler, read=True):
@@ -37,8 +37,10 @@ for _cmd, _handler in engine.HANDLERS.items():
 def build_api(base_dir=None):
     api = AgentApi(name=engine.TOOL_ID, version=engine.APP_VERSION,
                    base_dir=base_dir or HERE)
+    docs = {str(c.get('name') or ''): str(c.get('summary') or '')
+            for c in _tool().get('commands') or []}
     for cmd, (handler, read) in _COMMANDS.items():
-        api.add(cmd, handler, read=read, doc=_DOCS.get(cmd, ''))
+        api.add(cmd, handler, read=read, doc=docs.get(cmd, ''))
     return api
 
 

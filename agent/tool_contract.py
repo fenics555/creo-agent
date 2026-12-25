@@ -81,6 +81,16 @@ KINDS = ("check", "report", "act", "read", "admin", "other")   # те же, чт
 _CACHE = {}      # путь -> (contract|None, ошибка)
 
 
+def param_names(params) -> dict:
+    """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
+    if not isinstance(params, dict):
+        return {}
+    if params.get("type") == "object" and "properties" in params:
+        props = params.get("properties")
+        return props if isinstance(props, dict) else {}
+    return params
+
+
 def validate(d):
     """Проверка контракта: список строк об ошибках (пусто = валиден)."""
     errs = []

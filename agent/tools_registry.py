@@ -77,12 +77,7 @@ def execute(name, args, client=None, role_check=None, cancel_check=None, timeout
 
 def _param_names(params):
     """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
-    if not isinstance(params, dict):
-        return {}
-    if params.get("type") == "object" and "properties" in params:
-        props = params.get("properties")
-        return props if isinstance(props, dict) else {}
-    return params
+    return tool_contract.param_names(params)
 
 
 def describe():

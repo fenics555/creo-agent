@@ -12,15 +12,12 @@ import vision_tools as VI
 # R2 LOOP FACADE
 from engine import bus as BUS
 from engine import chat_loop as CL
+import tool_contract as TC
 
 def _param_names(params):
   """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
-  if not isinstance(params, dict):
-    return {}
-  if params.get("type") == "object" and "properties" in params:
-    props = params.get("properties")
-    return props if isinstance(props, dict) else {}
-  return params
+  return TC.param_names(params)
+
 
 def _clean(txt):
   """Очистка ответа модели перед показом и записью в историю.

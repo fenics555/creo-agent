@@ -66,7 +66,7 @@
    "AUDIT_PROGRAMM/check/run_all_gates.py: error: Unsupported right operand type for in (\"object\")  [operator]",
    "AUDIT_PROGRAMM/check/run_rules_vitrine_c1.py: error: Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"  [union-attr]",
    "AUDIT_PROGRAMM/check/self_test_audit_programm.py: error: Argument 1 to \"append\" of \"list\" has incompatible type \"tuple[str, str, str, bool]\"; expected \"tuple[str, int, str, bool]\"  [arg-type]",
-   "AUDIT_PROGRAMM/check/self_test_audit_programm.py: radon F cross_checkers (CC 81)",
+   "AUDIT_PROGRAMM/check/self_test_audit_programm.py: radon F cross_checkers (CC 84)",
    "AUDIT_PROGRAMM/check/silent_home_log_check.py: error: \"expr\" has no attribute \"attr\"  [attr-defined]",
    "AUDIT_PROGRAMM/check/skills_check.py: error: Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"  [union-attr]",
    "AUDIT_PROGRAMM/check/stop_button_check.py: error: \"Thread\" has no attribute \"_tokclient\"  [attr-defined]",

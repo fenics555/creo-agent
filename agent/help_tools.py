@@ -1,16 +1,12 @@
 # -*- coding: utf-8 -*-
 """АГЕНТ — СПРАВКА (help_tools.py): меню направлений и содержимое GUIDE/*.md."""
 import core
+import tool_contract as TC
 
 
 def _param_names(params):
   """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
-  if not isinstance(params, dict):
-    return {}
-  if params.get("type") == "object" and "properties" in params:
-    props = params.get("properties")
-    return props if isinstance(props, dict) else {}
-  return params
+  return TC.param_names(params)
 
 GUIDE_DIR = core.REPO / "GUIDE"
 
