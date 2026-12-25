@@ -16,7 +16,7 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # добавлен режим ПЕСОЧНИЦЫ: `python skills_check.py <корень дома>` — проверка идёт
 # по копии (repo\crash, repo\SKILLS\SKILL_*, repo\Prog\SKILL_*, эталон и отчёт — внутри песочницы).
 import os
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR
 import re
 import sys
 import time

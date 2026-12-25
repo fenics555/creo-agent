@@ -1,4 +1,4 @@
-﻿import struct
+import struct
 import re
 
 class CreoFeatureClassifier:

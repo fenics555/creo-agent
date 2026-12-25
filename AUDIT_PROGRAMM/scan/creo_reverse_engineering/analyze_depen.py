@@ -1,4 +1,4 @@
-﻿import sys
+import sys
 import os
 sys.path.insert(0, 'D:/AI/tools/agent')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # V242: корень проектов (plm_reader)

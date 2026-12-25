@@ -16,11 +16,10 @@ r"""audit_tools.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит ИНСТР�
 Изоляция: только чтение; ничего не писала.
 """
 import ast
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR
 import inspect
 import io
 import sys
-from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 AGENT = AGENT_DIR

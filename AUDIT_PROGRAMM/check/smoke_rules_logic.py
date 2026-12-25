@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """smoke_rules_logic.py — AND/OR в rules_engine.check_rule."""
 import sys
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
-from pathlib import Path
+from _paths import AGENT_DIR
 HERE = AGENT_DIR
 sys.path.insert(0, str(HERE))
 import rules_engine as R

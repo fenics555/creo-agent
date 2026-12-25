@@ -1,4 +1,4 @@
-﻿import struct
+import struct
 import re
 from creo_protocol_decoder import CreoProtocolDecoder
 

@@ -9,7 +9,7 @@ ui\app.js, ui\index.html, ui\subprograms.html.
 Изоляция: боевые пути не писались; temp — PROBA\agent8767\testtmp (самочистимый).
 """
 import sys
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, PROBA_DIR
 
 PATHS = [
     (str(AGENT_DIR / "ui" / "app.js"), 'app.js'),

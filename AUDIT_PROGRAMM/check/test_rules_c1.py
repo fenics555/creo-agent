@@ -5,9 +5,8 @@
 facts_from_hol на fixture-файле (TAB). Пишет только во урну. Тест-файл по .clinerules §0.
 """
 import io
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, URN_DIR
 import sys
-from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 

@@ -5,9 +5,8 @@ CREOSON на момент приёмки не отвечает (127.0.0.1:8080 �
 живая часть — факты creo_read по локальным моделям A1 (D:\AI\PROBA\models).
 """
 import io
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import PROBA_DIR, ensure_agent_on_path
 import sys
-from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 ensure_agent_on_path()

@@ -32,8 +32,8 @@ URN = os.path.abspath(URN)
 
 # Импорты, запрещающие жизнь без агента (инструмент должен быть самостоятелен).
 AGENT_IMPORTS = re.compile(
-    r"^\s*(?:import|from)\s+(?:\.\s*)?(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b"
-    r"|^\s*from\s+\.\s+import\s+\(?\s*(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b",
+    r"^\s*(?:import|from)\s+(?:\.{1,2}\s*)?(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b"
+    r"|^\s*from\s+\.{1,2}\s+import\s+\(?\s*(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b",
     re.M)
 # Абсолютные пути Windows в коде — ломают перенос (закон канона №2).
 ABS_PATH = re.compile(r"[A-Za-z]:\\")   # баг-фикс 10.10: ловим и D:\ (raw), и D:\\ (эскейп)

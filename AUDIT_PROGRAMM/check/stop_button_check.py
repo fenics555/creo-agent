@@ -14,7 +14,7 @@ r"""ПРОВЕРКА КНОПКИ «■ СТОП» (живая просьба х
 песочница PROBA\agent8767\testtmp, боевой data\chains.jsonl не писали.
 """
 import json, os, sys, threading, time
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, PROBA_DIR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = str(AGENT_DIR)

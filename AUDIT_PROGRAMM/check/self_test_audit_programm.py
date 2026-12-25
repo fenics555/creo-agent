@@ -52,6 +52,22 @@ ZWRITE = textwrap.dedent('''\
 RUF_OK = "def f():\n    return 1\n"
 RUF_BAD = "def f():\n    return undefined_name\n"
 
+REL_BAD = textwrap.dedent('''\
+    def f():
+        if False:
+            from .. import core
+            from ..loop import runner
+        return 1
+    ''')
+
+REL_OK = textwrap.dedent('''\
+    def g():
+        if False:
+            from . import util
+            from .helpers import x
+        return 0
+    ''')
+
 
 def _write(path: Path, text: str):
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +97,8 @@ def build_sandbox():
     _write(SANDBOX / "bridge_portable_ok" / "prog" / "tool.json",
            '{"class": "\u0420", "portable": "shared/pc.py"}\n')
     _write(SANDBOX / "bridge_portable_ok" / "shared" / "pc.py", "X = 1\n")
+    _write(SANDBOX / "portable_rel_bad" / "portable_rel_bad.py", REL_BAD)
+    _write(SANDBOX / "portable_rel_ok" / "portable_rel_ok.py", REL_OK)
     build_log_fixtures()
 
 
@@ -208,6 +226,15 @@ def cross_checkers():
     if "schema_parity" not in outs.get("bridge_parity", ""):
         fail += 1
         print("  FAIL bridge: нет schema_parity")
+    total += 2
+    rc_rb, _ = run_out([C / "portable_check.py", str(SANDBOX / "portable_rel_bad")])
+    if rc_rb != 1:
+        fail += 1
+        print("  FAIL portable rel2: rc=%d (ожидался 1)" % rc_rb)
+    rc_ro, _ = run_out([C / "portable_check.py", str(SANDBOX / "portable_rel_ok")])
+    if rc_ro != 0:
+        fail += 1
+        print("  FAIL portable rel1 ok: rc=%d (ожидался 0)" % rc_ro)
     return total, fail
 
 

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """smoke_diag.py — smoke Волны 2: журнал/фильтры/отчёт/срок хранения."""
 import json
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR
 import os
 import subprocess
 import sys

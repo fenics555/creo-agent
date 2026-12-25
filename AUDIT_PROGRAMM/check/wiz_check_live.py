@@ -10,12 +10,10 @@ r"""Живая приёмка экрана проверок через чист�
 по флагу report); temp тестов dev\ — PROBA\agent8767\testtmp; порт из config.json (panel_port).
 """
 import json
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
-import sys
+from _paths import AGENT_DIR, ensure_agent_on_path
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path as _P
 
 ensure_agent_on_path()  # корень агента — резолвер settings.py
 import settings  # noqa: E402

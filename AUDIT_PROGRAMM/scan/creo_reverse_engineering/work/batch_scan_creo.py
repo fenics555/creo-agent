@@ -1,4 +1,4 @@
-﻿import subprocess
+import subprocess
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 import os
 import json
