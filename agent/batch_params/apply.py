@@ -12,6 +12,7 @@ r"""apply.py - ИСПОЛНЕНИЕ ПЛАНА ПАКЕТНЫХ ПАРАМЕТР
 """
 import io
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -186,7 +187,13 @@ def apply_plan(plan, approve=False, copy_only=True, dry_run=False, on_log=None):
                     "done": len(results), "results": results, "stopped": True}
         # copy_only по смыслу (правило 2 заголовка): в режиме «только копия» допускается
         # шаг, чей файл лежит в PROBA-копии; боевой путь — честный отказ по шагу.
-        if copy_only and not str(Path(s["file"])).lower().startswith(copy_root):
+        # commonpath вместо startswith: префикс-ловушка PROBAXYZ не проходит;
+        # сверка lower-вариантов (commonpath регистрозависим; callers пишут пути по-разному).
+        try:
+            inside_copy = os.path.commonpath([copy_root, str(Path(s["file"])).lower()]) == copy_root
+        except ValueError:
+            inside_copy = False
+        if copy_only and not inside_copy:
             results.append({"file": s["name"], "param": s["param"], "ok": False,
                             "note": "copy_only=True: %s вне PROBA-копии — запись не начата" % s["file"]})
             log("КОПИЯ: %s вне PROBA — шаг пропущен" % s["file"])

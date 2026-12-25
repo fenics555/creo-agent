@@ -135,16 +135,37 @@ class AgentApi:
 
     def pump(self):
         inbox = os.path.join(self.base_dir, 'in')
-        for fn in sorted(os.listdir(inbox)):
+        try:
+            names = sorted(os.listdir(inbox))
+        except OSError:
+            return
+        for fn in names:
+            if not fn.endswith('.json'):
+                continue  # маска *.json: .busy/.bad/.tmp не перечитываем — их чистит purge
             p = os.path.join(inbox, fn)
+            busy = p + '.busy'
+            # ЗАХВАТ ДО ИСПОЛНЕНИЯ (контракт Писаря plm_api.py:146, :157-170): на NTFS rename
+            # атомарен — исполняет только тот, кому переименование удалось; гонка — пропуск.
             try:
-                with open(p, 'r', encoding='utf-8') as f:
+                os.rename(p, busy)
+            except OSError:
+                continue
+            try:
+                with open(busy, 'r', encoding='utf-8') as f:
                     req = json.load(f)
             except Exception as e:  # noqa: BLE001
                 self._log('битый JSON %s: %s' % (fn, e), 'err')
+                try:
+                    os.rename(busy, p + '.bad')  # карантин: вне маски, не зациклит
+                except OSError:
+                    pass
                 continue
             if not isinstance(req, dict):
                 self._log('битый запрос %s: не объект' % fn, 'err')
+                try:
+                    os.rename(busy, p + '.bad')  # карантин: вне маски, не зациклит
+                except OSError:
+                    pass
                 continue
             cmd = req.get('cmd') or req.get('command')
             params = req.get('params')
@@ -175,10 +196,7 @@ class AgentApi:
             self._log('[API] %-14s -> %s' % (cmd or '-',
                       'OK' if resp['ok'] else resp.get('error')),
                       'ok' if resp['ok'] else 'err')
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+            self._unlink(busy)  # команда отработана — убрать захваченный файл (контракт Писаря)
         self._rotate_out()
         self._purge_stale_in(self.max_age)
 
