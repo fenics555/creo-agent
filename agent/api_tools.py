@@ -2,7 +2,8 @@
 """api_tools.py — инструменты агента: вызов подпрограмм дома через ИХ API-слой.
 
 Смысл: у 19 подпрограмм дома есть свой файловый API (`<программа>\\api\\in|out`).
-Агент кладёт JSON-команду, читает ответ и СРАЗУ УДАЛЯЕТ файл ответа — мусор не копится.
+Агент кладёт JSON-команду и только ЧИТАЕТ `api\\out`; сам ничего не удаляет.
+Чистку/ротацию `out` и `in` держит ТОЛЬКО каркас модуля (Писарь): `keep_out=200`, `_purge_stale_in`.
 Это замена старым обёрткам `*_tools.py` (они помечены «ОБЕРТКА» и готовятся на удаление).
 
 Регламент: `D:\\AI\\repo\\CORE\\SKILL_api.md`.
@@ -16,31 +17,6 @@ import tool_contract as TC          # V242: папка программы — е
 
 AGENT = Path(__file__).resolve().parent
 
-# Носители API: id -> папка (относительно папки агента).
-# Класс B (нет окна) поднимается батником-сервером — его нужно ЗАПУСТИТЬ отдельно.
-PROGRAMS = {
-    "plm_reader": "plm_reader",
-    "config_audit": "config_audit",
-    "dup_scan": "dup_scan",
-    "cmnm_scan": "cmnm_scan",
-    "orphan_scan": "orphan_scan",
-    "hol_check": "hol_check",
-    "drawing_audit": "drawing_audit",
-    "log_clean": "log_clean",
-    "archive_hub": "archive_hub",
-    "make_lst": "make_lst",
-    "purge_versions": "purge_versions",
-    "navigator": "navigator",
-    "rules": "rules",
-    "checks": "checks",
-    "excel": "excel",
-    "db_profile": "db_profile",
-    "services_live": "services_live",
-    "batch_params": "batch_params",
-    "plan_run": "plan_run",
-    "postregen_clean": "postregen_clean",
-}
-
 # Класс B — нет окна, API-поток поднимается батником-сервером (его надо запустить вручную).
 CLASS_B = {"db_profile", "services_live"}
 
@@ -51,11 +27,15 @@ _SEQ = [0]
 
 
 def _prog_dir(program):
-    """Папка программы по id. Возвращает (путь, ошибка|None)."""
+    """Папка программы по id — только через единый реестр `TC.program_dir`.
+    Возвращает (путь, ошибка|None)."""
     pid = str(program or "").strip()
-    if pid not in PROGRAMS:
-        return None, "неизвестная программа «%s». Есть: %s" % (pid, ", ".join(sorted(PROGRAMS)))
-    return TC.program_dir(pid), None
+    if not pid:
+        return None, "не указан id программы"
+    prog_dir = TC.program_dir(pid)
+    if not prog_dir.exists():
+        return None, "неизвестная программа «%s»: папки нет в реестре (%s)" % (pid, prog_dir)
+    return prog_dir, None
 
 
 def _api_dirs(prog_dir):
@@ -67,7 +47,7 @@ def api_call(program="", cmd="", params=None, timeout=120, **kw):
 
     program — id (напр. 'dup_scan'); cmd — команда (напр. 'run'/'schema'/'status');
     params — словарь параметров команды (JSON-совместимый).
-    Файл ответа УДАЛЯЕТСЯ после чтения — папки api не растут.
+    Файл ответа НЕ удаляется: чистку/ротацию папок api держит каркас (Писарь).
 
     ВНИМАНИЕ: write-команды требуют params={'apply': True}; без apply программа откажет.
     """
@@ -114,7 +94,6 @@ def api_call(program="", cmd="", params=None, timeout=120, **kw):
             except (OSError, ValueError):
                 time.sleep(0.01)
                 continue
-            _safe_unlink(out)          # ЧИСТКА: ответ прочитан -> файл не нужен
             return res
         time.sleep(0.01)              # турбо-ожидание: каркас ловит команду за ~20 мс
 
@@ -141,10 +120,11 @@ def api_schema(program="", **kw):
 
 
 def api_programs(**kw):
-    """Список программ с API-слоем (что можно дёрнуть через api_call)."""
-    lines = ["ПРОГРАММЫ С API (%d):" % len(PROGRAMS)]
-    for pid in sorted(PROGRAMS):
-        prog_dir = AGENT / PROGRAMS[pid]
+    """Список программ с API-слоем (что можно дёрнуть через api_call) — из единого реестра tool.json."""
+    cs = TC.all_contracts()
+    lines = ["ПРОГРАММЫ С API (%d):" % len(cs)]
+    for pid in sorted(cs):
+        prog_dir = TC.program_dir(pid)
         api_name = API_FILE.get(pid, pid + "_api.py")
         has_api = (prog_dir / api_name).exists()
         cls = "B (батник-сервер)" if pid in CLASS_B else "окно"
@@ -164,7 +144,7 @@ def _replace_retry(src, dst, tries=8, pause=0.05):
     антивирус, SMB) — отказ из-за совместного доступа проходит за десятки мс, повторяем.
     Возвращает (True, '') или (False, ошибка). При исчерпании попыток src НЕ удаляем."""
     last = ''
-    for i in range(int(tries)):
+    for _ in range(int(tries)):
         try:
             os.replace(src, dst)
             return True, ''
@@ -176,8 +156,8 @@ def _replace_retry(src, dst, tries=8, pause=0.05):
 
 TOOLS = [
     {"name": "api_call",
-     "desc": "Вызвать подпрограмму дома через её API: JSON-команда -> ответ (файл ответа удаляется). "
-             "write-команды требуют params={'apply': True}. Список программ — api_programs.",
+     "desc": "Вызвать подпрограмму дома через её API: JSON-команда -> ответ (файл ответа не удаляется, "
+             "чистку папок держит каркас/Писарь). write-команды требуют params={'apply': True}. Список программ — api_programs.",
      "params": {"program": "id программы (напр. dup_scan)", "cmd": "команда (run/schema/status/...)",
                 "params": "словарь параметров команды", "timeout": "секунд ожидания (по умолч. 120)"},
      "fn": api_call, "kind": "act", "group": "ИИ", "source": "api_tools"},

@@ -15,6 +15,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AI = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+import tool_contract
 HOST = HERE / "prog_host.py"
 STATE_DIR = HERE / "data" / "bridge_hosts"
 LOG_DIR = AI / "log" / "bridge"
@@ -63,14 +65,20 @@ def _entry(pid):
 
 
 def _adapter(pid):
-    d = HERE / pid
-    if not d.is_dir():
+    d = tool_contract.find_dir(pid)
+    if d is None or not Path(d).is_dir():
         return None
-    want = d / (pid + "_api_adapter.py")
+    c, _err = tool_contract.load_dir(d)
+    decl = str((c or {}).get("api_adapter") or "").strip()
+    if decl:
+        p = tool_contract.resolve(decl, Path(d))
+        if p.is_file():
+            return p
+    want = Path(d) / (str(pid) + "_api_adapter.py")
     if want.is_file():
         return want
-    cands = sorted(p for p in d.glob("*_api_adapter.py")
-                   if not p.name.startswith("pre_"))
+    cands = sorted(p for p in Path(d).glob("*_api_adapter.py")
+                   if not p.name.startswith(("pre_", "backup")))
     return cands[0] if cands else None
 
 
@@ -166,10 +174,9 @@ def prog_api_state(program="", **kw):
     ap = _adapter(pid)
     st = _read_state(pid)
     win = ent.get("pid")
-    try:
-        c = json.loads((HERE / pid / "tool.json").read_text(encoding="utf-8-sig"))
-    except Exception:
-        c = {}
+    d = tool_contract.find_dir(pid)
+    c, _err = tool_contract.load_dir(d)
+    c = c if isinstance(c, dict) else {}
     gui_bat = c.get("gui_bat") or ent.get("gui_bat") or "нет"
     lines = ["ПРОГРАММА: %s (%s)" % (pid, ent.get("title") or ""),
              "  API-адаптер: %s" % (ap.name if ap else "нет"),
@@ -188,15 +195,12 @@ def prog_bridge_matrix(**kw):
     progs = _programs()
     for e in progs:
         pid = e.get("id") or ""
-        d = HERE / pid
+        d = tool_contract.find_dir(pid)
         has_tool = (d / "tool.json").is_file()
         cmds = 0
-        c = {}
-        try:
-            c = json.loads((d / "tool.json").read_text(encoding="utf-8-sig"))
-            cmds = len(c.get("commands") or [])
-        except Exception:
-            pass
+        c, _err = tool_contract.load_dir(d)
+        c = c if isinstance(c, dict) else {}
+        cmds = len(c.get("commands") or [])
         eng = c.get("engine")
         cli = bool(eng and (d / eng).is_file())
         api = bool(_adapter(pid))

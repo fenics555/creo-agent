@@ -21,6 +21,7 @@ import json
 import importlib.util
 import os
 import re
+import sys
 import threading
 import time
 from pathlib import Path
@@ -28,6 +29,52 @@ from pathlib import Path
 _LOCK = threading.Lock()
 
 AGENT = Path(__file__).resolve().parent
+TOOLS = AGENT.parent
+
+# Гарбаж-папки: не спускаем и tool.json оттуда не берём (как в bridge_tools, регистронезависимо).
+# chrome_profile — профиль Chrome (chrome_kilo_bridge): сотни служебных папок, сыпет WinError 5; исключён по имени на любой глубине.
+_EXCLUDE_DIRS = {"archive", "vendor", "_legacy", "_disabled", "_trash", "__pycache__", ".pytest_cache",
+                 "chrome_profile", "chrome_profile_main"}
+_EXCLUDE_PREFIXES = ("pre_", "backup")
+
+
+def _excluded(name):
+    n = str(name).lower()
+    return n in _EXCLUDE_DIRS or any(n.startswith(p) for p in _EXCLUDE_PREFIXES)
+
+
+def _iter_tool_jsons(root=None):
+    """Рекурсивный обход tool.json от корня (по умолчанию TOOLS). Грязь исключена;
+    порядок детерминированный: уровень (глубина), затем имя lowercase."""
+    root = Path(root or TOOLS)
+    found = []
+    stack = [root]
+    while stack:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        if e.is_dir(follow_symlinks=False):
+                            if not _excluded(e.name):
+                                stack.append(Path(e.path))
+                        elif e.name == "tool.json":
+                            found.append(Path(e.path))
+                    except OSError as err:
+                        sys.stderr.write("обход: %s: %s\n" % (e.path, err))
+        except OSError as err:
+            sys.stderr.write("обход: %s: %s\n" % (d, err))
+    return sorted(found, key=lambda p: (len(p.parts), str(p).lower()))
+
+
+def _registry_entries():
+    """Записи реестра programs.json: словарь с `programs` или плоский список (совместимость)."""
+    try:
+        data = json.loads((AGENT / "data" / "programs.json").read_text(encoding="utf-8-sig"))
+    except Exception as err:                           # noqa: BLE001 — реестр может отсутствовать
+        sys.stderr.write("реестр: %s: %s\n" % (AGENT / "data" / "programs.json", err))
+        return []
+    return data.get("programs", []) if isinstance(data, dict) else data
 REQUIRED = ("id", "title", "engine")          # без этих контракт неполон
 KINDS = ("check", "report", "act", "read", "admin", "other")   # те же, что у инструментов
 
@@ -65,21 +112,39 @@ def resolve(path_str, base):
     return p if p.is_absolute() else (Path(base) / p)
 
 
+def find_dir(name, root=None):
+    """Папка программы по id — ЕДИНЫЙ резолвер (SSOT реестра tool.json):
+    (a) cwd из programs.json — принимается только если папка на диске и tool.json внутри
+    (устаревшая запись не маскирует индекс); (b) индекс tool.json (id == name, детерминированный порядок:
+    корень tools, agent, AUDIT); (c) AGENT/name; (d) TOOLS/name; (e) TOOLS/AUDIT_PROGRAMM/name."""
+    name_s = str(name).strip()
+    for p in _registry_entries():
+        if isinstance(p, dict) and p.get("id") == name_s:
+            cwd = str(p.get("cwd") or "")
+            if cwd:
+                cand = (AGENT / cwd).resolve()
+                if cand.is_dir() and (cand / "tool.json").is_file():
+                    return cand
+    for p in _iter_tool_jsons(root):
+        c, _err = load(p)
+        if c is not None and str(c.get("id")) == name_s:
+            return p.parent
+    name_p = Path(name_s)
+    for base in (AGENT, TOOLS, TOOLS / "AUDIT_PROGRAMM"):
+        cand = base / name_p
+        if cand.exists():
+            return cand
+    return Path(root or AGENT) / name_p
+
+
 def program_dir(name, root=None):
-    """Папка программы — ЕДИНЫЙ источник: `data/programs.json` (`cwd`), иначе `AGENT/<name>`.
+    """Папка программы — ЕДИНЫЙ источник: `find_dir` (programs.json cwd, индекс tool.json,
+    затем AGENT/name, TOOLS/name, TOOLS/AUDIT_PROGRAMM/name).
 
     V242 (Этап 2): `plm_reader` переехал из папки Агента в самостоятельный проект,
     поэтому имя больше не равно папке; резолвер читает реестр программ (один хозяин путей).
     """
-    pj = AGENT / "data" / "programs.json"
-    try:
-        for p in json.loads(pj.read_text(encoding="utf-8-sig")):
-            if p.get("id") == str(name):
-                cwd = str(p.get("cwd") or "")
-                return (AGENT / cwd).resolve() if cwd else (Path(root or AGENT) / str(name))
-    except Exception:                                # noqa: BLE001
-        pass
-    return Path(root or AGENT) / str(name)
+    return find_dir(name, root)
 
 
 def contract(name, root=None):
@@ -241,15 +306,33 @@ def load_dir(prog_dir):
 
 
 def all_contracts(root=None):
-    """Все контракты под программами агента: {id: (контракт, путь, ошибка)}."""
-    root = Path(root or AGENT)
+    """Все контракты дома: {id: (контракт, путь, ошибка)} — Service Discovery (SSOT).
+
+    Рекурсивный обход от корня `tools` (или `root`): плоско `tools/<id>`, `agent/<id>`,
+    `AUDIT_PROGRAMM/<id>` и глубже. Гарбаж-папки исключены (_EXCLUDE_DIRS/_PREFIXES).
+    Дедуп по resolved-пути и по id: при конфликте детерминированно остаётся первый
+    (по порядку обхода: мелкий уровень раньше, затем lowercase-имя — tools/agent раньше AUDIT)."""
+    root = Path(root or TOOLS)
     out = {}
-    for p in sorted(root.glob("*/tool.json")):
+    seen = set()
+    for p in _iter_tool_jsons(root):
+        rp = str(p.resolve())
+        if rp in seen:
+            continue
+        seen.add(rp)
         c, err = load(p)
         if c is None:
             continue
-        out[str(c.get("id") or p.parent.name)] = (c, p, err)
+        pid = str(c.get("id") or p.parent.name)
+        if pid in out:
+            continue
+        out[pid] = (c, p, err)
     return out
+
+
+def all_dirs(root=None):
+    """Папки программ по индексу tool.json: {id: путь} — для bridge_check и реестра."""
+    return {pid: Path(p).parent for pid, (c, p, err) in all_contracts(root).items()}
 
 
 def deps_of(prog_dir):
@@ -287,7 +370,7 @@ def card(c):
 if __name__ == "__main__":
     cs = all_contracts()
     print("контрактов: %d" % len(cs))
-    for pid, (c, p, err) in cs.items():
+    for pid, (c, _, err) in cs.items():
         print(" %-16s %s" % (pid, card(c)))
         if err:
             print("   ВНИМАНИЕ: %s" % err)

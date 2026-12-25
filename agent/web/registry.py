@@ -43,7 +43,8 @@ MODS = {"chat": routes_chat, "omni": routes_omni, "plm": routes_plm, "diag": rou
 # реестра: путь → (уровень, владелец). Динамический сегмент <id> разрешается функциями
 # resolve_get/resolve_post по образцу special-case "/ui/*" в dispatch (старые маршруты
 # не тронуты). Единый формат ответа — auth.json_response.
-AGENT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Папки программ — через реестр tool_contract (find_dir/all_dirs), НЕ AGENT_ROOT/<id>:
+# AUDIT-программы лежат глубже (AUDIT_PROGRAMM\<группа>\<id>), plm_reader вышел из папки Агента.
 URN_DIR = r"D:\AI\tmp\log\urn\cline"
 CLI_HANDLES = ("ping", "status", "settings_get", "settings_set", "settings_export",
                "db_view", "db_export", "log_tail", "run", "apply")
@@ -316,9 +317,14 @@ def dispatch_delete(handler, p, b):
 # или урну D:\AI\tmp\log\urn\cline\.
 
 
+def _prog_dir(pid):
+    """Папка программы — из реестра tool_contract (SSOT), не AGENT_ROOT/<id>."""
+    return tool_contract.find_dir(pid)
+
+
 def _tool(pid):
     """Единый источник описания программы — её контракт tool.json (tool_contract)."""
-    c, _err = tool_contract.load_dir(os.path.join(AGENT_ROOT, pid))
+    c, _err = tool_contract.load_dir(_prog_dir(pid))
     return c if isinstance(c, dict) else None
 
 
@@ -329,24 +335,39 @@ def _card(pid, d):
             "cli_handles": d.get("cli_handles") or list(CLI_HANDLES)}
 
 
+def _inside(base, target):
+    """П0.5: цель внутри base только при полном совпадении или base + разделитель
+    (без него `excel` пропускал `excel_evil`); разные диски (ValueError) — вне."""
+    b = os.path.normcase(os.path.normpath(str(base)))
+    t = os.path.normcase(os.path.normpath(str(target)))
+    try:
+        return os.path.commonpath([b, t]) == b
+    except ValueError:
+        return False
+
+
 def _split(p):
     parts = p.split("/")
     if len(parts) >= 5 and parts[1:3] == ["api", "subprograms"]:
-        # П0.2: pid валидируется — ".." не проходит, путь остаётся внутри AGENT_ROOT.
+        # П0.2: pid валидируется — ".." не проходит, путь остаётся внутри папки программы (реестр).
         pid = parts[3]
-        if ".." in parts or not os.path.normpath(os.path.join(AGENT_ROOT, pid)).startswith(os.path.normpath(AGENT_ROOT)):
+        if ".." in parts:
+            return None
+        base = os.path.normpath(str(_prog_dir(pid)))
+        if not _inside(base, os.path.join(base, pid)):
             return None
         return pid, "/".join(parts[4:])
     return None
 
 
+def program_cards():
+    """Список программ по реестру tool_contract — все контракты, включая AUDIT и корень tools."""
+    return [_card(pid, c) for pid, (c, _path, _err) in sorted(tool_contract.all_contracts().items())]
+
+
 def handle_get(handler, p):
     if p == "/api/subprograms":
-        cards = []
-        for name in sorted(os.listdir(AGENT_ROOT)):
-            d = _tool(name)
-            if d:
-                cards.append(_card(name, d))
+        cards = program_cards()
         return auth.json_response(handler, {"count": len(cards), "subprograms": cards})
     r = _split(p)
     if r is None:
@@ -359,10 +380,11 @@ def handle_get(handler, p):
         decl = d.get("settings") or ""
         out = {"id": pid, "settings_declared": decl, "exists": False, "data": None}
         if decl:
-            # П0.3: абсолютный путь из tool.json допускается только внутри AGENT_ROOT.
-            fp = decl if os.path.isabs(decl) else os.path.join(AGENT_ROOT, pid, decl)
-            if not os.path.normpath(fp).startswith(os.path.normpath(AGENT_ROOT)):
-                return auth.json_response(handler, {"error": "путь настроек вне AGENT_ROOT"}, 400)
+            # П0.3: путь из tool.json допускается только внутри папки программы (реестр).
+            prog_dir = str(_prog_dir(pid))
+            fp = decl if os.path.isabs(decl) else os.path.join(prog_dir, decl)
+            if not _inside(prog_dir, fp):
+                return auth.json_response(handler, {"error": "путь настроек вне папки программы"}, 400)
             if os.path.isfile(fp):
                 out["exists"] = True
                 try:
@@ -372,7 +394,7 @@ def handle_get(handler, p):
                     out["settings_text"] = open(fp, encoding="utf-8", errors="replace").read(2000)
         return auth.json_response(handler, out)
     if sub == "db":
-        prog = os.path.join(AGENT_ROOT, pid)
+        prog = str(_prog_dir(pid))
         dbs = []
         for base in (prog, os.path.join(prog, "db")):
             if os.path.isdir(base):
@@ -384,7 +406,7 @@ def handle_get(handler, p):
                                            "files": [{"name": os.path.relpath(f, prog).replace(os.sep, "/"),
                                                       "bytes": os.path.getsize(f)} for f in sorted(dbs)]})
     if sub == "reports":
-        prog = os.path.join(AGENT_ROOT, pid)
+        prog = str(_prog_dir(pid))
         rep = os.path.join(prog, "reports")
         journal = os.path.join(prog, "api", "out", "_api_journal.log")
         files = sorted(os.listdir(rep)) if os.path.isdir(rep) else []
@@ -412,7 +434,7 @@ def handle_post(handler, p, body):
             return auth.json_response(handler, {"error": "подпрограмма не найдена"}, 404)
         if body.get("apply") is not True:
             return auth.json_response(handler, {"error": "пишущая операция: нужен флаг \"apply\": true"}, 400)
-        api_in = os.path.join(AGENT_ROOT, pid, "api", "in")
+        api_in = os.path.join(str(_prog_dir(pid)), "api", "in")
         if not os.path.isdir(api_in):
             return auth.json_response(handler, {"id": pid, "error": "каркас api\\ не объявлен — run/apply не принимается"}, 400)
         # Н18: имя команды — фактическая из контракта tool.json (commands), без зашитого "run".
@@ -440,7 +462,7 @@ def handle_post(handler, p, body):
     d = _tool(pid)
     if d is None:
         return auth.json_response(handler, {"error": "подпрограмма не найдена"}, 404)
-    prog = os.path.join(AGENT_ROOT, pid)
+    prog = str(_prog_dir(pid))
     target = prog if os.path.isdir(prog) else URN_DIR
     # П1.1b: уникальное имя — timestamp+PID+счётчик под _SEQ_LOCK (затирание при параллельных вызовах снято).
     with _SEQ_LOCK:
@@ -460,7 +482,7 @@ def handle_post(handler, p, body):
         except Exception:
             pass
         cand = list(dbs.values()) + [os.path.join(prog, "%s.sqlite" % pid), os.path.join(prog, "db", "%s.db" % pid)]
-        dbp = next((c for c in cand if c and os.path.isfile(c) and os.path.normpath(c).startswith(os.path.normpath(AGENT_ROOT))), None)
+        dbp = next((c for c in cand if c and os.path.isfile(c) and _inside(prog, c)), None)
         data["db_path"] = dbp
         data["db_exists"] = bool(dbp)
         if dbp:

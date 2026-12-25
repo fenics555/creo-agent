@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import tool_contract
 
 try:
     import home_log as _home_log
@@ -23,14 +25,20 @@ except Exception:
 
 
 def _adapter_path(pid):
-    d = HERE / pid
-    if not d.is_dir():
+    d = tool_contract.find_dir(pid)
+    if d is None or not Path(d).is_dir():
         return None
-    want = d / (pid + "_api_adapter.py")
+    c, _err = tool_contract.load_dir(d)
+    decl = str((c or {}).get("api_adapter") or "").strip()
+    if decl:
+        p = tool_contract.resolve(decl, Path(d))
+        if p.is_file():
+            return p
+    want = Path(d) / (str(pid) + "_api_adapter.py")
     if want.is_file():
         return want
-    cands = sorted(p for p in d.glob("*_api_adapter.py")
-                   if not p.name.startswith("pre_"))
+    cands = sorted(p for p in Path(d).glob("*_api_adapter.py")
+                   if not p.name.startswith(("pre_", "backup")))
     return cands[0] if cands else None
 
 

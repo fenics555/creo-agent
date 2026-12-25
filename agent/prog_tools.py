@@ -149,7 +149,7 @@ def prog_contract(prog_id="", as_json=False, **kw):
         for pid, (c, p, err) in sorted(cs.items()):
             lines.append("  %-16s %s%s" % (pid, TC.card(c), "  ⚠ %s" % err if err else ""))
         return "\n".join(lines)
-    d = AGENT / prog_id
+    d = TC.find_dir(prog_id)
     c, err = TC.load_dir(d)
     if c is None:
         return "у программы %r нет контракта (%s). Формат: спеки волны 2." % (prog_id, err)
@@ -190,7 +190,15 @@ def prog_run(prog_id="", args="", **kw):
     pid_now = _running(p)
     if pid_now:
         return "«%s» уже работает (PID %d) — смотри prog_state id=%s" % (p["title"], pid_now, p["id"])
-    cwd = str(AGENT if (p.get("cwd") in (".", "", None)) else (AGENT / p["cwd"]))
+    base = None
+    try:
+        import tool_contract as TC
+        base = TC.find_dir(p["id"])
+    except Exception as e:  # noqa: BLE001
+        sys.stderr.write("prog_run: реестр: %s\n" % e)
+    if base is None or not Path(base).is_dir():
+        base = AGENT if (p.get("cwd") in (".", "", None)) else (AGENT / p["cwd"])
+    cwd = str(base)
     # ПРАВКА 05.10.2026 (живая находка в журнале работ): у `navigator` команда
     # «python -u navigator.py find {}» — с пустым аргументом `{}` исчезал, и движок печатал
     # справку и выходил с кодом 2. То есть кнопка «Запустить» ЗАВЕДОМО приводила к ошибке.
@@ -220,20 +228,20 @@ EXPORT_ROOT = Path(r"D:\AI\tmp\log\export")
 
 
 def _contract_dir(prog_id):
-    """Папка программы по id контракта или по имени папки."""
+    """Папка программы по id контракта или по имени папки (SSOT — tool_contract)."""
     pid = str(prog_id or "").strip()
     if not pid:
         return None
-    d = AGENT / pid
-    if (d / "tool.json").exists():
-        return d
     try:
         import tool_contract as TC
-        for cid, (c, path, _e) in TC.all_contracts(AGENT).items():
+        d = TC.find_dir(pid)
+        if d is not None and (Path(d) / "tool.json").exists():
+            return Path(d)
+        for cid, (_, path, _e) in TC.all_contracts(AGENT).items():
             if cid == pid:
                 return path.parent
-    except Exception:
-        pass
+    except Exception as e:  # noqa: BLE001
+        sys.stderr.write("prog_tools._contract_dir: реестр: %s\n" % e)
     return None
 
 

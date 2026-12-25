@@ -9,7 +9,8 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
   • README: существует и упоминает API/команды;
   • HTTP: если в `tool.json` объявлено поле `http` (`{"file": ..., "marker": ...}`) —
     указанный файл существует и содержит маркер.
-  • Класс Ж: `idem_key` и атомарная запись (`tmp + os.replace`) в `*_api.py` (advisory WARN: [IDEM_TODO]).
+  • Класс Ж: `idem_key` и атомарная запись (`tmp + os.replace`) в `*_api.py` (advisory WARN: [IDEM_TODO]);
+    операции с картой `self._idem` вне `with self._lock:` (advisory WARN: [IDEM_LOCK], RC=0).
 
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
 НЕ ломают проверку остальных программ: каждая программа изолирована.
@@ -22,11 +23,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _paths import AGENT_DIR, fix_stdio
+from _paths import AGENT_DIR, ensure_agent_on_path, fix_stdio
 
 fix_stdio()
 
 AGENT = AGENT_DIR
+try:
+    ensure_agent_on_path()
+    import tool_contract  # noqa: E402 — sys.path пополнен перед импортом (единый резолвер find_dir)
+except ImportError as e:
+    sys.stderr.write("bridge_check: tool_contract недоступен: %s\n" % e)
+    tool_contract = None                  # fallback прежний: AGENT/pid, AGENT.parent/pid
 _ADAPTER_TIMEOUT = 10
 
 
@@ -86,8 +93,9 @@ def _adapter_cmds(pid, d):
                                                    or "нет маркера @@SCHEMA@@")
 
 
-def _api_candidates(d):
-    pref = d / ("%s_api.py" % d.name)
+def _api_candidates(d, pid=None):
+    pid = str(pid or "") or str(_read_json(d / "tool.json").get("id") or "") or d.name
+    pref = d / ("%s_api.py" % pid)
     cands = [pref] if pref.is_file() else []
     for p in sorted(d.glob("*_api*.py")):
         if p not in cands:
@@ -138,11 +146,11 @@ def _has_const(tree, attr, value):
     return False
 
 
-def _piscar_issues(d):
+def _piscar_issues(d, pid=None):
     """Закон Писаря: каркас файлового API чистит in/out сам (SKILL_core_api §2)."""
     api_dir = d / "api"
     has_dirs = (api_dir / "in").is_dir() or (api_dir / "out").is_dir()
-    cands = _api_candidates(d)
+    cands = _api_candidates(d, pid)
     triggers = [p for p in cands if _has_file_api(p)]
     if not has_dirs and not triggers:
         return []
@@ -230,10 +238,62 @@ def _version_cache_issues(d):
     return issues
 
 
+def _self_attr(node, attr):
+    return isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) \
+        and node.value.id == "self" and node.attr == attr
+
+
+_IDEM_METHODS = {"get", "pop", "setdefault", "update", "clear", "__contains__"}
+
+
+def _idem_lock_issues(tree, fname):
+    """Класс Ж: операции с картой `self._idem` вне `with self._lock:`.
+
+    Операция: подписка в Load/Store/Del, присваивание `self._idem = ...`,
+    вызовы методов get/pop/setdefault/update/clear/__contains__ на `self._idem`.
+    Безопасна, если в цепи предков есть `ast.With` с item `self._lock` (или `async with`).
+    Advisory WARN (RC=0) — до Волны Ж (6 программ будут исправлены).
+    """
+    hits = []
+
+    def is_op(node):
+        if isinstance(node, ast.Subscript) and _self_attr(node.value, "_idem"):
+            return True
+        if isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Attribute) and f.attr in _IDEM_METHODS \
+                    and _self_attr(f.value, "_idem"):
+                return True
+        if isinstance(node, ast.Assign) and any(_self_attr(t, "_idem") for t in node.targets):
+            return True
+        if isinstance(node, ast.AnnAssign) and _self_attr(node.target, "_idem"):
+            return True
+        return False
+
+    def walk(node, lock_depth):
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            locked = any(_self_attr(it.context_expr, "_lock") for it in node.items)
+            inner = lock_depth + (1 if locked else 0)
+            for it in node.items:
+                walk(it.context_expr, lock_depth)
+            for s in node.body:
+                walk(s, inner)
+            return
+        if lock_depth == 0 and is_op(node):
+            hits.append(node.lineno)
+        for ch in ast.iter_child_nodes(node):
+            walk(ch, lock_depth)
+
+    walk(tree, 0)
+    return ["WARN: [IDEM_LOCK] %s:%d self._idem без with self._lock" % (fname, ln)
+            for ln in sorted(set(hits))]
+
+
 def _idem_issues(d, c):
     """Класс Ж: наличие `idem_key` и атомарной записи (`tmp + os.replace`) в `*_api.py`.
 
     Пока не внедрено в программах — advisory `WARN: [IDEM_TODO]` (RC=0, pre-push не ломает).
+    Плюс advisory `WARN: [IDEM_LOCK]` — операции с картой self._idem вне `with self._lock:` (RC=0).
     """
     pid = c.get("id") or d.name
     pref = d / ("%s_api.py" % pid)
@@ -292,9 +352,11 @@ def _idem_issues(d, c):
         miss.append("idem_key")
     if not has_replace:
         miss.append("atomic tmp+os.replace")
-    if not miss:
-        return []
-    return ["WARN: [IDEM_TODO] %s: в %s нет %s" % (pid, ap.name, ", ".join(miss))]
+    issues = []
+    if miss:
+        issues.append("WARN: [IDEM_TODO] %s: в %s нет %s" % (pid, ap.name, ", ".join(miss)))
+    issues.extend(_idem_lock_issues(tree, ap.name))
+    return issues
 
 
 def check_program(prog_dir):
@@ -357,7 +419,7 @@ def check_program(prog_dir):
         if "api" not in low:
             issues.append("README: не описывает API")
     # Писарь: чистоту api\in|out держит сам каркас (SKILL_core_api §2)
-    issues.extend(_piscar_issues(d))
+    issues.extend(_piscar_issues(d, pid))
     # HTTP (из манифеста: поле "http": {"file": ..., "marker": ...})
     http = c.get("http")
     if isinstance(http, dict) and http.get("file") and http.get("marker"):
@@ -434,6 +496,22 @@ def check_all(root=None):
     return bad
 
 
+def _resolve_prog_dir(pid):
+    """Папка программы по id: единый резолвер tool_contract.find_dir (agent\\, tools\\,
+    AUDIT_PROGRAMM\\<группа>\\<id>); fallback — прежние AGENT/pid, AGENT.parent/pid."""
+    if tool_contract is not None:
+        try:
+            d = Path(tool_contract.find_dir(pid))
+            if d.is_dir():
+                return d
+        except OSError as e:                                      # noqa: BLE001
+            sys.stderr.write("bridge_check: find_dir(%s): %s\n" % (pid, e))
+    for d in (AGENT / str(pid), AGENT.parent / str(pid)):
+        if d.is_dir():
+            return d
+    return None
+
+
 def _parts(issues):
     crit = [x for x in issues if not str(x).startswith("WARN: ")]
     warn = [x for x in issues if str(x).startswith("WARN: ")]
@@ -458,12 +536,11 @@ def main(argv=None):
         return 0
     if args.program is not None:
         pid = args.program
-        d = AGENT / pid
-        if not d.is_dir():
-            d = AGENT.parent / pid
-        if not d.is_dir():
+        d = _resolve_prog_dir(pid)
+        if d is None:
             print("bridge_check: нет программы %s" % pid)
             return 2
+        print("bridge_check: %s — папка: %s" % (pid, d))
         crit, warn = _parts(check_program(d))
         for x in warn:
             print("  ⚠ %s: %s" % (pid, x))
