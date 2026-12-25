@@ -14,15 +14,18 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
 НЕ ломают проверку остальных программ: каждая программа изолирована.
 """
+import argparse
 import ast
-import importlib.util
-from _paths import AGENT_DIR
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
+from _paths import AGENT_DIR
+
 AGENT = AGENT_DIR
+_ADAPTER_TIMEOUT = 10
 
 
 def _read_json(p):
@@ -41,20 +44,44 @@ def _adapter_file(pid, d):
 
 
 def _adapter_cmds(pid, d):
+    """Schema адаптера в отдельном процессе: чужий импорт не трогает sys.path родителя."""
     ap = _adapter_file(pid, d)
     if not ap:
         return None, "нет *_api_adapter.py"
-    for p in (str(d), str(AGENT)):
-        if p not in sys.path:
-            sys.path.insert(0, p)
+    code = ("import json, sys\n"
+            "d = %r\n"
+            "for p in (d, %r):\n"
+            "    if p not in sys.path:\n"
+            "        sys.path.insert(0, p)\n"
+            "try:\n"
+            "    m = __import__(%r)\n"
+            "    print('@@SCHEMA@@' + json.dumps(list(m.build_api(base_dir=d).schema()),"
+            " ensure_ascii=False))\n"
+            "except Exception as e:\n"
+            "    print('@@ERR@@' + str(e))\n"
+            % (str(d), str(AGENT), ap.stem))
     try:
-        spec = importlib.util.spec_from_file_location("_bc_%s" % pid, str(ap))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        api = mod.build_api(base_dir=str(d))
-        return set(c["cmd"] for c in api.schema()), None
-    except Exception as e:                                # noqa: BLE001
+        proc = subprocess.run([sys.executable, "-X", "utf8", "-c", code],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=_ADAPTER_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, "адаптер не импортируется: таймаут %d с" % _ADAPTER_TIMEOUT
+    except OSError as e:                                  # noqa: BLE001
         return None, "адаптер не импортируется: %s" % e
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("@@SCHEMA@@"):
+            try:
+                data = json.loads(line[len("@@SCHEMA@@"):])
+            except Exception as e:                        # noqa: BLE001
+                return None, "адаптер не импортируется: schema() не JSON: %s" % e
+            try:
+                return {c["cmd"] for c in data}, None
+            except Exception as e:                        # noqa: BLE001
+                return None, "адаптер не импортируется: schema() не cmd-записи: %s" % e
+        if line.startswith("@@ERR@@"):
+            return None, "адаптер не импортируется: %s" % line[len("@@ERR@@"):].strip()
+    return None, "адаптер не импортируется: %s" % ((proc.stderr or "").strip()
+                                                   or "нет маркера @@SCHEMA@@")
 
 
 def _api_candidates(d):
@@ -78,6 +105,11 @@ def _has_file_api(p):
                 if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) \
                         and t.value.id == "self" and t.attr in ("din", "dout"):
                     return True
+        elif isinstance(node, ast.AnnAssign):
+            t = node.target
+            if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) \
+                    and t.value.id == "self" and t.attr in ("din", "dout"):
+                return True
     return False
 
 
@@ -215,16 +247,37 @@ def _idem_issues(d, c):
         tree = ast.parse(txt)
     except Exception as e:                                # noqa: BLE001
         return ["WARN: [IDEM_TODO] %s: %s не разбирается: %s" % (pid, ap.name, e)]
-    has_idem = "idem_key" in txt
+    has_idem = False
     has_replace = False
+    os_alias = "os"
+    replace_names = set()
     for n in ast.walk(tree):
-        if isinstance(n, ast.Call):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                if a.name == "os":
+                    os_alias = a.asname or "os"
+        elif isinstance(n, ast.ImportFrom) and n.module == "os":
+            for a in n.names:
+                if a.name == "replace":
+                    replace_names.add(a.asname or "replace")
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and n.id == "idem_key" \
+                and isinstance(n.ctx, (ast.Load, ast.Store)):
+            has_idem = True
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "idem_key":
+            has_idem = True
+        elif isinstance(n, ast.Attribute) and n.attr == "idem_key":
+            has_idem = True
+        elif isinstance(n, ast.keyword) and n.arg == "idem_key":
+            has_idem = True
+        elif isinstance(n, ast.arg) and n.arg == "idem_key":
+            has_idem = True
+        elif isinstance(n, ast.Call):
             f = n.func
-            if isinstance(f, ast.Attribute) and f.attr == "replace":
-                base = f.value
-                if isinstance(base, ast.Name) and base.id == "os":
-                    has_replace = True
-            elif isinstance(f, ast.Name) and f.id == "replace":
+            if isinstance(f, ast.Attribute) and f.attr == "replace" \
+                    and isinstance(f.value, ast.Name) and f.value.id == os_alias:
+                has_replace = True
+            elif isinstance(f, ast.Name) and f.id in replace_names:
                 has_replace = True
     miss = []
     if not has_idem:
@@ -295,10 +348,6 @@ def check_program(prog_dir):
         low = txt.lower()
         if "api" not in low:
             issues.append("README: не описывает API")
-        absent = [x for x in cmds if x.lower() not in low]
-        if absent and "api" in low:
-            # допускаем групповое описание API; предупреждение, не ошибка
-            pass
     # Писарь: чистоту api\in|out держит сам каркас (SKILL_core_api §2)
     issues.extend(_piscar_issues(d))
     # HTTP (из манифеста: поле "http": {"file": ..., "marker": ...})
@@ -340,7 +389,8 @@ def _portable_issues(base):
         port = str(c.get("portable") or "").strip()
         if not port:
             continue
-        is_abs = len(port) >= 3 and port[1] == ":" and port[2] in "\\/"
+        is_abs = (len(port) >= 3 and port[1] == ":" and port[2] in "\\/") \
+            or port.startswith("\\\\") or port.startswith("/")
         cand = Path(port) if is_abs else (base / port)
         if not cand.is_file():
             try:
@@ -383,9 +433,12 @@ def _parts(issues):
 
 
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if "--root" in argv:
-        base = Path(argv[argv.index("--root") + 1])
+    ap = argparse.ArgumentParser(description="bridge_check — закон Четырёх Мостов (Закон №7)")
+    ap.add_argument("--root", help="проверить только portable-пути tool.json под каталогом")
+    ap.add_argument("--program", help="id программы (мосты одной программы)")
+    args = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
+    if args.root is not None:
+        base = Path(args.root)
         bad = _portable_issues(base)
         if bad:
             print("bridge_check: portable-пути битые (%d):" % len(bad))
@@ -395,8 +448,8 @@ def main(argv=None):
             return 1
         print("bridge_check: portable-пути на месте")
         return 0
-    if "--program" in argv:
-        pid = argv[argv.index("--program") + 1]
+    if args.program is not None:
+        pid = args.program
         d = AGENT / pid
         if not d.is_dir():
             d = AGENT.parent / pid

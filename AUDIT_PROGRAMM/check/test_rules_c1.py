@@ -4,11 +4,13 @@
 Тесты на диске: validate + check_rule по пяти новым типам, perform (flags + запись отчёта),
 facts_from_hol на fixture-файле (TAB). Пишет только во урну. Тест-файл по .clinerules §0.
 """
-import io
 from _paths import AGENT_DIR, URN_DIR
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:  # noqa: BLE001
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 HERE = AGENT_DIR
 sys.path.insert(0, str(HERE))

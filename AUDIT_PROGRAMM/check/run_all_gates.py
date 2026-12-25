@@ -121,8 +121,15 @@ CANARIES = {
 # Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).
 DEFFECTS = {
     "ImportError / нет атрибута в from X import Y": ("pkg_plm, pkg_agent, smoke_plm (п.9)"),
-    "F821 undefined name": ("ruff_f821"),
-    "F401/F841/F811 (гигиена)": ("ruff_f821 (фон)"),
+    "Синтаксис / F821 / FAIL / ❌ (strict forbidden)": ("ruff_f821 (strict forbidden; baseline не прячет FAIL)"),
+    "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует (кроме F841=0 в финальной валидации)"),
+    "Живые ссылки на узлы дома (live-refs)": ("pkg_plm, pkg_agent, self_test"),
+    "Единство версии релиза и кэша витрины (version.json == ?v=V<N>)": ("bridge_check, ui_check"),
+    "pythonw_io (sys.stderr/stdout.write без guard в *_gui/*_http/*_api)": ("silent_home, self_test"),
+    "Мёртвый код / публичные функции без вызовов (--dead-func)": ("pkg_plm, pkg_agent"),
+    "idem_key / атомарная запись class Ж (IDEM_TODO)": ("bridge_check"),
+    "schema_parity (внешний CRITICAL)": ("bridge_check"),
+    "Полнота CODE_FILES поставки plm_reader": ("make_version_json --verify (хук plm_reader; в гейтах не дублируется)"),
     "Цикл импортов": ("pkg_plm, pkg_agent"),
     "Мёртвый модуль/сирота": ("pkg_plm, pkg_agent"),
     "Закон Писаря (api in/out)": ("bridge_check"),
@@ -354,7 +361,11 @@ def _summary_rows(gates, base, zacc=None, matrix_only=False):
 def _update_baseline(gates, reason: str) -> int:
     base = _load_baseline()
     prev_all = base.get("gates", {})
-    acc = dict(prev_all)
+    gate_ids = {g["id"] for g in GATES}
+    acc = {k: v for k, v in prev_all.items() if k in gate_ids}   # чистка мёртвых ключей baseline
+    dead = sorted(set(prev_all) - set(acc))
+    if dead:
+        print("purged мёртвые ключи baseline: %s" % ", ".join(dead))
     forbidden = []
     delta = {}
     for g in gates:

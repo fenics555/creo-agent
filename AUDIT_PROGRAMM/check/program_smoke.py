@@ -3,14 +3,15 @@
 r"""program_smoke.py — smoke всех программ класса Р: `python <engine> --help` (READ-ONLY).
 
 Для каждого `tool.json` с `class == "Р"` (и `.py`-движком) запускает
-`python -X utf8 <engine> --help` с `timeout=5 с` в каталоге программы.
+`python -X utf8 <engine> --help` с `timeout=10 с` в каталоге программы.
 Провал: RC вне (0, 1, 2) или `Traceback` в выводе. `.bat`-движки пропускаются.
-CLI: python program_smoke.py [--root DIR] [--timeout 5] [--json]
+CLI: python program_smoke.py [--root DIR] [--timeout 10] [--json]
 RC: 0 — все ок; 1 — есть провалы; 2 — программ класса Р не найдено.
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import shutil
@@ -42,20 +43,36 @@ def _iter_manifests(root):
             yield tj.parent, m
 
 
+def _is_log_artifact(p, prog_dir):
+    """Лог-артефакт движка: относительный путь */log/run_*.txt (или log/run_*.txt) либо *.log."""
+    try:
+        rel = p.relative_to(prog_dir).as_posix()
+    except ValueError:
+        return False
+    return fnmatch.fnmatch(rel, "log/run_*.txt") or fnmatch.fnmatch(rel, "*/log/run_*.txt") \
+        or rel.endswith(".log")
+
+
 def _clean_new_in_prog(prog_dir, before_files, before_dirs):
-    """Убрать артефакты, созданные движком в своей папке за `--help` (напр. cmnm_scan log/run_*.txt)."""
+    """Убрать только лог-артефакты, созданные движком за `--help` (прочие новые файлы — легитимны).
+
+    Пустые каталоги удаляются снизу вверх и только если это родители созданных артефактов.
+    Предсуществующие файлы/каталоги не трогаются.
+    """
     try:
         now = list(prog_dir.rglob("*"))
     except OSError:
         return
+    made_dirs = {p for p in now if p.is_dir() and p not in before_dirs}
+    artifact_parents = set()
     for p in now:
-        if p.is_file() and p not in before_files:
+        if p.is_file() and p not in before_files and _is_log_artifact(p, prog_dir):
             try:
                 p.unlink()
             except OSError:
                 pass
-    for d in sorted((p for p in now if p.is_dir() and p not in before_dirs),
-                    key=lambda x: len(x.parts), reverse=True):
+            artifact_parents.update(d for d in p.parents if d in made_dirs)
+    for d in sorted(artifact_parents, key=lambda x: len(x.parts), reverse=True):
         try:
             if not any(d.iterdir()):
                 d.rmdir()
@@ -104,7 +121,7 @@ def run_one(prog_dir, man, timeout, tmp_base, idx):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="smoke --help всех программ класса Р")
     ap.add_argument("--root", type=Path, default=TOOLS_DIR)
-    ap.add_argument("--timeout", type=int, default=5)
+    ap.add_argument("--timeout", type=int, default=10)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     rows = []

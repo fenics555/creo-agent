@@ -18,14 +18,16 @@
 Отчёт: D:\\AI\\tmp\\log\\win_check\\design_check_<дата>.txt. RC 0 — окна соответствуют, 1 — есть долги.
 Изоляция: код окон — только чтение; пишет один отчёт в штатный путь `log\\win_check\\`.
 """
-import io
 from _paths import AGENT_DIR, TMP_LOG_DIR, classify_path
 import re
 import sys
 import time
 from pathlib import Path
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 HERE = Path(__file__).resolve().parent
 AGENT = AGENT_DIR
 REPORT_DIR = TMP_LOG_DIR / "win_check"

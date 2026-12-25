@@ -38,6 +38,14 @@ def _db_path():
     return str(_mod().DB)
 
 
+def _ident(name):
+    """Имя таблицы для SQL. SQLite не принимает идентификатор через «?», поэтому его нельзя
+    параметризовать. Безопасно здесь: имя — таблица СВОЕЙ БД из sqlite_master (для view — прошла
+    проверку membership в tables), кавычки удваиваются, закрыть идентификатор и выйти в SQL нельзя;
+    значения/LIMIT идут отдельно. Отсюда обоснованный noqa: S608."""
+    return '"' + str(name).replace('"', '""') + '"'
+
+
 # ---------- A: жизнь ----------
 def h_status(cmd, api):
     m = _mod()
@@ -91,7 +99,7 @@ def h_db_stats(cmd, api):
     conn = _conn()
     out = {}
     for t in [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]:
-        out[t] = conn.execute("SELECT COUNT(*) FROM %s" % t).fetchone()[0]
+        out[t] = conn.execute("SELECT COUNT(*) FROM %s" % _ident(t)).fetchone()[0]  # noqa: S608 — имя из sqlite_master своей БД, кавычки удвоены
     return {'ok': True, 'db': _db_path(), 'rows': out}
 
 
@@ -128,7 +136,7 @@ def h_db_view(cmd, api):
         raise CommandError('нет таблицы: %s' % t, code='no_table')
     out = {}
     for tb in ([t] if t else tables[:5]):
-        cur = conn.execute('SELECT * FROM "%s" LIMIT %d' % (tb, limit))
+        cur = conn.execute('SELECT * FROM %s LIMIT %d' % (_ident(tb), limit))  # noqa: S608 — tb прошла проверку membership в tables; limit — int
         cols = [c[0] for c in cur.description]
         out[tb] = [dict(zip(cols, r)) for r in cur.fetchall()]
     return {'ok': True, 'view': out}
@@ -183,7 +191,7 @@ def h_search(cmd, api):
     try:
         qv = m.embed(model, ['search_query: ' + q])[0]
     except Exception as e:
-        raise CommandError('ошибка эмбеддинга запроса: %s' % e, code='engine_error')
+        raise CommandError('ошибка эмбеддинга запроса: %s' % e, code='engine_error') from e
     conn = m.ro(p)
     rows = conn.execute('SELECT path,head,vec FROM chunks').fetchall()
     conn.close()

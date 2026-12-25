@@ -18,10 +18,12 @@ r"""audit_tools.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит ИНСТР�
 import ast
 from _paths import AGENT_DIR
 import inspect
-import io
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 import tools_registry as TR  # noqa: E402

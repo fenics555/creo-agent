@@ -4,11 +4,13 @@ r"""probe_live_c1.py — живая проверка C1 на локальной 
 CREOSON на момент приёмки не отвечает (127.0.0.1:8080 — отказ соединения), поэтому
 живая часть — факты creo_read по локальным моделям A1 (D:\AI\PROBA\models).
 """
-import io
 from _paths import PROBA_DIR, ensure_agent_on_path
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:  # noqa: BLE001
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 ensure_agent_on_path()
 import facts as FT
 import rules_engine as RE

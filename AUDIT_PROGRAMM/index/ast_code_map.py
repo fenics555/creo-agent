@@ -123,6 +123,7 @@ class FileAnalyzer(ast.NodeVisitor):
         self.rel_path = rel_path
         self.imports: list[str] = []
         self.functions: list[FuncInfo] = []
+        self.name_refs: list[tuple[str, FuncInfo]] = []
         self._scope_stack: list[str] = []
         self._current_fn: FuncInfo | None = None
 
@@ -167,6 +168,11 @@ class FileAnalyzer(ast.NodeVisitor):
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         self._handle_func(node, is_async=True)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if self._current_fn is not None and isinstance(node.ctx, ast.Load):
+            self.name_refs.append((node.id, self._current_fn))
+        self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         if self._current_fn is not None:
@@ -214,6 +220,7 @@ def analyze_source(source: str, rel_path: str) -> tuple[FileAnalyzer | None, str
 def analyze_path(target: Path, base_root: Path) -> dict[str, Any]:
     files = iter_py_files(target)
     all_funcs: list[FuncInfo] = []
+    analyzers: list[FileAnalyzer] = []
     imports_map: dict[str, list[str]] = {}
     errors: list[dict[str, str]] = []
 
@@ -230,12 +237,20 @@ def analyze_path(target: Path, base_root: Path) -> dict[str, Any]:
             continue
         imports_map[rel] = analyzer.imports
         all_funcs.extend(analyzer.functions)
+        analyzers.append(analyzer)
 
     callers_index: dict[str, list[str]] = {}
     for fn in all_funcs:
         for call in set(fn.calls):
             short = call.split(".")[-1]
             callers_index.setdefault(short, []).append(f"{fn.file}:{fn.start_line} ({fn.qualname})")
+    # согласованно с --pkg-check: Name-ссылка в Load (колбэк в map/Thread/списки) — тоже использование
+    for analyzer in analyzers:
+        for ref, fn in analyzer.name_refs:
+            entry = f"{fn.file}:{fn.start_line} ({fn.qualname})"
+            lst = callers_index.setdefault(ref, [])
+            if entry not in lst:
+                lst.append(entry)
 
     return {
         "root": str(base_root),
@@ -472,8 +487,13 @@ def _pkg_module_imports(tree: ast.Module):
 
 
 def _pkg_dead_funcs(mods: dict) -> list[dict]:
-    """Публичные функции верхнего уровня (def foo, не `_foo`, не в `__all__`) с 0 вызовов."""
+    """Публичные функции верхнего уровня (def foo, не `_foo`, не в `__all__`) без использований.
+
+    Использованием считается вызов (Call) или Name-ссылка в Load (колбэк, список, Thread);
+    присваивания (Store) — нет.
+    """
     called: set[str] = set()
+    referenced: set[str] = set()
     for info in mods.values():
         for node in ast.walk(info["tree"]):
             if isinstance(node, ast.Call):
@@ -482,6 +502,8 @@ def _pkg_dead_funcs(mods: dict) -> list[dict]:
                     called.add(f.id)
                 elif isinstance(f, ast.Attribute):
                     called.add(f.attr)
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                referenced.add(node.id)
     dead: list[dict] = []
     for info in mods.values():
         tree = info["tree"]
@@ -495,7 +517,7 @@ def _pkg_dead_funcs(mods: dict) -> list[dict]:
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 nm = node.name
-                if nm.startswith("_") or nm in exported or nm in called:
+                if nm.startswith("_") or nm in exported or nm in called or nm in referenced:
                     continue
                 dead.append({"file": info["file"], "line": node.lineno, "name": nm})
     return dead

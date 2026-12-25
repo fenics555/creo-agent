@@ -5,7 +5,7 @@ r"""skills_check.py — регрессионный тест шапок скил�
 сверка с эталоном `data\skills_check_baseline.txt` (показывает NEW и закрытые).
 Проверяемый контур: repo\crash, repo\SKILLS\SKILL_*, repo\Prog\SKILL_*, эталон.
 Команда запуска: python dev\skills_check.py [корень дома]
-  (RC 0 чисто · 1 нарушения · 2 нечего проверять — было 03.10.2026)
+  (RC 0 чисто · 1 нарушения или NEW · 2 нечего проверять — было 03.10.2026)
 Изоляция: без аргумента — только чтение боевого; ПЕСОЧНИЦА: проверка целиком по копии
 (напр. PROBA\skills_test), эталон и отчёт создаются внутри песочницы.
 """
@@ -15,6 +15,9 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # (постоянный 0 не позволял отличить «нарушений нет» от «нарушений 13»),
 # добавлен режим ПЕСОЧНИЦЫ: `python skills_check.py <корень дома>` — проверка идёт
 # по копии (repo\crash, repo\SKILLS\SKILL_*, repo\Prog\SKILL_*, эталон и отчёт — внутри песочницы).
+# 25.12.2026: SKILL_*.md собираются os.walk по каждому ROOT (корни вложены — дедуп),
+# RC учитывает NEW из delta; резолв ссылок в песочнице — через REPO_BASE;
+# голый `§N` в индексном файле (таблица) не считается битой локальной ссылкой.
 import os
 from _paths import AGENT_DIR
 import re
@@ -69,14 +72,50 @@ def read(p):
         return f.read()
 
 
+def walk_md(root, only_skill=True):
+    # 25.12.2026: рекурсивный сбор .md по корню (roots вложены — дедуп вызывающим);
+    # пропускаем __pycache__, backup*, скрытые; сортировка детерминированная
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames
+                             if d != "__pycache__" and not d.lower().startswith("backup")
+                             and not d.startswith("."))
+        for fn in sorted(filenames):
+            if fn.endswith(".md") and (not only_skill or fn.startswith("SKILL_")):
+                out.append(os.path.normpath(os.path.join(dirpath, fn)))
+    return out
+
+
+def label_of(p):
+    # метка как раньше — самый конкретный ROOT-предок; вне ROOT — первый сегмент под REPO_BASE
+    pn = os.path.normpath(p)
+    best = ""
+    for r in ROOTS:
+        rp = os.path.normpath(r)
+        if pn.startswith(rp + os.sep) and len(rp) > len(best):
+            best = rp
+    if best:
+        return os.path.basename(best) or "repo"
+    return os.path.relpath(pn, REPO_BASE).split(os.sep)[0] or "repo"
+
+
+def is_index(fn):
+    # индекс/сборник: голый `§N` здесь — строка таблицы-навигации, не ссылка на раздел файла
+    return "index" in fn.lower() or fn.startswith("SKILL_CHARGE")
+
+
+def line_at(t, pos):
+    s = t.rfind("\n", 0, pos) + 1
+    e = t.find("\n", pos)
+    return t[s:e if e != -1 else len(t)]
+
+
 violations = []
 notes = []
 
 if os.path.isdir(CRASH):
-    for fn in sorted(os.listdir(CRASH)):
-        if not fn.endswith(".md"):
-            continue
-        p = os.path.join(CRASH, fn)
+    for p in walk_md(CRASH, only_skill=False):
+        fn = os.path.basename(p)
         t = read(p)
         # 22.09 decision: a one-line pointer inside crash\ is waived from the name rule
         if PTR in t and len([l for l in t.split("\n") if l.strip()]) <= 1:
@@ -103,26 +142,8 @@ if os.path.isdir(CRASH):
         if not ERRRX.search(t):
             notes.append("%s: crash-template: no %s block" % (fn, ERRF))
 
-# root and Prog: outside crash\ only the name header is checked, and only when it exists
-for root in ROOTS:
-    label = os.path.basename(root) or "repo"
-    if not os.path.isdir(root):
-        continue
-    for fn in sorted(os.listdir(root)):
-        p = os.path.join(root, fn)
-        if not (fn.startswith("SKILL_") and fn.endswith(".md")) or not os.path.isfile(p):
-            continue
-        t = read(p)
-        exp = fn.replace("SKILL_", "").replace(".md", "")
-        m = NAMERX.search(head(t))
-        if not m:
-            notes.append("%s/%s: text passport, no name header (observation only)" % (label, fn))
-        elif canon(m.group(1)) != canon(exp):
-            violations.append("%s/%s: name mismatch (found %s, expected %s)" % (label, fn, m.group(1), exp))
-
-# 24.12.2026: 3+ детерминированные проверки (stdlib): ссылки/SKILL_*.md, размер <=10 КБ, нумерация
-# заголовков, устаревший путь D:\AI\log\. Собраны как NOTES (не рвут pre-push на существующих
-# скиллах); после чистки долгов — перевести нужные в violations.
+# root and Prog: outside crash\ only the name header is checked, and only when it exists;
+# 25.12.2026: файлы из crash\ уже обработаны крах-проходом — здесь их не повторяем
 LINKRX = re.compile(r"[A-Za-zА-Яа-я0-9_\\/.<>\-]+SKILL_[A-Za-z0-9_\-]+\.md")
 HEADNUMRX = re.compile(r"^(?:==\s*(\d+)\.|#{1,3}\s*(\d+)\.)", re.M)
 OLDLOGRX = re.compile(r"D:\\AI\\log\\")
@@ -159,24 +180,39 @@ def _clinerules_sections():
                 _CL_SECTIONS = {n for n in re.findall(r"(?m)^\s*(\d+\.\d+)\.", read(cand))}
                 break
     return _CL_SECTIONS
+
+seen = set()
+CRASH_ROOT = os.path.normpath(CRASH)
 for root in ROOTS:
     if not os.path.isdir(root):
         continue
-    for fn in sorted(os.listdir(root)):
-        p = os.path.join(root, fn)
-        if not (fn.startswith("SKILL_") and fn.endswith(".md")) or not os.path.isfile(p):
-            continue
+    for p in walk_md(root):
+        if p in seen or p.startswith(CRASH_ROOT + os.sep):
+            continue                     # корни вложены друг в друга — не проверяем файл дважды
+        seen.add(p)
+        fn = os.path.basename(p)
+        t = read(p)
+        exp = fn.replace("SKILL_", "").replace(".md", "")
+        m = NAMERX.search(head(t))
+        if not m:
+            notes.append("%s/%s: text passport, no name header (observation only)" % (label_of(p), fn))
+        elif canon(m.group(1)) != canon(exp):
+            # 25.12.2026 (слово ревьюера): name-mismatch — нарушение только для файлов
+            # верхнего уровня корня (прежний контракт); вложенные — advisory notes
+            if os.path.dirname(p) == os.path.normpath(root):
+                violations.append("%s/%s: name mismatch (found %s, expected %s)" % (label_of(p), fn, m.group(1), exp))
+            else:
+                notes.append("NESTED: %s/%s: name mismatch (found %s, expected %s)" % (label_of(p), fn, m.group(1), exp))
         try:
             sz = os.path.getsize(p)
         except Exception:
             continue
         if sz > 10240:
             notes.append("%s: oversize %d bytes (>10240)" % (fn, sz))
-        t = read(p)
         for link in sorted(set(LINKRX.findall(t))):
             if any(ch in link for ch in "<>"):
                 continue  # шаблон-плейсхолдер
-            full = os.path.join(r"D:\AI\repo", link.replace("/", "\\"))
+            full = os.path.join(REPO_BASE, link.replace("/", "\\"))
             if os.path.exists(full):
                 continue
             base = os.path.basename(full)
@@ -204,6 +240,10 @@ for root in ROOTS:
                         notes.append("%s: broken §ref .clinerules §%s" % (fn, pnum))
             else:
                 if lnum and re.fullmatch(r"\d+", lnum) and local_nums and lnum not in local_nums:
+                    # индекс/сборник или строка markdown-таблицы в нём — голый §N не ошибка;
+                    # префиксные ссылки проверяются всегда (фикстура skref ловит broken §ref §99)
+                    if is_index(fn) or ("|" in line_at(t, m.start()) and is_index(fn)):
+                        continue
                     notes.append("%s: broken §ref §%s (нет раздела)" % (fn, lnum))
         nums = [int(a or b) for a, b in HEADNUMRX.findall(t) if (a or b)]
         for i in range(1, len(nums)):
@@ -229,6 +269,7 @@ for n in notes:
 
 # baseline delta (same contract as before: new violations must not drown in the background)
 delta = []
+new_count = 0
 try:
     cur = sorted(violations)
     prev = None
@@ -241,6 +282,7 @@ try:
     else:
         new = [v for v in cur if v not in prev]
         fixed = [v for v in prev if v not in cur]
+        new_count = len(new)
         for v in new:
             delta.append("NEW: " + v)
         lines.append("")
@@ -264,6 +306,7 @@ for n in notes:
     print("N: " + n)
 # 03.10.2026: код возврата стал различать состояния (был всегда 0 — планировщик и ночь
 # не могли отличить «чисто» от «13 нарушений»).
+# 25.12.2026: NEW из delta тоже RC1 — первый прогон песочницы не делает ложно-зелёным при нарушениях.
 if not os.path.isdir(CRASH) and not any(os.path.isdir(r) for r in ROOTS):
     sys.exit(2)              # проверять нечего: ни крахов, ни корней скиллов
-sys.exit(1 if violations else 0)
+sys.exit(1 if (violations or new_count) else 0)

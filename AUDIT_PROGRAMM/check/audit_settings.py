@@ -19,11 +19,13 @@ r"""audit_settings.py (Cline, 04.10.2026) — ЧЕСТНЫЙ аудит наст
 """
 import ast
 from _paths import AGENT_DIR, TMP_LOG_DIR
-import io
 import json
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 import settings as S  # noqa: E402
@@ -58,6 +60,41 @@ def func_of(tree):
     return out
 
 
+SETTINGS_FNS = ("get", "get_for", "set_val", "set", "model_for")
+
+
+def settings_scope(tree):
+    """Алиасы модуля settings, имена из `from settings import` и ленивые хелперы.
+
+    ЖИВАЯ НАХОДКА (правка 25.12.2026): раньше любой `obj.get("lit")` / `obj.set("lit")`
+    любого объекта и bare `get("lit")` считались доступом к настройкам — dict.get по
+    чужим словарям (secrets.json в users.py, request body в routes) давал ложные чтения.
+    Теперь считаются только вызовы на алиасах settings (`import settings as S`,
+    `import settings as _st` — в т.ч. внутри функций), имена, импортированные из settings
+    (`from settings import get as settings_get`), и хелперы вида `def _settings(): return settings`
+    (scanner.py:276). Файл без импорта settings — не трогает settings."""
+    aliases = set()
+    names = {}
+    helpers = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if (a.name or "").split(".")[0] == "settings":
+                    aliases.add(a.asname or "settings")
+        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "settings":
+            for a in node.names:
+                if a.name in SETTINGS_FNS:
+                    names[a.asname or a.name] = a.name
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.body:
+            last = node.body[-1]
+            if isinstance(last, ast.Return) and isinstance(last.value, ast.Name) \
+                    and last.value.id in aliases \
+                    and all(isinstance(st, (ast.Import, ast.ImportFrom, ast.Return, ast.Expr)) for st in node.body):
+                helpers.add(node.name)
+    return aliases, names, helpers
+
+
 def scan_file(py):
     """Возвращает (reads, writes, dynamic) по одному файлу. reads: key -> [сведения]."""
     rel = py.relative_to(AGENT)
@@ -65,6 +102,9 @@ def scan_file(py):
         tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"))
     except Exception as e:
         return {}, [], ["%s: РАЗБОР НЕ УДАЛСЯ: %s" % (rel, str(e)[:60])]
+    aliases, names, helpers = settings_scope(tree)
+    if not aliases and not names and not helpers:
+        return {}, [], []
     parents = {}
     for node in ast.walk(tree):
         for ch in ast.iter_child_nodes(node):
@@ -75,19 +115,29 @@ def scan_file(py):
         if not isinstance(node, ast.Call):
             continue
         fn = node.func
-        if isinstance(fn, ast.Attribute) and fn.attr in ("set_val", "set"):
+        if isinstance(fn, ast.Attribute):
+            base = fn.value
+            if isinstance(base, ast.Name) and base.id in aliases:
+                kind = fn.attr
+            elif isinstance(base, ast.Call) and isinstance(base.func, ast.Name) and base.func.id in helpers:
+                kind = fn.attr            # ленивый хелпер `_settings().get("key")`
+            else:
+                continue
+        elif isinstance(fn, ast.Name) and fn.id in names:
+            kind = names[fn.id]
+        else:
+            continue
+        if kind in ("set_val", "set"):
             if node.args and isinstance(node.args[0], ast.Constant) \
                     and isinstance(node.args[0].value, str):
                 writes.append((node.args[0].value, "%s:%d" % (rel, node.lineno)))
             else:
-                dynamic.append("%s:%d set_val(имя не литералом)" % (rel, node.lineno))
+                dynamic.append("%s:%d %s(имя не литералом)" % (rel, node.lineno, kind))
             continue
-        if isinstance(fn, ast.Attribute) and fn.attr == "model_for":
+        if kind == "model_for":
             dynamic.append("%s:%d model_for(role) -> ключ собирается как model_+role" % (rel, node.lineno))
             continue
-        is_get = (isinstance(fn, ast.Attribute) and fn.attr in ("get", "get_for")) or \
-                 (isinstance(fn, ast.Name) and fn.id in ("get", "get_for"))
-        if not is_get:
+        if kind not in ("get", "get_for"):
             continue
         if not node.args or not isinstance(node.args[0], ast.Constant) \
                 or not isinstance(node.args[0].value, str):
@@ -149,7 +199,6 @@ def main(only_dead=False):
     # ДИНАМИЧЕСКИЕ ключи — их не видно поиском по имени, и без поправки аудит врёт:
     #   model_<role>  читается через settings.model_for(role)  -> settings.py:165
     #   PERSONAL_KEYS (ui_layout, chat_mode) читается через get_for -> settings.py:174
-    dyn = " ".join(dynamics)
     model_roles = ("index", "chat", "fast", "creo", "spec", "trail", "web", "audit")
     personal = list(getattr(S, "PERSONAL_KEYS", []))
     for r in rows:

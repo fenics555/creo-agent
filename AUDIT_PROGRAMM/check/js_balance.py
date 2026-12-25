@@ -16,7 +16,6 @@ RE_OPEN = "([,=:[!&|?{};+-*%~^<>"   # если '/' идёт сразу посл�
 def _clean(src):
     n = len(src)
     out: list[str] = []
-    i = 0
     prev = [""]
 
     def code(i, stop_brace):

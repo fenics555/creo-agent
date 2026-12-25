@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""smoke_diag.py — smoke Волны 2: журнал/фильтры/отчёт/срок хранения."""
+"""smoke_diag.py — smoke Волны 2: журнал/фильтры/отчёт/срок хранения.
+
+--log-dir DIR — песочница: все записи журнала (home_log) и отчёт diag_report идут
+ТОЛЬКО в этот каталог; боевой ROOT/HOME/retention не трогается, set_keep_days меняет
+только песочницу. Без флага — поведение прежнее (боевой журнал).
+"""
+import argparse
 import json
 from _paths import AGENT_DIR
 import os
@@ -16,6 +22,20 @@ os.environ.setdefault("PLM_DB", str(_BR.DB_PATH))
 
 import home_log as H  # noqa: E402
 import diag_report as D  # noqa: E402
+
+ap = argparse.ArgumentParser(description="smoke журнала/фильтров/отчёта/срока хранения")
+ap.add_argument("--log-dir", help="песочный каталог журнала: писать только сюда (боевой не трогать)")
+args = ap.parse_args()
+LOG_DIR = Path(args.log_dir) if args.log_dir else None
+
+if LOG_DIR:
+    # изоляция до первой записи: пути/retention только в песочнице (боевые настройки не меняются)
+    H.ROOT = LOG_DIR
+    H.HOME = LOG_DIR / "home"
+    H.RETENTION_FILE = LOG_DIR / "retention.json"
+    H.HOME.mkdir(parents=True, exist_ok=True)
+    D.REPORTS = LOG_DIR / "reports"
+    D.LOCK = LOG_DIR / "diag_report.lock"
 
 problems = []
 
@@ -44,9 +64,17 @@ txt = json.dumps(H.tail(200, run_id=rid), ensure_ascii=False)
 check("secret mask", "secret123" not in txt and "token=abc" not in txt and "***" in txt)
 check("secret mask v2", all(x not in txt for x in ("topsecret123", "hunter2", "s3cr3t", "key123"))
       and "***" in txt)
-r = subprocess.run([sys.executable, "-X", "utf8", "-m", "home_log", "--emit", "SYS", "INFO",
-                    "smoke_diag", "exit", "--msg", "exit flush"], cwd=str(HERE),
-                   capture_output=True, text=True, timeout=30)
+flush_argv = [sys.executable, "-X", "utf8"]
+if LOG_DIR:
+    # дочерний процесс настраиваем на песочницу до emit — иначе он пишет в боевой журнал
+    iso = ("import home_log as hl; hl.ROOT = hl.Path(%r); hl.HOME = hl.Path(%r); "
+           "hl.RETENTION_FILE = hl.Path(%r); raise SystemExit(hl.main())"
+           % (str(LOG_DIR), str(LOG_DIR / "home"), str(LOG_DIR / "retention.json")))
+    flush_argv += ["-c", iso]
+else:
+    flush_argv += ["-m", "home_log"]
+r = subprocess.run(flush_argv + ["--emit", "SYS", "INFO", "smoke_diag", "exit", "--msg",
+                                 "exit flush"], cwd=str(HERE), capture_output=True, text=True, timeout=30)
 rid2 = (r.stdout or "").split("run_id=")[-1].strip()
 H._flush()
 check("exit flush", bool(rid2) and len(H.tail(10, run_id=rid2)) == 1, rid2)

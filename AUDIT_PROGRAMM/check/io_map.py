@@ -7,16 +7,18 @@ r"""io_map.py (Cline, 04.10.2026) — КАРТА ДАННЫХ ДОМА: что �
 
 Запуск: cmd /c "python -X utf8 dev\io_map.py > out 2>&1"
 Проверяемый контур: хранилища дома (БД, JSON, логи, настройки, бекапы) — писатели/читатели через ast.
-Изоляция: код — только чтение; пишет один JSON-отчёт в штатный путь `log\reports\io_map_cline.json`.
+Изоляция: код — только чтение; пишет один JSON-отчёт в штатный путь `log\dev\io_map_cline.json`.
 """
 import ast
 from _paths import AGENT_DIR, TMP_LOG_DIR
-import io
 import json
 import re
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 AGENT = AGENT_DIR
 sys.path.insert(0, str(AGENT))
 
@@ -26,12 +28,6 @@ SKIP_FILES = {"io_map.py"}
 # shutil.rmtree/copy/move, sqlite INSERT/UPDATE/DELETE/CREATE, json.dump.
 # Признаки записи/чтения в коде проверяются НЕ регуляркой по всему файлу, а разбором ast:
 # регулярка по тексту тела даёт ложные срабатывания (строка в комментарии, текст в справке).
-# WRITE_RE/READ_RE оставлены как памятка для grep-поиска глазами, в разборе они не участвуют.
-WRITE_RE = re.compile(r"\.write_text\(|\.write_bytes\(|open\([^)]*['\"][wax]|"
-                      r"shutil\.(rmtree|copy|move)\(|\.unlink\(|os\.remove\(|"
-                      r"INSERT INTO|UPDATE |DELETE FROM|CREATE TABLE|json\.dump\(", re.I)
-READ_RE = re.compile(r"\.read_text\(|\.read_bytes\(|open\([^)]*['\"]r|SELECT .* FROM|"
-                     r"json\.load\(|os\.listdir\(|iterdir\(|glob\(", re.I)
 
 
 def norm_file(path_txt):

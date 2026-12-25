@@ -124,6 +124,18 @@ def _connect(db, ro=True):
     return c
 
 
+TABLES = ("models", "models_raw", "bom", "usage", "pairs")  # свои таблицы движка — имена-константы, не ввод
+
+
+def _tbl(table):
+    """Имя таблицы для SQL: только из TABLES (whitelist этого файла). SQLite не принимает
+    идентификаторы через «?», поэтому параметризовать нельзя; безопасно, потому что имя —
+    константа файла и проходит whitelist. Значения всегда идут отдельными параметрами."""
+    if table not in TABLES:
+        raise ValueError("таблица не из whitelist navigator: %s" % table)
+    return '"%s"' % table
+
+
 def find(query, limit=300, only_asm=False):
     """Поиск по имени И по пути в двух базах дома. Возвращает список словарей:
     {name, base, path, folder, kind, source, ext}."""
@@ -136,9 +148,10 @@ def find(query, limit=300, only_asm=False):
             except Exception:
                 continue
             try:
+                # S608: имя таблицы — whitelist-константа этого файла (_tbl), значения идут через ?
                 for name, ext, path in c.execute(
-                        "SELECT name, ext, path FROM %s WHERE LOWER(name) LIKE ? OR LOWER(path) LIKE ? LIMIT ?"
-                        % table, (like, like, limit)):
+                        "SELECT name, ext, path FROM %s WHERE LOWER(name) LIKE ? OR LOWER(path) LIKE ? LIMIT ?" % _tbl(table),  # noqa: S608
+                        (like, like, limit)):
                     if only_asm and (ext or "").lower() != "asm":
                         continue
                     key = (os.path.basename(path or "").lower(), (path or "").lower())
@@ -328,7 +341,8 @@ def _path_of(c, name):
         try:
             d = _connect(db)
             try:
-                r = d.execute("SELECT path FROM %s WHERE LOWER(name)=? LIMIT 1" % table, (n.lower(),)).fetchone()
+                # S608: table — whitelist-константа (_tbl), имя не является данными
+                r = d.execute("SELECT path FROM %s WHERE LOWER(name)=? LIMIT 1" % _tbl(table), (n.lower(),)).fetchone()  # noqa: S608
                 if r:
                     return r[0]
             finally:
@@ -354,7 +368,6 @@ def pdf_for(path_or_name, conn=None):
     cand = Path(stem + ".pdf")
     if cand.exists():
         return str(cand)
-    name = os.path.basename(p).lower()
     bases = [os.path.basename(p).lower(), os.path.basename(stem).lower(),
              base_of(p).lower()]
     c = None

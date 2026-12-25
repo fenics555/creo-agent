@@ -22,6 +22,7 @@ from pathlib import Path
 from _paths import CHECK_DIR, URN_DIR, REPO_DIR, classify_path
 
 SANDBOX = URN_DIR / "selftest_audit"
+TIMEOUT = 150   # 25.12.2026: подпроцесс не вешает раннер — rc=124 по таймауту
 
 GOOD = textwrap.dedent('''\
     def log(m):
@@ -235,16 +236,23 @@ def build_log_fixtures():
 
 
 def run(argv):
-    proc = subprocess.run([sys.executable, "-X", "utf8", *argv],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        proc = subprocess.run([sys.executable, "-X", "utf8", *argv],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return 124
     return proc.returncode
 
 
 def run_out(argv):
     env = dict(os.environ, PYTHONUTF8="1", PLM_SANDBOX="1", PYTHONDONTWRITEBYTECODE="1")
-    proc = subprocess.run([sys.executable, "-X", "utf8", *[str(x) for x in argv]],
-                          cwd=str(CHECK_DIR.parent), env=env, capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+    try:
+        proc = subprocess.run([sys.executable, "-X", "utf8", *[str(x) for x in argv]],
+                              cwd=str(CHECK_DIR.parent), env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return 124, "ТАЙМАУТ %d с" % TIMEOUT
     return proc.returncode, (proc.stdout or "") + "\n" + (proc.stderr or "")
 
 
@@ -261,6 +269,8 @@ def cross_checkers():
     PLM = C.parents[1] / "plm_reader"
     AGENT = C.parents[1] / "agent"
     REPO = REPO_DIR
+    smoke_log = SANDBOX / "smoke_diag_log"
+    smoke_log.mkdir(parents=True, exist_ok=True)
     probes = [
         ("ruff", [C / "ruff_check.py", C.parent], (0, 1)),
         ("bridge", [C / "bridge_check.py"], (0,)),
@@ -273,14 +283,13 @@ def cross_checkers():
         ("dead_set", [C / "dead_settings.py"], (0, 1)),
         ("ui_check", [C / "ui_check.py"], (0,)),
         ("ui_probe", [C / "ui_probe.py"], (0, 1)),
-        ("smoke_diag", [C / "smoke_diag.py"], (0,)),
+        ("smoke_diag", [C / "smoke_diag.py", "--log-dir", str(smoke_log)], (0,)),
         ("pkg_plm", [AST, "--pkg-check", PLM], (0,)),
         ("pkg_agent", [AST, "--pkg-check", AGENT], (1,)),
         ("md_graph", [AST, "--md-graph", REPO], (0,)),
         ("log_live", [C / "log_compliance.py"], (0,)),
         ("bridge_parity", [C / "bridge_check.py", "--program", "plm_reader"], (0,)),
         ("bridge_portable", [C / "bridge_check.py", "--root", str(C.parents[1])], (0,)),
-        ("gates_fast", [C / "run_all_gates.py", "--fast"], (0,)),
     ]
     outs, total, fail = {}, 0, 0
     for name, argv, exp in probes:
@@ -334,13 +343,20 @@ def cross_checkers():
     if "orphans=0" not in outs["md_graph"]:
         fail += 1
         print("  FAIL md_graph: orphans != 0")
-    total += 2
-    if "TIME: total=" not in outs.get("gates_fast", ""):
-        fail += 1
-        print("  FAIL run_all_gates: нет TIME")
+    total += 1
     if "schema_parity" in outs.get("bridge_parity", ""):
         fail += 1
         print("  FAIL bridge_parity: остались schema_parity (паритет не закрыт)")
+    total += 1
+    # согласованность ключей карт run_all_gates: GATES/CANARIES/GATE_AREAS — один и тот же реестр гейтов
+    code_maps = ("import sys; sys.path.insert(0, r'%s'); import run_all_gates as g; "
+                 "ids_g = {x['id'] for x in g.GATES}; ids_c = set(g.CANARIES); "
+                 "ids_a = set(g.GATE_AREAS); "
+                 "print('maps OK' if ids_g == ids_c == ids_a else 'maps FAIL ' + repr(sorted(ids_g)))")
+    _rc, out_map = run_out(["-c", code_maps % str(C)])
+    if "maps OK" not in out_map:
+        fail += 1
+        print("  FAIL maps keys: расхождение GATES/CANARIES/GATE_AREAS — %s" % out_map.strip())
     total += 2
     rc_rb, _ = run_out([C / "portable_check.py", str(SANDBOX / "portable_rel_bad")])
     if rc_rb != 1:

@@ -71,6 +71,14 @@ def _log_dir():
     return d if os.path.isdir(os.path.dirname(d)) else os.path.join(HERE, 'log')
 
 
+def _ident(name):
+    """Имя таблицы для SQL. SQLite не принимает идентификатор через «?», поэтому параметризовать
+    его нельзя. Здесь безопасно: имя — не данные, а таблица СВОЕЙ БД из sqlite_master (для view —
+    уже проверена membership в tables), и кавычки удваиваются, так что закрыть идентификатор
+    и выйти в SQL нельзя. Значения/LIMIT идут отдельно (int). Отсюда обоснованный noqa: S608."""
+    return '"' + str(name).replace('"', '""') + '"'
+
+
 # ---------- A: состояние ----------
 def h_status(cmd, api):
     d = _mod(api, 'navigator')
@@ -211,7 +219,7 @@ def h_db_stats(cmd, api):
     p = _db_path(cmd)
     c = _db_conn(p)
     try:
-        stats = {t: c.execute('SELECT COUNT(*) FROM "%s"' % t).fetchone()[0]
+        stats = {t: c.execute('SELECT COUNT(*) FROM %s' % _ident(t)).fetchone()[0]  # noqa: S608 — имя таблицы из sqlite_master своей БД, кавычки удвоены
                  for t in (r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"))}
     finally:
         c.close()
@@ -228,7 +236,7 @@ def h_db_view(cmd, api):
         limit = min(int(cmd.get('limit') or 20), 200)
         out = {}
         for tb in ([t] if t else tables[:5]):
-            out[tb] = [dict(r) for r in c.execute('SELECT * FROM "%s" LIMIT %d' % (tb, limit))]
+            out[tb] = [dict(r) for r in c.execute('SELECT * FROM %s LIMIT %d' % (_ident(tb), limit))]  # noqa: S608 — tb: есть только если прошла проверку membership в tables; limit — int
     finally:
         c.close()
     return {'ok': True, 'view': out}
@@ -253,7 +261,7 @@ def h_db_export(cmd, api):
     try:
         data = {}
         for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"):
-            data[t] = [dict(r) for r in c.execute('SELECT * FROM "%s" LIMIT %d' % (t, min(int(cmd.get('limit') or 1000), 10000)))]
+            data[t] = [dict(r) for r in c.execute('SELECT * FROM %s LIMIT %d' % (_ident(t), min(int(cmd.get('limit') or 1000), 10000)))]  # noqa: S608 — имя из sqlite_master своей БД, кавычки удвоены; limit — int
     finally:
         c.close()
     rep = os.path.join(HERE, 'reports')

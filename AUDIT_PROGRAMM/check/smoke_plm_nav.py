@@ -65,9 +65,11 @@ try:
             if fmt == "canonical_json":
                 ok = ok and json.loads(b.decode("utf-8"))["schema"] == "plm.canonical.v1"
             elif fmt == "canonical_xml":
-                ok = ok and ET.fromstring(b).tag == "CanonicalBOM"
+                # S314 снят: XML здесь СВОЙ — bytes генерирует X.build_package, это не внешние данные;
+                # defusedxml — новая зависимость, по заданию нельзя.
+                ok = ok and ET.fromstring(b).tag == "CanonicalBOM"  # noqa: S314
             elif fmt == "canonical_3dxml" or fmt == "3dxml":
-                ok = ok and ET.fromstring(b).tag == "{http://www.3ds.com/xsd/3DXML}X3DXML"
+                ok = ok and ET.fromstring(b).tag == "{http://www.3ds.com/xsd/3DXML}X3DXML"  # noqa: S314 (тот же свой XML)
             elif fmt == "canonical_csv":
                 ok = ok and b[:3] == b"\xef\xbb\xbf"
             shas.add(sha)

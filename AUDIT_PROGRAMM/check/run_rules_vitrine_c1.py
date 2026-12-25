@@ -6,12 +6,14 @@ rules_check по fixture-фактам (action flag/write_report показыва
 Прямой HTTP к живому plm_http (PID 9996) отдельной строкой: движок в живом процессе —
 старые константы до перезапуска витрины, это честно печатается.
 """
-import io
 from _paths import PLM_DIR, ensure_agent_on_path
 import json
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception as e:  # noqa: BLE001
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 sys.path.insert(0, str(PLM_DIR))   # V242 (Этап 2): самостоятельный проект
 ensure_agent_on_path()
 import plm_web_api as API
