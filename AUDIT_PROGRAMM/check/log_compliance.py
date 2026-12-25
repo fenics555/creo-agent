@@ -31,8 +31,8 @@ import sys
 
 from pathlib import Path
 
-from _paths import (AGENT_DIR, AI_ROOT, PLM_DIR, REPO_DIR, TMP_LOG_DIR,
-                    classify_path, SECRET_RX)
+from _paths import (AGENT_DIR, AI_ROOT, REPO_DIR, TMP_LOG_DIR,
+                    classify_path, SECRET_RX, SUBL_RX)
 
 try:                                             # консоль Windows роняет вывод с эмодзи
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -44,7 +44,6 @@ RETENTION = TMP_LOG_DIR / "retention.json"
 LOG_ROOT = TMP_LOG_DIR                              # --log-dir (изоляция/тесты)
 SANDBOX = False
 AGENT_HOME_LOG = AGENT_DIR / "home_log.py"
-PLM_LOGGER = PLM_DIR / "plm_logger.py"
 SKILL = REPO_DIR / "CORE" / "SKILL_core_home_log_and_diag.md"
 CULTURE = REPO_DIR / "CORE" / "CULTURE_files.md"
 TOOLS = AGENT_DIR.parent
@@ -60,8 +59,6 @@ DEF_LAYERS = {"SYS", "BRIDGE", "PLM", "LLM"}
 DEF_LEVELS = {"ERROR", "WARN", "ACTION", "INFO"}
 DEF_ERR = {"NET_TIMEOUT", "DB_SQL", "AUTH_PERM", "CONTRACT", "PARSE_IO",
            "RUNTIME", "OK"}
-DEF_SUBL = ("db", "scanner", "worker", "bridge_api", "bridge_cli", "bridge_http",
-            "ui", "scheduler", "updater")
 
 # Точки входа ядра (SKILL §2): обязаны ставить install_hooks().
 ENTRYPOINTS = ("agent.py", "prog_host.py", "rules/gui.py")
@@ -136,10 +133,6 @@ try:
     CAP_MB = _cap if isinstance(_cap, int) and _cap > 0 else 500
 except Exception:                                # noqa: BLE001, S110
     CAP_MB = 500
-
-_subl = _literal_sets(PLM_LOGGER, {"SUBLAYERS"}).get("SUBLAYERS")
-SUBLAYERS = _as_set(_subl, DEF_SUBL)
-SUBL_RX = re.compile(r"^(%s)\.jsonl$" % "|".join(re.escape(x) for x in sorted(SUBLAYERS)))
 
 
 # ----------------------------------------------------------------- A. retention

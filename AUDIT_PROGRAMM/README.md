@@ -20,7 +20,7 @@
 
 | Файл | Назначение | Запуск |
 |---|---|---|
-| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, канарейки (мёртвый чекер), baseline `data\gates_baseline.json` (без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` |
+| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), канарейки (мёртвый чекер), baseline `data\gates_baseline.json` (без F821/CRITICAL), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
 | audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
@@ -97,7 +97,7 @@
 4. Логи — `D:\AI\tmp\log\<имя>\`; временное — урна исполнителя (`CULTURE_files.md` §1).
 
 ## Единый контракт RC и `_paths.py`
-- **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
+- **`check\_paths.py`** — корни от `Path(__file__)`: `AGENT_DIR`, `PLM_DIR`, `REPO_DIR`, `TMP_DIR`, `TMP_LOG_DIR`, `URN_DIR`, `PROBA_DIR`, `AI_ROOT`, `CHECK_DIR`; общие константы `LOG_NAMES`/`SECRET_RX`/`SUBL_RX` (последний — канон `SUBLAYERS` из `plm_logger.py` через AST); хелпер `ensure_agent_on_path()`. Литералы `D:\AI\...` в `check\*.py` запрещены (кроме docstring/комментариев) — только `_paths`.
 - **RC 0 / 1 / 2** (все чекеры и раннеры): `0` — чисто/PASS; `1` — найдены дефекты/FAIL; `2` — нечего проверять/ошибка вызова. Анализаторы без RC — отчёт, вердикт ставит ревьювер; авто-гейт в nightly/pre-push — только с честным RC.
 
 <!-- GATES_MATRIX:BEGIN -->

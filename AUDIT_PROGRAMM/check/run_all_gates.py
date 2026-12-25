@@ -10,6 +10,8 @@ r"""run_all_gates.py — единый оркестратор гейтов дом
   --matrix               : перегенерировать матрицу «класс дефекта × гейт» в README
   --canary-only          : только канарейки (проверка «чекер не мёртв»)
   --canary-dir <dir>     : база путей канареек (для mutation-теста)
+  --diff                 : только гейты, релевантные изменённым файлам (git status/diff)
+  --diff-paths <file>    : изолированный список путей для --diff (тесты; вместо git)
 
 RC: 0 — чисто; 1 — есть новые/запрещённые находки или гейт упал; 2 — ошибка вызова.
 """
@@ -24,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, TMP_LOG_DIR, ZONES
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, REPO_DIR, TMP_LOG_DIR, ZONES
 
 AUDIT = CHECK_DIR.parent
 DATA = AUDIT / "data"
@@ -72,6 +74,26 @@ GATES = [
     {"id": "tests_plm", "argv": [str(PLM_DIR / "run_all_tests.py"), "--quiet"], "fast": False,
      "full": True, "programs": ["plm_reader"], "kind": "legacy", "timeout": 600},
 ]
+
+# --diff: какую зону изменений «покрывает» гейт (audit/agent/plm/repo).
+# Правки только в repo -> culture+skills; только AUDIT_PROGRAMM -> без pkg_plm/pkg_agent и т.д.
+GATE_AREAS = {
+    "ruff_f821": {"audit"},
+    "bridge_check": {"audit", "agent", "plm"},
+    "culture_check": {"audit", "repo"},
+    "log_compliance": {"audit", "agent", "plm"},
+    "skills_check": {"repo"},
+    "self_test": {"audit"},
+    "pkg_plm": {"plm"},
+    "pkg_agent": {"agent"},
+    "dead_settings": {"audit", "agent"},
+    "silent_home": {"agent", "plm"},
+    "ui_check": {"agent"},
+    "ui_probe": {"agent"},
+    "audit_settings": {"audit", "agent"},
+    "smoke_plm": {"plm"},
+    "tests_plm": {"plm"},
+}
 
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
 CANARIES = {
@@ -136,6 +158,62 @@ def _findings(out: str) -> list[str]:
         if _forbidden(s) or FINDING_RE.search(s):
             res.append(s)
     return res
+
+
+def _area_of(rel: str, root_label: str = "") -> str:
+    """Зона изменённого пути: audit / agent / plm / repo / tools."""
+    s = str(rel).replace("\\", "/").lstrip("\ufeff").strip().strip('"')
+    if root_label == "repo" or s.startswith("repo/"):
+        return "repo"
+    low = s.lower()
+    if "audit_programm" in low:
+        return "audit"
+    if low.startswith("plm_reader") or "/plm_reader/" in low:
+        return "plm"
+    if low.startswith("agent") or "/agent/" in low:
+        return "agent"
+    return "tools"
+
+
+def _git_lines(root: Path, argv: list[str]) -> list[str]:
+    try:
+        p = subprocess.run(["git", "-C", str(root), *argv], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if p.returncode != 0:
+        return []
+    return (p.stdout or "").splitlines()
+
+
+def _changed_areas(diff_paths: Path | None) -> set[str]:
+    """Зоны изменений: из изолированного файла (тесты) или git status/diff tools+repo."""
+    areas = set()
+    if diff_paths:
+        try:
+            lines = diff_paths.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        for ln in lines:
+            if ln.strip():
+                areas.add(_area_of(ln))
+        return areas
+    for root, label in ((TOOLS, "tools"), (REPO_DIR, "repo")):
+        if not root.is_dir():
+            continue
+        rels = set()
+        for ln in _git_lines(root, ["status", "--porcelain"]):
+            body = ln[3:] if len(ln) > 3 else ""
+            if "->" in body:                        # rename: old -> new
+                body = body.split("->", 1)[1]
+            if body.strip():
+                rels.add(body.strip().strip('"'))
+        for ln in _git_lines(root, ["diff", "--name-only", "HEAD"]):
+            if ln.strip():
+                rels.add(ln.strip())
+        for rel in rels:
+            areas.add(_area_of(rel, label))
+    return areas
 
 
 def _load_baseline() -> dict:
@@ -320,6 +398,10 @@ def main(argv=None) -> int:
     ap.add_argument("--program", default="", help="id программы (agent, plm_reader)")
     ap.add_argument("--reason", default="", help="причина обновления baseline (обязательна)")
     ap.add_argument("--canary-dir", type=Path, default=None, help="база канареек (mutation)")
+    ap.add_argument("--diff", action="store_true",
+                    help="только гейты, релевантные изменённым файлам (git status/diff)")
+    ap.add_argument("--diff-paths", type=Path, default=None,
+                    help="изолированный список путей для --diff (тесты; вместо git)")
     args = ap.parse_args(argv)
     args.fast = not args.full
     TIMES.clear()
@@ -328,6 +410,14 @@ def main(argv=None) -> int:
         return _matrix()
 
     gates = _select(args)
+    if args.diff:
+        total = len(gates)
+        areas = _changed_areas(args.diff_paths)
+        gates = [g for g in gates if GATE_AREAS.get(g["id"], set()) & areas]
+        print("DIFF: выбрано %d из %d гейтов (зоны: %s)"
+              % (len(gates), total, ",".join(sorted(areas)) or "нет"))
+        if not gates:
+            return 0
     if not gates and not args.canary_only:
         print("нет гейтов для --program %r" % args.program, file=sys.stderr)
         return 2

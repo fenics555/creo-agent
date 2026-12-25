@@ -6,6 +6,7 @@
     from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, ensure_agent_on_path
 """
 from pathlib import Path
+import ast
 import re
 import sys
 
@@ -43,6 +44,35 @@ SECRET_RX = re.compile(
     r"(Bearer\s+[A-Za-z0-9._~+/=-]{8,}"
     r"|(?:api[_-]?key|apikey|access_token|token|password|passwd|secret|key)"
     r"\s*[:=]\s*(?!\*\*\*)[^\s\"',;}]{4,})", re.I)
+
+# PLM sublayer-журналы (`*\\layers\\*.jsonl`): канон SUBLAYERS из plm_reader\plm_logger.py
+# через AST, иначе дефолт. Единый дом SUBL_RX (ранее локально в log_compliance.py).
+DEF_SUBL = ("db", "scanner", "worker", "bridge_api", "bridge_cli", "bridge_http",
+            "ui", "scheduler", "updater")
+
+
+def _plm_sublayers() -> set:
+    p = PLM_DIR / "plm_logger.py"
+    try:
+        tree = ast.parse(p.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return set(DEF_SUBL)
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            t = node.targets[0]
+            if isinstance(t, ast.Name) and t.id == "SUBLAYERS":
+                try:
+                    v = ast.literal_eval(node.value)
+                except (ValueError, TypeError):
+                    break
+                if isinstance(v, (set, frozenset, list, tuple)) and v:
+                    return set(v)
+                break
+    return set(DEF_SUBL)
+
+
+SUBLAYERS = _plm_sublayers()
+SUBL_RX = re.compile(r"^(%s)\.jsonl$" % "|".join(re.escape(x) for x in sorted(SUBLAYERS)))
 
 
 def classify_path(path) -> str:

@@ -16,6 +16,12 @@ from pathlib import Path
 
 from _paths import CHECK_DIR
 
+try:                                             # cp1251-консоль не должна ронять вывод (↓ и пр.)
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:                                # noqa: BLE001, S110
+    pass
+
 AUDIT_DIR = CHECK_DIR.parent
 RUFF_DIR = AUDIT_DIR / "ruff"
 RUFF_EXE = RUFF_DIR / "ruff.exe"

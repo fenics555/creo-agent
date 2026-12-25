@@ -99,6 +99,8 @@ def build_sandbox():
     _write(SANDBOX / "bridge_portable_ok" / "shared" / "pc.py", "X = 1\n")
     _write(SANDBOX / "portable_rel_bad" / "portable_rel_bad.py", REL_BAD)
     _write(SANDBOX / "portable_rel_ok" / "portable_rel_ok.py", REL_OK)
+    _write(SANDBOX / "diff_empty.txt", "")
+    _write(SANDBOX / "diff_repo.txt", "repo/CORE/SKILL_x.md\n")
     build_log_fixtures()
 
 
@@ -235,6 +237,17 @@ def cross_checkers():
     if rc_ro != 0:
         fail += 1
         print("  FAIL portable rel1 ok: rc=%d (ожидался 0)" % rc_ro)
+    total += 2
+    rc_e, out_e = run_out([C / "run_all_gates.py", "--diff",
+                           "--diff-paths", str(SANDBOX / "diff_empty.txt")])
+    if rc_e != 0 or "DIFF: выбрано 0 из" not in out_e:
+        fail += 1
+        print("  FAIL diff empty: rc=%d (ожидался 0 гейтов, EXIT=0)" % rc_e)
+    rc_r, out_r = run_out([C / "run_all_gates.py", "--diff",
+                           "--diff-paths", str(SANDBOX / "diff_repo.txt")])
+    if rc_r != 0 or not re.search(r"DIFF: выбрано 2 из \d+ гейтов", out_r):
+        fail += 1
+        print("  FAIL diff repo: rc=%d (ожидался culture+skills=2)" % rc_r)
     return total, fail
 
 

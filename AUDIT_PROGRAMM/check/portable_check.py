@@ -163,7 +163,6 @@ def main(argv):
     shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".git"))
     removed = clean_pyc(dst)
     say("[ok] копия в урну: %s (убрано pyc: %d)" % (dst, removed))
-    eng_copy = os.path.join(dst, os.path.basename(engine))
     py = sys.executable or "python"
 
     # 3a. Движок отвечает на --help / --version (не падает импортом)
