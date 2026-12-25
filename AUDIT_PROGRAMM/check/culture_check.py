@@ -119,7 +119,7 @@ else:
 a, b = ROOT / ".clinerules", REPO / ".clinerules"
 if not (a.exists() and b.exists()):
     bad(".clinerules: нет одной из копий (%s / %s)" % (a, b))
-elif hashlib.sha1(a.read_bytes()).hexdigest() != hashlib.sha1(b.read_bytes()).hexdigest():
+elif hashlib.sha256(a.read_bytes()).hexdigest() != hashlib.sha256(b.read_bytes()).hexdigest():
     bad(".clinerules: копии в корне и в repo РАЗОШЛИСЬ — синхронизировать")
 else:
     ok(".clinerules: копии в корне и в repo совпадают")

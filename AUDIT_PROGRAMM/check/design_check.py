@@ -19,7 +19,7 @@
 Изоляция: код окон — только чтение; пишет один отчёт в штатный путь `log\\win_check\\`.
 """
 import io
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, TMP_LOG_DIR, classify_path
 import re
 import sys
 import time
@@ -39,7 +39,7 @@ def find_windows():
     wins = []
     for bat in sorted(AGENT.rglob("*gui*.bat")):
         rel = bat.parent
-        if SKIP_DIRS & set(rel.parts):
+        if SKIP_DIRS & set(rel.parts) or classify_path(bat) in ("archive", "vendor", "temp"):
             continue
         name = bat.stem.replace("_gui", "")
         if name in ("harvest", "purge"):

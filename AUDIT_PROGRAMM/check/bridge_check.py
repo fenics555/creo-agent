@@ -66,11 +66,18 @@ def _api_candidates(d):
 
 
 def _has_file_api(p):
+    """Файловый API = присваивание self.din / self.dout (AST, не текст)."""
     try:
-        txt = p.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+        tree = ast.parse(Path(p).read_text(encoding="utf-8-sig"))
+    except (OSError, SyntaxError):
         return False
-    return any(m in txt for m in ("self.din", "self.dout", ".din =", ".dout ="))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for t in node.targets:
+                if isinstance(t, ast.Attribute) and isinstance(t.value, ast.Name) \
+                        and t.value.id == "self" and t.attr in ("din", "dout"):
+                    return True
+    return False
 
 
 def _method_names(tree):

@@ -10,12 +10,11 @@ r"""io_map.py (Cline, 04.10.2026) — КАРТА ДАННЫХ ДОМА: что �
 Изоляция: код — только чтение; пишет один JSON-отчёт в штатный путь `log\reports\io_map_cline.json`.
 """
 import ast
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, TMP_LOG_DIR
 import io
 import json
 import re
 import sys
-from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
 AGENT = AGENT_DIR
@@ -41,7 +40,7 @@ def norm_file(path_txt):
     t = re.sub(r"[A-Za-z]:\\", "", t)
     for root, name in (("AI\\repo", "REPO (скиллы, карты, планы)"),
                        ("AI\\tools", "TOOLS (код агента)"),
-                       ("AI\\log", "LOG (логи и отчёты)"),
+                       ("AI\\tmp\\log", "LOG (логи и отчёты)"),
                        ("AI\\tools\\agent\\data", "AGENT DATA (база, конфиг, кэш)")):
         if t.lower().startswith(root.lower()):
             return name

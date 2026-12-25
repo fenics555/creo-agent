@@ -25,7 +25,7 @@
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout`); **в pre-push** | `python bridge_check.py` |
 | culture_check.py | проверка адресов/культуры файлов; `reports` — `REPORT_*/DIAG_*` (CULTURE_files §1), `retention.json` — 1..365 | `python culture_check.py [--root DIR]` |
-| log_compliance.py | закон журналов/логов: retention (ключи из CULTURE §1, home_cap_mb), поля/слои/уровни/секреты JSONL (home + layers), `install_hooks` ядра из SKILL §2, лог-пути класса Р; CRITICAL на prod, WARN на dev/tests | `python log_compliance.py [--program id] [--json]` |
+| log_compliance.py | закон журналов/логов: retention (ключи из CULTURE §1, home_cap_mb из AST `CAP_MB`), поля/слои/уровни/секреты JSONL (home + layers, хвост через `seek`, обход всех str), `install_hooks` ядра (AST main-guard + `ENTRYPOINTS`), лог-пути класса Р под `TMP_LOG_DIR\<pid>`; AST-проверки (SUBLAYERS/CAP_MB/константы), CRITICAL на prod, WARN на dev/tests | `python log_compliance.py [--program id] [--json]` |
 | dead_settings.py | DEPRECATED-обёртка над `audit_settings` (`only_dead`); RC 1 при мёртвых | `python dead_settings.py` |
 | design_check.py | проверка дизайна окон дома | `python design_check.py` |
 | io_map.py | карта данных дома (что куда пишет) | `python io_map.py` |
@@ -45,8 +45,6 @@
 | smoke_rules_logic.py | smoke AND/OR в rules_engine | `python smoke_rules_logic.py` |
 | probe8767.py | регрессия 401/403 (П1) | `python probe8767.py` |
 | probe_live_c1.py | живая C1 на локальной модели | `python probe_live_c1.py` |
-| run_r2_gates.py | гейт-раннер регрессии R2 | `python run_r2_gates.py` |
-| run_r3_gates.py | гейт-раннер регрессии R3 | `python run_r3_gates.py` |
 | run_rules_vitrine_c1.py | rules-прогон витрины | `python run_rules_vitrine_c1.py` |
 | test_loop_watch_stress.py | автотест сторожа loop_watch | `python test_loop_watch_stress.py` |
 | test_rules_c1.py | C1: критерии + flag/write_report | `python test_rules_c1.py` |

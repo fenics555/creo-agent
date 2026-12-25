@@ -4,20 +4,21 @@ r"""log_compliance.py — гейт соответствия журналов/л�
 Один чекер класса Р (READ-ONLY, только чтение) по трём контурам:
   * A1-A3 — `retention.json`: utf-8-sig, разрешённые ключи (парсятся из
     `CORE\CULTURE_files.md` §1, неизвестный -> WARN), опциональный `home_cap_mb`
-    50..5000 (дефолт 500) и сумма логов <= cap;
-  * B1-B6 — последние 200 строк последнего журнала `home\*.jsonl` (схема home_log:
+    50..5000 (дефолт = CAP_MB из `home_log.py` через AST) и сумма журнала home <= cap;
+  * B1-B6 — хвост (200 строк) последнего журнала `home\*.jsonl` (схема home_log:
     10 обязательных полей) и `*\layers\*.jsonl` (схема plm_logger): JSON, поля,
-    layer/level в наборах, err_kind, отсутствие утечек секретов;
-  * E1-E3 — ядро журнала: designated точки входа из `SKILL_core_home_log_and_diag.md`
+    layer/level в наборах, err_kind, отсутствие утечек секретов (обход ВСЕХ строк);
+  * E1-E3 — ядро журнала: designated точки входа (AST main-guard + `ENTRYPOINTS`)
     обязаны звать `install_hooks()`; константы `home_log.py` = §1 скилла;
     двухканальность plm_reader (autonomous `engine.log` НЕ ругаем);
-  * F1-F3 — класс Р по `tool.json`: лог под `TMP_LOG_DIR`, запрет старого литерала
-    `D:\AI\log\`, записи логов на `Z:\`/`repo\`.
+  * F1-F3 — класс Р по `tool.json`: лог под `TMP_LOG_DIR\<pid>`, запрет старого
+    литерала `D:\AI\log\` (только ast.Constant, без комментариев/docstrings),
+    записи логов на `Z:\`/`repo\`.
 
 Зона: `TMP_LOG_DIR` — целевой дом логов (не temp-шум); `classify_path` применяется
 к источнику кода (prod -> CRITICAL, dev/tests/vendor/archive -> WARN).
 
-CLI: python log_compliance.py [--all] [--program <id>] [--json]
+CLI: python log_compliance.py [--all] [--program <id>] [--json] [--log-dir DIR]
 RC: 0 — чисто (возможны WARN); 1 — есть CRITICAL; 2 — нечего проверять/ошибка вызова.
 """
 from __future__ import annotations
@@ -30,7 +31,7 @@ import sys
 
 from pathlib import Path
 
-from _paths import (AGENT_DIR, AI_ROOT, REPO_DIR, TMP_LOG_DIR,
+from _paths import (AGENT_DIR, AI_ROOT, PLM_DIR, REPO_DIR, TMP_LOG_DIR,
                     classify_path)
 
 try:                                             # консоль Windows роняет вывод с эмодзи
@@ -43,6 +44,7 @@ RETENTION = TMP_LOG_DIR / "retention.json"
 LOG_ROOT = TMP_LOG_DIR                              # --log-dir (изоляция/тесты)
 SANDBOX = False
 AGENT_HOME_LOG = AGENT_DIR / "home_log.py"
+PLM_LOGGER = PLM_DIR / "plm_logger.py"
 SKILL = REPO_DIR / "CORE" / "SKILL_core_home_log_and_diag.md"
 CULTURE = REPO_DIR / "CORE" / "CULTURE_files.md"
 TOOLS = AGENT_DIR.parent
@@ -58,13 +60,16 @@ DEF_LAYERS = {"SYS", "BRIDGE", "PLM", "LLM"}
 DEF_LEVELS = {"ERROR", "WARN", "ACTION", "INFO"}
 DEF_ERR = {"NET_TIMEOUT", "DB_SQL", "AUTH_PERM", "CONTRACT", "PARSE_IO",
            "RUNTIME", "OK"}
+DEF_SUBL = ("db", "scanner", "worker", "bridge_api", "bridge_cli", "bridge_http",
+            "ui", "scheduler", "updater")
+
+# Точки входа ядра (SKILL §2): обязаны ставить install_hooks().
+ENTRYPOINTS = ("agent.py", "prog_host.py", "rules/gui.py")
 
 # Две сервисные статьи журнала дома (не каталоги программ) — см. SKILL §2.
 SERVICE_KEYS = {"home", "home_cap_mb"}
 
 DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}\.jsonl(\.\d+)?$")
-SUBL_RX = re.compile(r"^(db|scanner|worker|bridge_api|bridge_cli|bridge_http|"
-                     r"ui|scheduler|updater)\.jsonl$")
 OLD_LOG_RX = re.compile(r"D:[\\/]+AI[\\/]+log[\\/]", re.I)
 Z_REPO_LOG_RX = re.compile(r"(Z:[\\/]+[^\"'\s]*log|\\repo\\[^\"'\s]*log)", re.I)
 SECRET_RX = re.compile(
@@ -73,7 +78,8 @@ SECRET_RX = re.compile(
     r"\s*[:=]\s*(?!\*\*\*)[^\s\"',;}]{4,})", re.I)
 
 FINDINGS = []            # (sev, zone, code, msg)
-CHECKED = {"retention": False, "journal": False, "layers": False, "code": False}
+CHECKED = {"retention": False, "journal": False, "layers": False,
+           "dual": False, "code": False}
 
 
 def add(sev, zone, code, msg):
@@ -96,6 +102,48 @@ def sev_for(base, path):
         pass
     z = classify_path(path)
     return base if z == "prod" else "WARN"
+
+
+# ------------------------------------------------------- AST-хелперы общие
+def _literal_sets(path, names):
+    """Простые присваивания-литералы (NAME = <literal>) из файла через AST."""
+    got = {}
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError):
+        return got
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            t = node.targets[0]
+            if isinstance(t, ast.Name) and t.id in names:
+                try:
+                    got[t.id] = ast.literal_eval(node.value)
+                except Exception:                # noqa: BLE001, S110
+                    pass
+    return got
+
+
+def _as_set(v, default):
+    return set(v) if isinstance(v, (set, frozenset, list, tuple)) and v else set(default)
+
+
+def _home_log_consts():
+    got = _literal_sets(AGENT_HOME_LOG, {"LAYERS", "LEVELS", "ERR_KINDS"})
+    return (_as_set(got.get("LAYERS"), DEF_LAYERS),
+            _as_set(got.get("LEVELS"), DEF_LEVELS),
+            _as_set(got.get("ERR_KINDS"), DEF_ERR))
+
+
+HOME_LAYERS, HOME_LEVELS, HOME_ERRS = _home_log_consts()
+try:
+    _cap = _literal_sets(AGENT_HOME_LOG, {"CAP_MB"}).get("CAP_MB")
+    CAP_MB = _cap if isinstance(_cap, int) and _cap > 0 else 500
+except Exception:                                # noqa: BLE001, S110
+    CAP_MB = 500
+
+_subl = _literal_sets(PLM_LOGGER, {"SUBLAYERS"}).get("SUBLAYERS")
+SUBLAYERS = _as_set(_subl, DEF_SUBL)
+SUBL_RX = re.compile(r"^(%s)\.jsonl$" % "|".join(re.escape(x) for x in sorted(SUBLAYERS)))
 
 
 # ----------------------------------------------------------------- A. retention
@@ -135,11 +183,12 @@ def check_retention(program=None):
             add("WARN", "prod", "A2", "retention.json: неизвестный ключ %r" % k)
         if not isinstance(v, int) or not (1 <= v <= 365):
             add("WARN", "prod", "A2", "retention.json: %r вне 1..365 (%r)" % (k, v))
-    cap = 500
+    cap = CAP_MB
     if "home_cap_mb" in data:
         hv = data["home_cap_mb"]
         if not isinstance(hv, int) or not (50 <= hv <= 5000):
-            add("WARN", "prod", "A3", "home_cap_mb вне 50..5000 (%r) — дефолт 500" % hv)
+            add("WARN", "prod", "A3", "home_cap_mb вне 50..5000 (%r) — дефолт %d"
+                % (hv, CAP_MB))
         elif isinstance(hv, int):
             cap = hv
     try:                                         # cap home_log считает по журналу home
@@ -152,17 +201,42 @@ def check_retention(program=None):
 
 
 # ----------------------------------------------------------------- B. по строкам
-def _last_lines(path, limit):
+def _tail(path, limit):
+    """Хвост файла через seek с конца (не читаем мегабайты целиком)."""
     try:
-        return [x for x in path.read_text(encoding="utf-8", errors="replace").splitlines()
-                if x.strip()][-limit:]
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            block = 8192
+            data = b""
+            while size > 0 and data.count(b"\n") <= limit:
+                step = min(block, size)
+                size -= step
+                f.seek(size)
+                data = f.read(step) + data
+        rows = [x for x in data.decode("utf-8", "replace").splitlines() if x.strip()]
+        return rows[-limit:]
     except OSError:
         return []
 
 
-def _select(files, limit):
-    """Последние limit строк; возвращает (lineno_база, строки)."""
-    return files, files[-limit:] if files else []
+def _iter_strings(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from _iter_strings(v)
+    elif isinstance(obj, (list, tuple)):
+        for v in obj:
+            yield from _iter_strings(v)
+
+
+def _secret_hit(obj):
+    for s in _iter_strings(obj):
+        m = SECRET_RX.search(s)
+        if m:
+            return m.group(0)
+    return ""
 
 
 def check_rows(rows, fields, kind, src):
@@ -178,26 +252,24 @@ def check_rows(rows, fields, kind, src):
         if missing:
             add("CRITICAL", "prod", "B2", "%s: строка %d — нет полей %s"
                 % (rel(src), i, ",".join(missing)))
-        if obj.get("layer") not in DEF_LAYERS:
-            add("CRITICAL", "prod", "B3", "%s: строка %d — layer=%r вне SYS/BRIDGE/PLM/LLM"
+        if obj.get("layer") not in HOME_LAYERS:
+            add("CRITICAL", "prod", "B3", "%s: строка %d — layer=%r вне набора"
                 % (rel(src), i, obj.get("layer")))
-        if obj.get("level") not in DEF_LEVELS:
+        if obj.get("level") not in HOME_LEVELS:
             add("CRITICAL", "prod", "B4", "%s: строка %d — level=%r вне набора"
                 % (rel(src), i, obj.get("level")))
         if "err_kind" not in obj:
             add("WARN", "prod", "B5", "%s: строка %d — нет err_kind (старая строка)"
                 % (rel(src), i))
-        elif obj.get("err_kind") not in DEF_ERR:
+        elif obj.get("err_kind") not in HOME_ERRS:
             add("CRITICAL", "prod", "B5", "%s: строка %d — err_kind=%r вне набора"
                 % (rel(src), i, obj.get("err_kind")))
         if kind == "layers" and obj.get("sublayer") is None:
             add("WARN", "prod", "B3", "%s: строка %d — нет sublayer" % (rel(src), i))
-        blob = json.dumps({k: obj.get(k) for k in ("msg", "path", "data", "detail")},
-                          ensure_ascii=False)
-        m = SECRET_RX.search(blob)
-        if m:
+        hit = _secret_hit(obj)
+        if hit:
             add("CRITICAL", "prod", "B6", "%s: строка %d — утечка секрета (%s)"
-                % (rel(src), i, m.group(0)[:24]))
+                % (rel(src), i, hit[:24]))
 
 
 def _newest(dir_path, rx):
@@ -212,8 +284,7 @@ def check_journal():
     f = _newest(HOME_DIR, DATE_RX)
     if f:
         CHECKED["journal"] = True
-        _, rows = _select(_last_lines(f, 200), 200)
-        check_rows(rows, HOME_FIELDS, "home", f)
+        check_rows(_tail(f, 200), HOME_FIELDS, "home", f)
 
 
 def layers_dirs():
@@ -230,29 +301,10 @@ def check_layers(program=None):
             best = f
     if best:
         CHECKED["layers"] = True
-        _, rows = _select(_last_lines(best, 200), 200)
-        check_rows(rows, LAYER_FIELDS, "layers", best)
+        check_rows(_tail(best, 200), LAYER_FIELDS, "layers", best)
 
 
 # ------------------------------------------------------------ E. ядро журнала
-def _home_log_consts():
-    try:
-        tree = ast.parse(AGENT_HOME_LOG.read_text(encoding="utf-8"))
-    except (OSError, SyntaxError):
-        return DEF_LAYERS, DEF_LEVELS, DEF_ERR
-    got = {"LAYERS": None, "LEVELS": None, "ERR_KINDS": None}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            t = node.targets[0]
-            if isinstance(t, ast.Name) and t.id in got:
-                try:
-                    got[t.id] = ast.literal_eval(node.value)
-                except Exception:                # noqa: BLE001, S110
-                    pass
-    return (set(got["LAYERS"] or DEF_LAYERS), set(got["LEVELS"] or DEF_LEVELS),
-            set(got["ERR_KINDS"] or DEF_ERR))
-
-
 def _skill_line(substr):
     try:
         for line in SKILL.read_text(encoding="utf-8").splitlines():
@@ -268,48 +320,82 @@ def _tokens(line):
 
 
 def check_constants():
-    layers, levels, errs = _home_log_consts()
     s_layers = _tokens(_skill_line("4 слоя:")) or DEF_LAYERS
     s_levels = _tokens(_skill_line("4 уровня:")) or DEF_LEVELS
     s_errs = _tokens(_skill_line("err_kind:**") or _skill_line("err_kind")) or DEF_ERR
-    if layers != s_layers:
+    if HOME_LAYERS != s_layers:
         add("CRITICAL", "prod", "E2", "home_log.LAYERS %s != SKILL §1 %s"
-            % (sorted(layers), sorted(s_layers)))
-    if levels != s_levels:
+            % (sorted(HOME_LAYERS), sorted(s_layers)))
+    if HOME_LEVELS != s_levels:
         add("CRITICAL", "prod", "E2", "home_log.LEVELS %s != SKILL §1 %s"
-            % (sorted(levels), sorted(s_levels)))
-    if errs != s_errs:
+            % (sorted(HOME_LEVELS), sorted(s_levels)))
+    if HOME_ERRS != s_errs:
         add("CRITICAL", "prod", "E2", "home_log.ERR_KINDS %s != SKILL §1 %s"
-            % (sorted(errs), sorted(s_errs)))
+            % (sorted(HOME_ERRS), sorted(s_errs)))
+
+
+def _main_guard(tree):
+    for n in ast.walk(tree):
+        if isinstance(n, ast.If) and isinstance(n.test, ast.Compare):
+            left = n.test.left
+            if isinstance(left, ast.Name) and left.id == "__name__":
+                if any(isinstance(c, ast.Constant) and c.value == "__main__"
+                       for c in n.test.comparators):
+                    return True
+    return False
+
+
+def _calls_install_hooks(tree):
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            f = n.func
+            nm = f.attr if isinstance(f, ast.Attribute) else (
+                f.id if isinstance(f, ast.Name) else "")
+            if nm == "install_hooks":
+                return True
+    return False
 
 
 def check_entrypoints():
-    line = _skill_line("точках входа")
-    eps = re.findall(r"`([^`]+\.(?:py|bat))`", line)
-    for tok in eps:
-        p = AGENT_DIR / tok.replace("\\", "/")
+    # 1) designated ENTRYPOINTS (SKILL §2): нет install_hooks -> CRITICAL (prod)
+    for tok in ENTRYPOINTS:
+        p = AGENT_DIR / tok
         if not p.is_file():
-            add("WARN", "prod", "E1", "точка входа не найдена: %s (скилл §2)" % rel(p))
+            add("WARN", "prod", "E1", "точка входа не найдена: %s (SKILL §2)" % rel(p))
+            continue
+        try:
+            tree = ast.parse(p.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, SyntaxError):
+            continue
+        if not _calls_install_hooks(tree):
+            add(sev_for("CRITICAL", p), classify_path(p), "E1",
+                "%s: точка входа ядра без install_hooks()" % rel(p))
+    # 2) AST-обход prod agent\*.py: main-guard c home_log, но без install_hooks -> WARN
+    for p in AGENT_DIR.glob("*.py"):
+        if p.name in ("home_log.py",):
+            continue
+        if classify_path(p) != "prod":
             continue
         try:
             txt = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            tree = ast.parse(txt)
+        except (OSError, SyntaxError):
             continue
-        if "install_hooks" not in txt:
-            add(sev_for("CRITICAL", p), classify_path(p), "E1",
-                "%s: точка входа ядра без install_hooks()" % rel(p))
+        if "home_log" in txt and _main_guard(tree) and not _calls_install_hooks(tree):
+            add("WARN", "prod", "E1", "%s: main-guard c home_log без install_hooks()"
+                % rel(p))
 
 
 def check_dual_channel():
     if not CHECKED["layers"]:
         return
+    CHECKED["dual"] = True
     f = _newest(HOME_DIR, DATE_RX)
     if not f:
         add("WARN", "prod", "E3", "есть layers, но нет home-журнала — двухканальность?")
         return
-    rows = _last_lines(f, 100)
     ok = False
-    for line in rows:
+    for line in _tail(f, 100):
         try:
             o = json.loads(line)
         except Exception:                        # noqa: BLE001, S112
@@ -342,34 +428,59 @@ def class_r_tools(program=None):
     return out
 
 
+def _string_consts(tree):
+    """Все строковые ast.Constant, кроме docstrings (комментариев в AST нет вовсе)."""
+    doc = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            body = getattr(n, "body", None)
+            if body and isinstance(body[0], ast.Expr) \
+                    and isinstance(body[0].value, ast.Constant) \
+                    and isinstance(body[0].value.value, str):
+                doc.add(id(body[0].value))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in doc:
+            yield n.value
+
+
 def check_class_r(program=None):
     for tdir, man in class_r_tools(program):
         CHECKED["code"] = True
         zone = classify_path(tdir)
-        raw = ((man.get("outputs") or {}).get("log") or "").strip() if isinstance(
-            man.get("outputs"), dict) else ""
+        pid = str(man.get("id") or tdir.name)
+        outs = man.get("outputs")
+        raw = (outs.get("log") or "").strip() if isinstance(outs, dict) else ""
         if raw and re.match(r"^[A-Za-z]:[\\/]", raw):
             norm = raw.replace("\\", "/").rstrip("/").lower()
-            if not norm.startswith(str(TMP_LOG_DIR).replace("\\", "/").lower()):
+            base = TMP_LOG_DIR.as_posix().lower()
+            expect = (TMP_LOG_DIR / pid).as_posix().lower()
+            if not (norm == base or norm.startswith(base + "/")):
                 add(sev_for("CRITICAL", tdir), zone, "F1",
-                    "%s: outputs.log вне TMP_LOG_DIR (%s)" % (man.get("id"), raw))
+                    "%s: outputs.log вне TMP_LOG_DIR (%s)" % (pid, raw))
+            elif norm != expect and not norm.startswith(expect + "/"):
+                add("WARN", zone, "F1",
+                    "%s: outputs.log не под TMP_LOG_DIR/%s (%s)" % (pid, pid, raw))
         for py in tdir.rglob("*.py"):
             if "__pycache__" in py.parts:
                 continue
             pz = classify_path(py)
-            if pz in ("archive", "vendor", "temp"):              # бэкапы/самомсборки — шум
+            if pz in ("archive", "vendor", "temp"):              # бэкапы/сборки — шум
                 continue
             try:
-                txt = py.read_text(encoding="utf-8", errors="replace")
-            except OSError:
+                tree = ast.parse(py.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, SyntaxError):
                 continue
-            if OLD_LOG_RX.search(txt):
-                add(sev_for("CRITICAL", py), pz, "F2",
-                    "%s: старый литерал D:\\AI\\log\\ — см. CULTURE §1" % rel(py))
-            m = Z_REPO_LOG_RX.search(txt)
-            if m:
-                add("WARN", pz, "F3",
-                    "%s: лог на Z:/repo (%s)" % (rel(py), m.group(0)[:24]))
+            for val in _string_consts(tree):
+                if OLD_LOG_RX.search(val):
+                    add(sev_for("CRITICAL", py), pz, "F2",
+                        "%s: старый литерал D:\\AI\\log\\ — см. CULTURE §1" % rel(py))
+                    break
+            for val in _string_consts(tree):
+                m = Z_REPO_LOG_RX.search(val)
+                if m:
+                    add("WARN", pz, "F3", "%s: лог на Z:/repo (%s)"
+                        % (rel(py), m.group(0)[:24]))
+                    break
 
 
 # --------------------------------------------------------------------- CLI
@@ -381,6 +492,10 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true", help="JSON-вывод")
     ap.add_argument("--log-dir", default="", help="переопределить корень логов (изоляция/тесты)")
     args = ap.parse_args(argv)
+
+    FINDINGS.clear()                             # сброс состояния между вызовами
+    for k in CHECKED:
+        CHECKED[k] = False
 
     global LOG_ROOT, HOME_DIR, RETENTION, SANDBOX
     if args.log_dir:
@@ -419,8 +534,8 @@ def main(argv=None):
         mark = "❌" if f["sev"] == "CRITICAL" else "⚠"
         print("%s [%s] %s: %s" % (mark, f["zone"], f["code"], f["msg"]))
     print("")
-    print("проверено: retention=%s journal=%s layers=%s code=%s"
-          % tuple(int(CHECKED[k]) for k in ("retention", "journal", "layers", "code")))
+    keys = ("retention", "journal", "layers", "dual", "code")
+    print("проверено: " + " ".join("%s=%d" % (k, int(CHECKED[k])) for k in keys))
     print("ИТОГ: нарушений %d, предупреждений %d" % (len(crit), len(warn)))
     print("ЛОГ-СООТВЕТСТВИЕ: " + ("ЧИСТО" if not crit else "ЕСТЬ НАРУШЕНИЯ — см. ❌"))
     return rc

@@ -10,14 +10,13 @@ r"""probe8767.py — регрессионный тест статусов авт
 PROBA\agent8767\testtmp (самочистимый, старт+финиш); боевые пути не писались, живой 8765 не трогается.
 """
 import json
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, PROBA_DIR, ensure_agent_on_path
 import os
 import sys
 import threading
 import time
 import urllib.request
 import urllib.error
-import shutil
 from concurrent.futures import ThreadPoolExecutor
 
 # Штатный temp тестов dev\ (самочистимый, старт+финиш).
@@ -112,5 +111,5 @@ sys.stdout.write(txt.encode("ascii", "replace").decode("ascii"))
 for f in os.listdir(TMP):
     if os.path.isfile(os.path.join(TMP, f)):
         os.remove(os.path.join(TMP, f))
-sys.exit(1 if any("FAIL" in x for x in out) else 0)
 os.rmdir(TMP)
+sys.exit(1 if any("FAIL" in x for x in out) else 0)
