@@ -75,6 +75,22 @@ GATES = [
      "full": True, "programs": ["plm_reader"], "kind": "legacy", "timeout": 600},
     {"id": "program_smoke", "argv": [str(CHECK_DIR / "program_smoke.py")], "fast": False,
      "full": True, "programs": None, "kind": "hard", "timeout": 180},
+    {"id": "audit_tools", "argv": [str(CHECK_DIR / "audit_tools.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "design_check", "argv": [str(CHECK_DIR / "design_check.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "io_map", "argv": [str(CHECK_DIR / "io_map.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "smoke_rules_logic", "argv": [str(CHECK_DIR / "smoke_rules_logic.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "stop_button_check", "argv": [str(CHECK_DIR / "stop_button_check.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "study_check", "argv": [str(CHECK_DIR / "study_check.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    {"id": "test_loop_watch_stress", "argv": [str(CHECK_DIR / "test_loop_watch_stress.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 180},
+    {"id": "test_rules_c1", "argv": [str(CHECK_DIR / "test_rules_c1.py")], "fast": False,
+     "full": True, "programs": None, "kind": "hard", "timeout": 120},
 ]
 
 # --diff: какую зону изменений «покрывает» гейт (audit/agent/plm/repo).
@@ -96,6 +112,14 @@ GATE_AREAS = {
     "smoke_plm": {"plm"},
     "tests_plm": {"plm"},
     "program_smoke": {"audit", "agent", "plm"},
+    "audit_tools": {"audit", "tools"},
+    "design_check": {"agent"},
+    "io_map": {"audit", "agent", "plm"},
+    "smoke_rules_logic": {"agent"},
+    "stop_button_check": {"agent"},
+    "study_check": {"audit"},
+    "test_loop_watch_stress": {"tools"},
+    "test_rules_c1": {"agent"},
 }
 
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
@@ -116,6 +140,14 @@ CANARIES = {
     "smoke_plm": ("plm_reader/smoke_plm_reader.py", "SMOKE OK"),
     "tests_plm": ("plm_reader/run_all_tests.py", "tests"),
     "program_smoke": ("AUDIT_PROGRAMM/check/program_smoke.py", "Traceback"),
+    "audit_tools": ("AUDIT_PROGRAMM/check/audit_tools.py", "def sig_of"),
+    "design_check": ("AUDIT_PROGRAMM/check/design_check.py", "def find_windows"),
+    "io_map": ("AUDIT_PROGRAMM/check/io_map.py", "def norm_file"),
+    "smoke_rules_logic": ("AUDIT_PROGRAMM/check/smoke_rules_logic.py", "import "),
+    "stop_button_check": ("AUDIT_PROGRAMM/check/stop_button_check.py", "def chk"),
+    "study_check": ("AUDIT_PROGRAMM/check/study_check.py", "def chk"),
+    "test_loop_watch_stress": ("AUDIT_PROGRAMM/check/test_loop_watch_stress.py", "def sf"),
+    "test_rules_c1": ("AUDIT_PROGRAMM/check/test_rules_c1.py", "def t"),
 }
 
 # Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).

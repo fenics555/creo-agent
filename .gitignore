@@ -1,4 +1,8 @@
 data/
+# baseline гейтов версионируется в git (остальное в data/ остаётся игнором)
+!AUDIT_PROGRAMM/data/
+AUDIT_PROGRAMM/data/*
+!AUDIT_PROGRAMM/data/gates_baseline.json
 *.sqlite
 *.sqlite-journal
 # 🔴 СЕКРЕТЫ (владелец, 27.10.2026: «мою базу данных не нужно на гитхаб! она моя там секреты»):

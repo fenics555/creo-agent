@@ -4,7 +4,7 @@
 Тесты на диске: validate + check_rule по пяти новым типам, perform (flags + запись отчёта),
 facts_from_hol на fixture-файле (TAB). Пишет только во урну. Тест-файл по .clinerules §0.
 """
-from _paths import AGENT_DIR, URN_DIR
+from _paths import AGENT_DIR, CHECK_DIR, URN_DIR
 import sys
 
 try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
@@ -14,6 +14,7 @@ except Exception as e:  # noqa: BLE001
 
 HERE = AGENT_DIR
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(CHECK_DIR.parent / "scan" / "hol_check"))   # facts.facts_from_hol: import hol_check
 import rules_engine as R
 import facts as FT
 

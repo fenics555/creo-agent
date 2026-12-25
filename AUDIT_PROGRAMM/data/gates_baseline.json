@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "updated": "25.12.2026 14:03",
+  "reason": "track gates_baseline in git"
+ },
+ "gates": {
+  "ruff_f821": [],
+  "bridge_check": [],
+  "culture_check": [],
+  "skills_check": [],
+  "self_test": [],
+  "pkg_plm": [],
+  "pkg_agent": [
+   "- TEST\\TEST_as_roots.py: from engine import as_roots — имени нет",
+   "- TEST\\TEST_exclude_logic.py: from engine import as_roots — имени нет",
+   "- TEST\\TEST_exclude_logic.py: from engine import excluded — имени нет",
+   "- TEST\\TEST_search.py: from engine import connect — имени нет",
+   "- TEST\\TEST_search.py: from engine import search_files — имени нет",
+   "- TEST\\verify_fixes.py: from engine import as_roots — имени нет",
+   "- TEST\\verify_fixes.py: from engine import do_check — имени нет",
+   "- TEST\\verify_fixes.py: from engine import do_scan — имени нет",
+   "- WARN creo_pdf\\creo_pdf_env.py: tools\\Java\\bin — нет цели на диске",
+   "- WARN loop.py: SKILL_agent_protocol.md — SKILL не найден в repo",
+   "- WARN passport_tools.py: SKILL_company_config.md — SKILL не найден в repo"
+  ],
+  "silent_home": [
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\bridge_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\culture_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\design_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\log_compliance.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\log_compliance.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\portable_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\program_smoke.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\program_smoke.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\ruff_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\skills_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\stop_button_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise"
+  ],
+  "ui_check": [],
+  "ui_probe": [],
+  "audit_settings": [],
+  "smoke_plm": [],
+  "tests_plm": [],
+  "log_compliance": [],
+  "z_guard": [],
+  "program_smoke": [],
+  "audit_tools": [],
+  "design_check": [],
+  "io_map": [],
+  "smoke_rules_logic": [],
+  "stop_button_check": [],
+  "study_check": [],
+  "test_loop_watch_stress": [],
+  "test_rules_c1": []
+ }
+}

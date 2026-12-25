@@ -51,6 +51,9 @@
 | test_rules_c1.py | C1: критерии + flag/write_report | `python test_rules_c1.py` |
 | wiz_check_live.py | живая приёмка экрана проверок | `python wiz_check_live.py` |
 
+**Автономные оффлайн-пробы (гейты `--full`, `kind=hard`):** `audit_tools`, `design_check`, `io_map`, `smoke_rules_logic`, `stop_button_check`, `study_check`, `test_loop_watch_stress`, `test_rules_c1` — подключаются в `run_all_gates.py --full`, не влияют на время `--fast`.
+**Ручные пробы (живой сервер/БД, НЕ в авто-гейтах):** `wiz_check_live.py`, `probe8767.py`, `probe_live_c1.py`, `run_rules_vitrine_c1.py`, `smoke_plm_nav.py` — требуют работающего сервера/локальной модели/БД, запускаются вручную.
+
 ## scan\ — сканеры инженерных данных/сервисов
 
 | Программа | Назначение | Безопасность | Creo | Запуск |
