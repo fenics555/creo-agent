@@ -1,14 +1,14 @@
 # -*- coding: utf-8 -*-
-r"""ui_probe.py вЂ” Р°РІС‚РѕС‚РµСЃС‚ РІРёС‚СЂРёРЅС‹ (РїСЂР°РІРёР»Рѕ 10.14): index.html + ui/app.js + ui/subprograms.html.
+r"""ui_probe.py — автотест витрины (правило 10.14): index.html + ui/app.js + ui/subprograms.html.
 
-РќР°Р·РЅР°С‡РµРЅРёРµ: JS-СЃРёРЅС‚Р°РєСЃРёСЃ вЂ” node --check (РµСЃР»Рё РµСЃС‚СЊ), РёРЅР°С‡Рµ python-Р±Р°Р»Р°РЅСЃ СЃРєРѕР±РѕРє СЃ СѓРІР°Р¶РµРЅРёРµРј
-Рє СЃС‚СЂРѕРєР°Рј, РєРѕРјРјРµРЅС‚Р°СЂРёСЏРј Рё regex-Р»РёС‚РµСЂР°Р»Р°Рј (СЃРїРµРєР° 36 С€Р°Рі 3); СЏРєРѕСЂСЏ fetch РїРѕ РєРѕРЅС‚СЂР°РєС‚РЅС‹Рј СЂСѓС‡РєР°Рј.
-РџСЂРѕРІРµСЂСЏРµРјС‹Р№ РєРѕРЅС‚СѓСЂ: РІРёС‚СЂРёРЅР° v16 (ui\index.html, ui\app.js, ui\subprograms.html).
-РљРѕРјР°РЅРґР° Р·Р°РїСѓСЃРєР°: python dev\ui_probe.py (RC 0 = ALL PASS)
-РР·РѕР»СЏС†РёСЏ: temp вЂ” PROBA\agent8767\testtmp (СЃР°РјРѕС‡РёСЃС‚РёРјС‹Р№); Р±РѕРµРІС‹Рµ РїСѓС‚Рё РЅРµ РїРёСЃР°Р»РёСЃСЊ.
+Назначение: JS-синтаксис — node --check (если есть), иначе python-баланс скобок с уважением
+к строкам, комментариям и regex-литералам (спека 36 шаг 3); якоря fetch по контрактным ручкам.
+Проверяемый контур: витрина v16 (ui\index.html, ui\app.js, ui\subprograms.html).
+Команда запуска: python dev\ui_probe.py (RC 0 = ALL PASS)
+Изоляция: temp — PROBA\agent8767\testtmp (самочистимый); боевые пути не писались.
 """
 import os
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, PROBA_DIR
 import shutil
 import subprocess
 import sys
@@ -19,7 +19,7 @@ INDEX = os.path.join(ROOT, "ui", "index.html")
 APPJS = os.path.join(ROOT, "ui", "app.js")
 
 sys.path.insert(0, BASE_DIR)
-from js_balance import balance_detail  # noqa: E402 вЂ” РµРґРёРЅС‹Р№ Р±Р°Р»Р°РЅСЃРµСЂ РґРѕРјР° (Р±РµР· Р»РѕРєР°Р»СЊРЅРѕРіРѕ РґСѓР±Р»СЏ)
+from js_balance import balance_detail  # noqa: E402 — единый балансер дома (без локального дубля)
 
 
 def log_pass(msg):
@@ -42,16 +42,13 @@ def read(p):
         return f.read()
 
 
-
-
-
-
 BAK36 = os.path.join(ROOT, "data", "backup", "pre_fix36_index.html.bak")
 
 
 def check_js_syntax():
     if shutil.which("node"):
-        r = subprocess.run(["node", "--check", APPJS], capture_output=True, text=True, creationflags=0x08000000)
+        r = subprocess.run(["node", "--check", APPJS], capture_output=True, text=True,
+                           creationflags=0x08000000)
         if r.returncode != 0:
             log_fail("node --check failed: " + (r.stderr or r.stdout)[:300])
         js = _norm(read(APPJS))
@@ -60,10 +57,10 @@ def check_js_syntax():
             log_fail("JS syntax: node --check OK, но js_balance нашёл расхождение: %s" % (errs,))
         log_pass("JS syntax: node --check + js_balance (depth=%d, ошибок=0)" % depth)
         return
-    # node РЅРµС‚: СЌС‚Р°Р»РѕРЅРЅР°СЏ СЃРІРµСЂРєР° - app.js РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ РґРѕСЃР»РѕРІРЅС‹Рј РІС‹СЂРµР·РѕРј
-    # СЂР°Р±РѕС‡РµРіРѕ РёРЅР»Р°Р№РЅ-СЃРєСЂРёРїС‚Р° РёР· Р±РµРєР°РїР° pre_fix36 (РєРѕРґ РїРѕРґС‚РІРµСЂР¶РґС‘РЅ Р±СЂР°СѓР·РµСЂРѕРј).
-    # Р•СЃР»Рё РїСЂР°РІРєРё Р»РµРіРёС‚РёРјРЅС‹ (СЃРїРµРєР° 37) - СЃРІРµСЂРєР° СЂР°СЃС…РѕРґРёС‚СЃСЏ, СЌС‚Рѕ РќР• С„РµР№Р»:
-    # С„РёРЅР°Р»СЊРЅС‹Р№ РІРµСЂРґРёРєС‚ РґР°С‘С‚ python-balance РЅРёР¶Рµ.
+    # node нет: эталонная сверка — app.js должен быть дословным вырезом
+    # рабочего инлайн-скрипта из бекапа pre_fix36 (код подтверждён браузером).
+    # Если правки легитимны (спека 37) — сверка расходится, это НЕ фейл:
+    # финальный вердикт даёт python-balance ниже.
     js = _norm(read(APPJS))
     ref = ""
     if os.path.exists(BAK36):
@@ -79,13 +76,14 @@ def check_js_syntax():
     if depth == 0 and not errs:
         log_pass("JS syntax: python-balance app.js (node not found, depth=0)")
         return
-    # Р±РµР· node СЌС‚Р°Р»РѕРЅ - РєРѕРґ pre_fix36, РїРѕРґС‚РІРµСЂР¶РґС‘РЅРЅС‹Р№ Р±СЂР°СѓР·РµСЂРѕРј; РµРіРѕ js_balance
-    # С‚РѕР¶Рµ РґР°С‘С‚ (1, []) РЅР° СЌС‚РѕРј РєРѕРґРµ, РїРѕСЌС‚РѕРјСѓ СЃРІРµСЂСЏРµРј Р’Р•РљРўРћР  Р±Р°Р»Р°РЅСЃР° СЃ СЌС‚Р°Р»РѕРЅРѕРј:
-    # РїСЂР°РІРєРё РІР°Р»РёРґРЅС‹, РїРѕРєР° Р±Р°Р»Р°РЅСЃ РЅРµ РѕС‚Р»РёС‡Р°РµС‚СЃСЏ РѕС‚ РїРѕРґС‚РІРµСЂР¶РґС‘РЅРЅРѕР№ Р±Р°Р·С‹.
+    # без node эталон — код pre_fix36, подтверждённый браузером; его js_balance
+    # тоже даёт (1, []) на этом коде, поэтому сверяем ВЕКТОР баланса с эталоном:
+    # правки валидны, пока баланс не отличается от подтверждённой базы.
     if os.path.exists(BAK36) and ref:
         rd, re_ = balance_detail(ref)
         if (depth, errs) == (rd, re_):
-            log_pass("JS syntax: python-balance app.js equals vetted pre_fix36 baseline %s (false positive tolerated)" % ((rd, re_),))
+            log_pass("JS syntax: python-balance app.js equals vetted pre_fix36 baseline %s "
+                     "(false positive tolerated)" % ((rd, re_),))
             return
         log_fail("JS balance failed depth=%d errs=%s (baseline %s)" % (depth, errs, (rd, re_)))
     log_fail("JS balance failed depth=%d errs=%s" % (depth, errs))
@@ -97,8 +95,6 @@ def check_a():
         log_fail("index.html has no app.js src tag")
     log_pass("index.html load via app.js src")
 
-PODROBNEE = "\u043f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435"  # podrobnee
-
 
 def check_b():
     js = read(APPJS)
@@ -106,7 +102,7 @@ def check_b():
         log_fail("DETAILS/details-toggle not found in app.js")
     if "render._dseen" not in js:
         log_fail("render dseen dedup not found in app.js")
-    log_pass("DETAILS-port est v app.js (dedup odna knopka na temu)")
+    log_pass("DETAILS-port есть в app.js (dedup: одна кнопка на тему)")
 
 
 def check_c():
@@ -115,21 +111,21 @@ def check_c():
               "J('/ask',{token:TK,q:'guide topic='+k})")
     if marker not in js:
         log_fail("details-toggle dispatcher not found in app.js")
-    log_pass("details-toggle shlet guide topic zapros")
+    log_pass("details-toggle шлёт guide topic запрос")
 
 
 def check_d():
     js = read(APPJS)
     if 'data-gkey="' not in js:
         log_fail('data-gkey marker not found in app.js')
-    if 'Р“СЂСѓРїРїР°: ' not in js:
+    if 'Группа: ' not in js:
         log_fail('settings group label not found in app.js')
     if "display:none" not in js:
         log_fail("display:none default not found")
     tri = ["\u25B8", "\u25B6", "\u25BE", "\u25C0"]
     if not any(t in js for t in tri):
         log_fail("triangle glyph not found in app.js")
-    log_pass('settings svС‘rnuta s treugolnikom')
+    log_pass('settings свёрнута с треугольником')
 
 
 def check_fold():
@@ -138,18 +134,18 @@ def check_fold():
         log_fail("fold action not found")
     if "el.textContent.replace" not in js:
         log_fail("fold do not preserve header")
-    log_pass("fold sohranyaet zagolovok")
+    log_pass("fold сохраняет заголовок")
 
 
 SUBHTML = os.path.join(ROOT, "ui", "subprograms.html")
-URN_DIR = str(PROBA_DIR / "agent8767" / "testtmp")  # С€С‚Р°С‚РЅС‹Р№ temp С‚РµСЃС‚РѕРІ dev\ (СЃР°РјРѕС‡РёСЃС‚РёРјС‹Р№)
+URN_DIR = str(PROBA_DIR / "agent8767" / "testtmp")  # штатный temp тестов dev\ (самочистимый)
 ANCHORS7 = ("/api/subprograms", "fetchSettings", "fetchDb", "fetchReports",
             "fetchExport", "fetchRun", "fetchApply")
 
 
 def check_subprograms():
-    # UP-017.3 (РЅРѕga 12, shag 3.2, 08.12.2026): subprograms.html - zagruzka + inline-JS
-    # cherez node --check (extract skripit-bloka v temp/urn) + yAkorya fetch k 7 ruchkam.
+    # UP-017.3 (нога 12, шаг 3.2, 08.12.2026): subprograms.html — загрузка + inline-JS
+    # через node --check (вырез скрипт-блока в temp/urn) + якоря fetch к 7 ручкам.
     c = _norm(read(SUBHTML))
     a = c.find("<script>")
     if a < 0:
@@ -163,9 +159,11 @@ def check_subprograms():
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(js)
     if shutil.which("node"):
-        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True, creationflags=0x08000000)
+        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True,
+                           creationflags=0x08000000)
         if r.returncode != 0:
-            log_fail("subprograms.html: node --check inline-JS failed: " + (r.stderr or r.stdout)[:300])
+            log_fail("subprograms.html: node --check inline-JS failed: "
+                     + (r.stderr or r.stdout)[:300])
         log_pass("subprograms.html: node --check inline-JS PASS")
     else:
         depth, errs = balance_detail(js)
@@ -175,7 +173,7 @@ def check_subprograms():
     missing = [x for x in ANCHORS7 if x not in c]
     if missing:
         log_fail("subprograms.html: missing fetch anchors: " + ", ".join(missing))
-    log_pass("subprograms.html: fetch anchors 7 ruchkam (5 est + run/apply)")
+    log_pass("subprograms.html: fetch anchors 7 ручкам (5 есть + run/apply)")
     try:
         os.remove(tmp)
         os.rmdir(URN_DIR)

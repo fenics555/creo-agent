@@ -12,8 +12,7 @@
 Проверяемый контур: tool.json контракты, импорты кода дома, абсолютные пути, RC движка из копии.
 Изоляция: только урна; боевые пути не писались.
 """
-import io
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, URN_DIR
 import os
 import re
 import shutil
@@ -33,7 +32,8 @@ URN = os.path.abspath(URN)
 
 # Импорты, запрещающие жизнь без агента (инструмент должен быть самостоятелен).
 AGENT_IMPORTS = re.compile(
-    r"^\s*(import|from)\s+(core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b",
+    r"^\s*(?:import|from)\s+(?:\.\s*)?(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b"
+    r"|^\s*from\s+\.\s+import\s+\(?\s*(?:core|loop|tools_registry|settings|agent|spec_tools|diagnostic_tools)\b",
     re.M)
 # Абсолютные пути Windows в коде — ломают перенос (закон канона №2).
 ABS_PATH = re.compile(r"[A-Za-z]:\\")   # баг-фикс 10.10: ловим и D:\ (raw), и D:\\ (эскейп)

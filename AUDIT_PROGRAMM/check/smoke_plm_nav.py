@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
 """smoke_plm_nav.py — P1 smoke: CLI/API-функции PLM Navigator (read-only)."""
 import json
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,7 @@ import plm_exchange_import as I  # noqa: E402
 import plm_scheduler as PS  # noqa: E402
 
 problems = []
+_TMP = []
 
 
 def check(name, fn):
@@ -46,7 +48,9 @@ tops = check("tops", lambda: A.tops({"limit": 5}))
 check("facets", lambda: A.facets({}))
 check("search", lambda: A.search("00080", 5))
 check("tops_nonempty", lambda: {"ok": bool(tops.get("items"))})
-if tops.get("items"):
+if not tops.get("items"):
+    raise SystemExit(1)
+try:
     m = tops["items"][0]["model"]
     check("children", lambda: A.children({"model": m, "depth": 2}))
     check("bom", lambda: A.consolidated(m, 4))
@@ -77,6 +81,7 @@ if tops.get("items"):
     if len(shas) != 1:
         problems.append(("export_sha", "SHA пакета различается по форматам"))
     td = tempfile.mkdtemp(prefix="plm_export_cli_")
+    _TMP.append(td)
     env = dict(os.environ)
     env["PLM_DB"] = str(_BR.DB_PATH)
     env["PLM_DATA_DIR"] = str(_BR.DB_DIR)
@@ -89,7 +94,9 @@ if tops.get("items"):
         problems.append(("export_cli", r.stdout + r.stderr))
     # Трек C: export -> import в temp exchange.db -> core не меняется
     try:
-        tdx = Path(tempfile.mkdtemp(prefix="plm_exchange_")) / "exchange.db"
+        _tdir = tempfile.mkdtemp(prefix="plm_exchange_")
+        _TMP.append(_tdir)
+        tdx = Path(_tdir) / "exchange.db"
         os.environ["PLM_EXCHANGE_DB"] = str(tdx)
         files = []
         for fmt in ("canonical_json", "3dxml"):
@@ -123,8 +130,11 @@ if tops.get("items"):
         print("%-22s FAIL %s" % ("docx", e))
         problems.append(("docx", str(e)))
     right = (tops["items"][1]["model"] if len(tops.get("items")) > 1 else m)
-check("compare", lambda: A.compare({"left": m, "right": right, "basis": "designation",
-                                    "format": "structured"}))
+    check("compare", lambda: A.compare({"left": m, "right": right, "basis": "designation",
+                                        "format": "structured"}))
+finally:
+    for _d in _TMP:
+        shutil.rmtree(_d, ignore_errors=True)
 sch = PS.add_schedule("23:59", ["doctor"])
 sid = (sch.get("item") or {}).get("id")
 print("%-22s %s" % ("schedule_add", "OK" if sid else "FAIL"))

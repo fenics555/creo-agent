@@ -12,6 +12,11 @@ CHECK_DIR = Path(__file__).resolve().parent          # ...\AUDIT_PROGRAMM\check
 TOOLS_DIR = CHECK_DIR.parents[1]                     # D:\AI\tools
 AI_ROOT = TOOLS_DIR.parent                           # D:\AI
 AGENT_DIR = TOOLS_DIR / "agent"
+# Сторож петель: новый дом AUDIT_PROGRAMM\watchdog\loop_watch (если уже переехал),
+# иначе текущий tools\agent\loop_watch. Импорт теста — через этот путь, не литерал.
+LOOP_WATCH_DIR = (TOOLS_DIR / "AUDIT_PROGRAMM" / "watchdog" / "loop_watch")
+if not LOOP_WATCH_DIR.is_dir():
+    LOOP_WATCH_DIR = AGENT_DIR / "loop_watch"
 PLM_DIR = TOOLS_DIR / "plm_reader"
 REPO_DIR = AI_ROOT / "repo"
 TMP_DIR = AI_ROOT / "tmp"

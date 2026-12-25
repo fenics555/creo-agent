@@ -21,9 +21,10 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, ZONES
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, TMP_LOG_DIR, ZONES
 
 AUDIT = CHECK_DIR.parent
 DATA = AUDIT / "data"
@@ -83,7 +84,7 @@ CANARIES = {
     "pkg_agent": ("agent/core.py", "def "),
     "dead_settings": ("AUDIT_PROGRAMM/check/dead_settings.py", "audit_settings"),
     "silent_home": ("AUDIT_PROGRAMM/check/silent_home_log_check.py", "_is_critical"),
-    "ui_check": ("agent/ui/app.js", "function"),
+    "ui_check": ("agent/ui/app.js", "function chatSend"),
     "ui_probe": ("agent/ui/app.js", "function"),
     "audit_settings": ("AUDIT_PROGRAMM/check/audit_settings.py", "config.json"),
     "smoke_plm": ("plm_reader/smoke_plm_reader.py", "SMOKE OK"),
@@ -224,8 +225,10 @@ def _summary_rows(gates, base, zacc=None, matrix_only=False):
 
 def _update_baseline(gates, reason: str) -> int:
     base = _load_baseline()
-    acc = dict(base.get("gates", {}))
+    prev_all = base.get("gates", {})
+    acc = dict(prev_all)
     forbidden = []
+    delta = {}
     for g in gates:
         rc, out = _run(g)
         finds = _findings(out)
@@ -236,6 +239,13 @@ def _update_baseline(gates, reason: str) -> int:
             acc[g["id"]] = sorted(set(x for x in finds if _forbidden(x)))
         else:
             acc[g["id"]] = sorted(set(finds))
+        prev = prev_all.get(g["id"], [])
+        cur = acc[g["id"]]
+        added = [x for x in cur if x not in prev]
+        removed = [x for x in prev if x not in cur]
+        delta[g["id"]] = {"added": len(added), "removed": len(removed)}
+        if added or removed:
+            print("  delta %s: +%d / -%d" % (g["id"], len(added), len(removed)))
     if forbidden:
         print("BASELINE ОТКАЗ: есть CRITICAL/F821 — их нельзя прятать в baseline:")
         for x in forbidden[:10]:
@@ -252,7 +262,20 @@ def _update_baseline(gates, reason: str) -> int:
     BASELINE.write_text(json.dumps({"meta": {"updated": _now(), "reason": reason},
                                     "gates": acc}, ensure_ascii=False, indent=1),
                         encoding="utf-8")
-    print("baseline записан: %s (гейтов=%d, причина=%r)" % (BASELINE, len(acc), reason))
+    tot_add = sum(d["added"] for d in delta.values())
+    tot_rem = sum(d["removed"] for d in delta.values())
+    print("baseline записан: %s (гейтов=%d, причина=%r, +%d/-%d)"
+          % (BASELINE, len(acc), reason, tot_add, tot_rem))
+    try:                                                 # снимок тренда для истории
+        trend_dir = TMP_LOG_DIR / "audit_trend"
+        trend_dir.mkdir(parents=True, exist_ok=True)
+        snap = {"ts": _now(), "reason": reason, "added": tot_add,
+                "removed": tot_rem, "delta": delta}
+        tp = trend_dir / ("%s.json" % _dt.datetime.now().strftime("%Y-%m-%d"))
+        tp.write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("тренд: %s" % tp)
+    except OSError as e:                                 # noqa: BLE001, S110
+        print("тренд не записан: %s" % e)
     return 0
 
 
@@ -324,6 +347,7 @@ def main(argv=None) -> int:
               "(легаси-фон без baseline считается Новым и валит гейт)")
     canary_bad = _canary_check(gates, args.canary_dir)
     zacc = {}
+    t0 = time.time()
     rows = _summary_rows(gates, base, zacc)
     print("%-18s %-6s %s" % ("ГЕЙТ", "ИТОГ", "ДЕТАЛИ"))
     print("-" * 60)
@@ -336,6 +360,10 @@ def main(argv=None) -> int:
     if zacc:
         print("ЗОНЫ (теги находок): " +
               " ".join("%s=%d" % (z, zacc[z]) for z in ZONES if zacc.get(z)))
+    dur = time.time() - t0
+    print("TIME: total=%.1f с" % dur)
+    if dur > 60:
+        print("ПРЕДУПРЕЖДЕНИЕ: прогон гейтов > 60 с (медленно/ночь)")
     fails = [r for r in rows if r[0] and r[1] == "FAIL"]
     if canary_bad:
         print("КАНАРЕЙКИ: ПРОВАЛ (%d)" % len(canary_bad))

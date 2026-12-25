@@ -96,10 +96,14 @@ def _is_critical(handler, parents):
         name = _call_name(n)
         if name in ("execute", "executemany", "commit", "write", "writelines"):
             return True
-        if name == "open" and len(n.args) >= 2 and isinstance(n.args[1], ast.Constant):
-            mode = str(n.args[1].value)
-            if any(ch in mode for ch in ("w", "a", "x", "+")):
-                return True
+        if name == "open":
+            mode_node = n.args[1] if len(n.args) >= 2 else None
+            for kw in n.keywords:
+                if kw.arg == "mode":
+                    mode_node = kw.value
+            if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
+                if any(ch in mode_node.value for ch in ("w", "a", "x", "+")):
+                    return True
         if name == "register" and isinstance(n.func, ast.Attribute) \
                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "atexit":
             return True
@@ -170,7 +174,9 @@ def main(argv=None) -> int:
                      % (czones["prod"], czones["tests"], czones["archive"], czones["dev"]))
         out = "\n".join(lines)
     if a.out:
-        Path(a.out).write_text(out + "\n", encoding="utf-8")
+        outp = Path(a.out)
+        outp.parent.mkdir(parents=True, exist_ok=True)
+        outp.write_text(out + "\n", encoding="utf-8")
         print("SILENT_HOME_LOG: записано в %s (%d находок)" % (a.out, len(findings)))
     else:
         print(out)

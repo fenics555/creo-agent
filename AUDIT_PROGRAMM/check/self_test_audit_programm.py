@@ -18,7 +18,7 @@ import sys
 import textwrap
 from pathlib import Path
 
-from _paths import CHECK_DIR, URN_DIR, classify_path
+from _paths import CHECK_DIR, URN_DIR, REPO_DIR, classify_path
 
 SANDBOX = URN_DIR / "selftest_audit"
 
@@ -126,7 +126,7 @@ def cross_checkers():
     AST = C.parent / "index" / "ast_code_map.py"
     PLM = C.parents[1] / "plm_reader"
     AGENT = C.parents[1] / "agent"
-    REPO = Path(r"D:\AI\repo")
+    REPO = REPO_DIR
     probes = [
         ("ruff", [C / "ruff_check.py", C.parent], (0, 1)),
         ("bridge", [C / "bridge_check.py"], (0,)),

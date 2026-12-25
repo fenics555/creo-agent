@@ -10,8 +10,8 @@ r"""test_loop_watch_stress.py — автотест сторожа дома (loop
 """
 # Комплексный автотест сторожа (изоляция PROBA, боевой INBOX не трогается).
 import sys, os, json, time, sqlite3, shutil
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
-sys.path.insert(0, str(AGENT_DIR / "loop_watch"))
+from _paths import PROBA_DIR, LOOP_WATCH_DIR
+sys.path.insert(0, str(LOOP_WATCH_DIR))
 import loop_watch as lw
 P = str(PROBA_DIR / "stress")
 # Самоочистка изолированного каталога перед прогоном (REVIVE 08.12.2026): тест идемпотентен.

@@ -6,8 +6,7 @@ r"""ПРОВЕРКА ИНСТРУМЕНТА КОНСПЕКТА (study_tools, м�
 Изоляция: проверяет живой инструмент, но убирает за собой: строка пробы из репо снимается,
 папка пробы переносится в урну; боевые конспекты не портит.
 """
-import os
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AGENT_DIR, URN_DIR
 import shutil
 import sys
 from pathlib import Path
@@ -111,7 +110,7 @@ chk("study_status показывает неудачу", "неудач 1" in st, 
 chk("study_status показывает ход изучения", "35 из 60" in st)
 
 # --- 6. уборка за собой ---------------------------------------------------------------------
-keep = [l for l in bl2.splitlines() if not l.startswith("- %s ·" % SKILL) and not l.startswith("- %s ·" % SKILL2)]
+keep = [l for l in bl_f.splitlines() if not l.startswith("- %s ·" % SKILL) and not l.startswith("- %s ·" % SKILL2)]
 ST.BACKLOG.write_text("\n".join(keep).rstrip("\n") + "\n", encoding="utf-8")
 urn = URN_DIR / "cline" / TOPIC
 urn.parent.mkdir(parents=True, exist_ok=True)
