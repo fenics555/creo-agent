@@ -28,14 +28,22 @@ REPOS = {
 }
 CNW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="")
+_LOG_ERRS = 0  # счётчик отказов записи журнала
 
 
 def _log(path, line):
     try:
         with open(path, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), line))
-    except Exception:
-        pass
+    except Exception as exc:  # журнал-о-себе: stderr, однократно (pythonw — stderr=None)
+        global _LOG_ERRS
+        _LOG_ERRS += 1
+        if _LOG_ERRS == 1:
+            try:
+                if sys.stderr:
+                    sys.stderr.write("git_sync ERROR log_write %s: %s\n" % (path, exc))
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _git(cwd, args, timeout=180):

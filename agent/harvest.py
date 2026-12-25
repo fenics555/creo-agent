@@ -19,6 +19,7 @@ LOGF = Path(r"D:\AI\tmp\log\harvest\harvest.log")
 REPORT = Path(r"D:\AI\tmp\log\harvest\last_harvest.json")
 DEFAULT_ROOTS = AG / "kb_roots.txt"
 BATCH = 500
+LOG_ERRS = 0  # счётчик отказов записи журнала
 
 # ЖИВАЯ НАХОДКА 03.10.2026 (аудит data\, Д4): этот журнал писался в ДВА места — здесь
 # (D:\AI\tmp\log\harvest\harvest.log) и в harvest_gui.py (data\harvest.log). Теперь одна цель:
@@ -39,8 +40,15 @@ def log(msg):
     try:
         with open(LOGF, "a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
-        pass
+    except Exception as exc:  # журнал-о-себе: stderr, однократно (под pythonw print невидим)
+        global LOG_ERRS
+        LOG_ERRS += 1
+        if LOG_ERRS == 1:
+            try:
+                if sys.stderr:
+                    sys.stderr.write("harvest ERROR log_write: %s\n" % exc)
+            except Exception:  # noqa: BLE001
+                pass
 
 def die(code, msg):
     log("FATAL: " + msg)

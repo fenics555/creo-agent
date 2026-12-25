@@ -6,6 +6,7 @@ from pathlib import Path
 
 # Путь к harvest.db (берем из agent/data/harvest.db)
 HARVEST_DB = Path(__file__).resolve().parent / "data" / "harvest.db"  # канон №2
+ERRS = 0  # анти-спам: home_log пишется однократно
 
 def get_connection():
     """Возвращает read-only соединение."""
@@ -55,7 +56,15 @@ def pair_for(stem):
             if drw_mtime > 0: break
 
         return (pdf_path, pdf_mtime >= drw_mtime)
-    except Exception:
+    except Exception as exc:  # реальный сбой -> home_log ERROR, однократно
+        global ERRS
+        ERRS += 1
+        if ERRS == 1:
+            try:
+                import home_log as _hl
+                _hl.emit("SYS", "ERROR", "harvest_reader", "pair_for", "%s: %s" % (type(exc).__name__, exc))
+            except Exception:  # noqa: BLE001
+                pass
         return None
     finally:
         conn.close()
