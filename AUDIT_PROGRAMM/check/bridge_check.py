@@ -9,6 +9,7 @@ r"""bridge_check.py — release-гейт «Закон Четырёх Мосто�
   • README: существует и упоминает API/команды;
   • HTTP: если в `tool.json` объявлено поле `http` (`{"file": ..., "marker": ...}`) —
     указанный файл существует и содержит маркер.
+  • Класс Ж: `idem_key` и атомарная запись (`tmp + os.replace`) в `*_api.py` (advisory WARN: [IDEM_TODO]).
 
 Провал → exit 1 (блокирует сборку манифеста и push). Сбои импорта чужого адаптера
 НЕ ломают проверку остальных программ: каждая программа изолирована.
@@ -165,14 +166,57 @@ def _cross_program_adapter(d, cmd, own_adapter, pid):
     return ""
 
 
+def _idem_issues(d, c):
+    """Класс Ж: наличие `idem_key` и атомарной записи (`tmp + os.replace`) в `*_api.py`.
+
+    Пока не внедрено в программах — advisory `WARN: [IDEM_TODO]` (RC=0, pre-push не ломает).
+    """
+    pid = c.get("id") or d.name
+    pref = d / ("%s_api.py" % pid)
+    cands = [pref] if pref.is_file() else []
+    for p in sorted(d.glob("*_api.py")):
+        if p not in cands:
+            cands.append(p)
+    if not cands:
+        return ["WARN: [IDEM_TODO] %s: нет *_api.py (idem_key/atomic не проверить)" % pid]
+    ap = cands[0]
+    try:
+        txt = ap.read_text(encoding="utf-8-sig", errors="replace")
+        tree = ast.parse(txt)
+    except Exception as e:                                # noqa: BLE001
+        return ["WARN: [IDEM_TODO] %s: %s не разбирается: %s" % (pid, ap.name, e)]
+    has_idem = "idem_key" in txt
+    has_replace = False
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call):
+            f = n.func
+            if isinstance(f, ast.Attribute) and f.attr == "replace":
+                base = f.value
+                if isinstance(base, ast.Name) and base.id == "os":
+                    has_replace = True
+            elif isinstance(f, ast.Name) and f.id == "replace":
+                has_replace = True
+    miss = []
+    if not has_idem:
+        miss.append("idem_key")
+    if not has_replace:
+        miss.append("atomic tmp+os.replace")
+    if not miss:
+        return []
+    return ["WARN: [IDEM_TODO] %s: в %s нет %s" % (pid, ap.name, ", ".join(miss))]
+
+
 def check_program(prog_dir):
     """Вернуть список проблем для одной программы (пусто = все мосты на месте)."""
     d = Path(prog_dir)
     c = _read_json(d / "tool.json")
     if not c:
         return ["нет/битый tool.json"]
-    if str(c.get("class") or "").upper() not in ("Р", "P", "R"):
-        return []                                        # гейт только для класса Р
+    cls = str(c.get("class") or "").upper()
+    if cls in ("Ж", "ZH", "J"):                          # класс Ж: идемпотентность (WARN: [IDEM_TODO])
+        return _idem_issues(d, c)
+    if cls not in ("Р", "P", "R"):
+        return []                                        # гейт только для классов Р/Ж
     cmds = c.get("commands") or []
     if not cmds:
         return []                                        # мосты проверяем для объявленных команд

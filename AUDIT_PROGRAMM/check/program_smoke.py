@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
-from _paths import TOOLS_DIR
+from _paths import TOOLS_DIR, URN_DIR
 
 try:      # cp1251-консоль не должна ронять вывод с эмодзи
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -39,7 +42,28 @@ def _iter_manifests(root):
             yield tj.parent, m
 
 
-def run_one(prog_dir, man, timeout):
+def _clean_new_in_prog(prog_dir, before_files, before_dirs):
+    """Убрать артефакты, созданные движком в своей папке за `--help` (напр. cmnm_scan log/run_*.txt)."""
+    try:
+        now = list(prog_dir.rglob("*"))
+    except OSError:
+        return
+    for p in now:
+        if p.is_file() and p not in before_files:
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    for d in sorted((p for p in now if p.is_dir() and p not in before_dirs),
+                    key=lambda x: len(x.parts), reverse=True):
+        try:
+            if not any(d.iterdir()):
+                d.rmdir()
+        except OSError:
+            pass
+
+
+def run_one(prog_dir, man, timeout, tmp_base, idx):
     pid = str(man.get("id") or prog_dir.name)
     eng = str(man.get("engine") or "")
     if not eng:
@@ -49,15 +73,26 @@ def run_one(prog_dir, man, timeout):
         return pid, "SKIP", "engine не .py (%s)" % eng
     if not ep.is_file():
         return pid, "FAIL", "движок не найден: %s" % eng
+    cwd = tmp_base / ("%02d_%s" % (idx, "".join(ch if ch.isalnum() else "_" for ch in pid)))
+    cwd.mkdir(parents=True, exist_ok=True)
+    try:
+        before = set(prog_dir.rglob("*"))
+        before_f = {p for p in before if p.is_file()}
+        before_d = {p for p in before if p.is_dir()}
+    except OSError:
+        before_f, before_d = set(), set()
     try:
         p = subprocess.run([sys.executable, "-X", "utf8", str(ep), "--help"],
-                           cwd=str(prog_dir), capture_output=True, text=True,
+                           cwd=str(cwd), capture_output=True, text=True,
                            encoding="utf-8", errors="replace",
                            creationflags=CREATE, timeout=timeout)
     except subprocess.TimeoutExpired:
         return pid, "FAIL", "таймаут %d с (--help повис)" % timeout
     except OSError as e:
         return pid, "FAIL", "не запускается: %s" % e
+    finally:
+        _clean_new_in_prog(prog_dir, before_f, before_d)
+        shutil.rmtree(cwd, ignore_errors=True)
     out = (p.stdout or "") + "\n" + (p.stderr or "")
     if "Traceback (most recent call last)" in out:
         return pid, "FAIL", "Traceback при --help (rc=%d)" % p.returncode
@@ -73,8 +108,19 @@ def main(argv=None):
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
     rows = []
-    for d, m in _iter_manifests(args.root):
-        rows.append((d, *run_one(d, m, args.timeout)))
+    tmp_base = URN_DIR / "prog_smoke_tmp"
+    run_root = tmp_base / ("%d_%d" % (os.getpid(), int(time.time())))
+    run_root.mkdir(parents=True, exist_ok=True)
+    try:
+        for idx, (d, m) in enumerate(_iter_manifests(args.root)):
+            rows.append((d, *run_one(d, m, args.timeout, run_root, idx)))
+    finally:
+        shutil.rmtree(run_root, ignore_errors=True)
+        try:                                    # не оставлять пустую urn-папку (culture_check)
+            if tmp_base.is_dir() and not any(tmp_base.iterdir()):
+                tmp_base.rmdir()
+        except OSError:
+            pass
     if not rows:
         print("program_smoke: программ класса Р не найдено (%s)" % args.root)
         return 2

@@ -173,6 +173,21 @@ def build_sandbox():
     _write(SANDBOX / "bc_sp" / "spx_api_adapter.py", BC_ADAPTER_EXT)
     _write(SANDBOX / "bc_sp" / "README.md", "api docs\n")
     _write(SANDBOX / "other_api_adapter.py", 'PID = "spx"\nCMD = \'ext_cmd\'\n')
+    # class Ж: IDEM_TODO (нет idem_key/os.replace) и ok (есть оба)
+    _write(SANDBOX / "zh_todo" / "tool.json",
+           '{"id": "zh_todo", "class": "\u0416", "engine": "zh_todo.py"}\n')
+    _write(SANDBOX / "zh_todo" / "zh_todo.py", "pass\n")
+    _write(SANDBOX / "zh_todo" / "zh_todo_api.py", "def f():\n    return 1\n")
+    _write(SANDBOX / "zh_ok" / "tool.json",
+           '{"id": "zh_ok", "class": "\u0416", "engine": "zh_ok.py"}\n')
+    _write(SANDBOX / "zh_ok" / "zh_ok.py", "pass\n")
+    _write(SANDBOX / "zh_ok" / "zh_ok_api.py",
+           "import os\n\n\ndef idem_key(x):\n    return x\n\n\ndef save(p, d):\n"
+           "    os.replace(p + '.tmp', p)\n")
+    # битая §-ссылка для skills_check (песочница)
+    _write(SANDBOX / "skref" / "repo" / "SKILL_ref_test.md",
+           "name: ref_test\ndescription: test\n\n## 1. Intro\n"
+           "see §99 and SKILL_nope.md §7 and .clinerules §9.99 and placeholder §N and §X and SKILL_X.md §3\n")
     build_log_fixtures()
 
 
@@ -352,6 +367,21 @@ def cross_checkers():
     if "schema_parity" not in out_sp or "WARN: schema_parity" in out_sp:
         fail += 1
         print("  FAIL schema_parity external: не CRITICAL")
+    total += 2
+    _rc, out_zt = run_out(["-c", _bc_code("zh_todo")])
+    if "IDEM_TODO" not in out_zt:
+        fail += 1
+        print("  FAIL idem todo: нет WARN [IDEM_TODO]")
+    _rc, out_zo = run_out(["-c", _bc_code("zh_ok")])
+    if "IDEM_TODO" in out_zo or "[]" not in out_zo:
+        fail += 1
+        print("  FAIL idem ok: ложный IDEM_TODO")
+    total += 1
+    _rc, out_sk = run_out([C / "skills_check.py", str(SANDBOX / "skref")])
+    if ("broken §ref §99" not in out_sk or "SKILL_nope.md §7" not in out_sk
+            or ".clinerules §9.99" not in out_sk):
+        fail += 1
+        print("  FAIL skills §ref: битые ссылки не пойманы")
     return total, fail
 
 

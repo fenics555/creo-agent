@@ -126,7 +126,39 @@ for root in ROOTS:
 LINKRX = re.compile(r"[A-Za-zА-Яа-я0-9_\\/.<>\-]+SKILL_[A-Za-z0-9_\-]+\.md")
 HEADNUMRX = re.compile(r"^(?:==\s*(\d+)\.|#{1,3}\s*(\d+)\.)", re.M)
 OLDLOGRX = re.compile(r"D:\\AI\\log\\")
-REPO_CORE_PROG = [r"D:\AI\repo", r"D:\AI\repo\SKILLS", r"D:\AI\repo\CORE", r"D:\AI\repo\Prog", r"D:\AI\repo\IDE", r"D:\AI\repo\AUDIT", r"D:\AI\repo\LLM", r"D:\AI\repo\crash"]
+REPO_BASE = os.path.join(SANDBOX, "repo") if SANDBOX else r"D:\AI\repo"
+REPO_CORE_PROG = [REPO_BASE] + [os.path.join(REPO_BASE, d)
+                                for d in ("SKILLS", "CORE", "Prog", "IDE", "AUDIT", "LLM", "crash")]
+SEK_ALL = re.compile(
+    r"(?:([A-Za-zА-Яа-я0-9_\\/.\-]*SKILL_[A-Za-z0-9_\-]+\.md)|(\.clinerules))"
+    r"\s*§\s*([0-9A-Za-z]+(?:\.[0-9]+)?)"
+    r"|§\s*([0-9A-Za-z]+(?:\.[0-9]+)?)")
+_CL_SECTIONS = None
+
+
+def _section_nums(text):
+    return {str(int(a or b)) for a, b in HEADNUMRX.findall(text) if (a or b)}
+
+
+def _find_skill(base):
+    for b in [REPO_BASE] + REPO_CORE_PROG:
+        cand = os.path.join(b, base)
+        if os.path.exists(cand):
+            return cand
+    return ""
+
+
+def _clinerules_sections():
+    global _CL_SECTIONS
+    if _CL_SECTIONS is None:
+        root = SANDBOX if SANDBOX else r"D:\AI"
+        _CL_SECTIONS = set()
+        for cand in (os.path.join(root, ".clinerules"),
+                     os.path.join(root, "repo", ".clinerules")):
+            if os.path.isfile(cand):
+                _CL_SECTIONS = {n for n in re.findall(r"(?m)^\s*(\d+\.\d+)\.", read(cand))}
+                break
+    return _CL_SECTIONS
 for root in ROOTS:
     if not os.path.isdir(root):
         continue
@@ -150,6 +182,29 @@ for root in ROOTS:
             base = os.path.basename(full)
             if not any(os.path.exists(os.path.join(b, base)) for b in REPO_CORE_PROG):
                 notes.append("%s: broken ref %s" % (fn, link))
+        # 25.12.2026: резолв §-ссылок (локальные §N, префиксные SKILL_<имя> §N / .clinerules §N)
+        local_nums = _section_nums(t)
+        for m in SEK_ALL.finditer(t):
+            skill_pref, cl_rules, pnum, lnum = m.group(1), m.group(2), m.group(3), m.group(4)
+            if pnum is not None:
+                if not re.fullmatch(r"\d+(?:\.\d+)?", pnum):
+                    continue                                   # плейсхолдер §N / §X
+                if skill_pref:
+                    if "SKILL_X.md" in skill_pref or any(ch in skill_pref for ch in "<>"):
+                        continue                               # плейсхолдер SKILL_X.md
+                    if not re.fullmatch(r"\d+", pnum):
+                        continue
+                    tgt = _find_skill(os.path.basename(skill_pref.replace("/", "\\")))
+                    if not tgt:
+                        notes.append("%s: broken §ref %s §%s" % (fn, skill_pref, pnum))
+                    elif pnum not in _section_nums(read(tgt)):
+                        notes.append("%s: broken §ref %s §%s" % (fn, skill_pref, pnum))
+                elif cl_rules:
+                    if pnum not in _clinerules_sections():
+                        notes.append("%s: broken §ref .clinerules §%s" % (fn, pnum))
+            else:
+                if lnum and re.fullmatch(r"\d+", lnum) and local_nums and lnum not in local_nums:
+                    notes.append("%s: broken §ref §%s (нет раздела)" % (fn, lnum))
         nums = [int(a or b) for a, b in HEADNUMRX.findall(t) if (a or b)]
         for i in range(1, len(nums)):
             if nums[i] != nums[i - 1] + 1 and nums[i] != nums[i - 1]:

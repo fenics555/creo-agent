@@ -19,6 +19,7 @@ import datetime
 import os
 import subprocess
 import sys
+import time
 
 LOG_DIR = r"D:\AI\tmp\log\git_sync"
 REPOS = {
@@ -28,6 +29,7 @@ REPOS = {
 }
 CNW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="")
+MTIME_MIN_AGE = 20  # сек: свежие файлы (правка идёт прямо сейчас) не забираем в автосейв
 _LOG_ERRS = 0  # счётчик отказов записи журнала
 
 
@@ -53,15 +55,59 @@ def _git(cwd, args, timeout=180):
     return p.returncode, (p.stdout or "").strip(), (p.stderr or "").strip()
 
 
+def _status_items(root):
+    """Список (XY, отн. путь) из `git status --porcelain -uall` (включая новый файл)."""
+    rc, out, err = _git(root, ["status", "--porcelain", "-uall"])
+    if rc:
+        return None
+    items = []
+    for ln in out.splitlines():
+        if len(ln) < 4:
+            continue
+        body = ln[3:]
+        if "->" in body:
+            body = body.split("->", 1)[1]
+        body = body.strip().strip('"')
+        if body:
+            items.append((ln[:2], body))
+    return items
+
+
+def _add_mature(root, min_age=MTIME_MIN_AGE):
+    """`git add` только зрелых файлов (mtime старше min_age); удаления — всегда.
+
+    Фоновый автосейв не должен перехватывать незавершённые правки параллельных окон.
+    """
+    items = _status_items(root)
+    if items is None:
+        return 1
+    now = time.time()
+    paths = []
+    for _xy, rel in items:
+        p = os.path.join(root, rel)
+        if not os.path.exists(p):
+            paths.append(rel)                       # удаление/переименование — ставим всегда
+            continue
+        try:
+            if now - os.stat(p).st_mtime >= min_age:
+                paths.append(rel)
+        except OSError:
+            paths.append(rel)
+    if not paths:
+        return 0
+    rc, out, err = _git(root, ["add", "--"] + paths)
+    return rc
+
+
 def sync(name):
     root = REPOS.get(name)
     if not root or not os.path.isdir(os.path.join(root, ".git")):
         return 2, "репозитория нет: %s" % root
     logf = os.path.join(LOG_DIR, "git_sync_%s_%s.log"
                         % (name, datetime.date.today().strftime("%Y-%m-%d")))
-    rc, out, err = _git(root, ["add", "-A"])
+    rc = _add_mature(root)
     if rc:
-        _log(logf, "%s: git add упал rc=%s %s" % (name, rc, err[:300]))
+        _log(logf, "%s: git add (mature) упал rc=%s" % (name, rc))
         return rc, "add"
     rc, out, err = _git(root, ["diff", "--cached", "--quiet"])
     if rc == 0:
