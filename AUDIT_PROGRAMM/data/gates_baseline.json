@@ -1,7 +1,7 @@
 {
  "meta": {
-  "updated": "25.12.2026 19:58",
-  "reason": "dead-vars audit: ruff_f841 + ruff_arg001 gates (25.12.2026)"
+  "updated": "25.12.2026 20:34",
+  "reason": "dead-vars audit: vulture gate + F841/ARG001 -> hard + baseline canon to TOOLS (25.12.2026)"
  },
  "gates": {
   "ruff_f821": [],
@@ -11,20 +11,21 @@
   "self_test": [],
   "pkg_plm": [],
   "pkg_agent": [
-   "- WARN creo_pdf\\creo_pdf_env.py: tools\\Java\\bin — нет цели на диске",
+   "- WARN creo_pdf/creo_pdf_env.py: tools/Java/bin — нет цели на диске",
    "- WARN loop.py: SKILL_agent_protocol.md — SKILL не найден в repo",
    "- WARN passport_tools.py: SKILL_company_config.md — SKILL не найден в repo"
   ],
   "silent_home": [
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\_paths.py: [MINOR] [dev] except (AttributeError, ValueError, OSError) — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\bridge_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\culture_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\log_compliance.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\log_compliance.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\portable_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\program_smoke.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\program_smoke.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
-   "D:\\AI\\tools\\AUDIT_PROGRAMM\\check\\ruff_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise"
+   "AUDIT_PROGRAMM/check/_paths.py: [MINOR] [dev] except (AttributeError, ValueError, OSError) — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/bridge_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/culture_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/log_compliance.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/log_compliance.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/portable_check.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/program_smoke.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/program_smoke.py: [MINOR] [dev] except OSError — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/ruff_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise",
+   "AUDIT_PROGRAMM/check/vulture_check.py: [MINOR] [dev] except Exception — только pass/return без лога/raise"
   ],
   "ui_check": [],
   "ui_probe": [],
@@ -42,20 +43,8 @@
   "study_check": [],
   "test_loop_watch_stress": [],
   "test_rules_c1": [],
-  "ruff_f841": [
-   "cleanup\\dup_scan\\gui.py: F841 Local variable `pct` is assigned to but never used",
-   "scan\\creo_reverse_engineering\\src\\creo_mfg_extractor_v3.py: F841 Local variable `window` is assigned to but never used",
-   "scan\\creo_reverse_engineering\\src\\show_top_nodes.py: F841 Local variable `nodes` is assigned to but never used",
-   "scan\\creo_reverse_engineering\\src\\show_top_nodes_v2.py: F841 Local variable `nodes` is assigned to but never used"
-  ],
-  "ruff_arg001": [
-   "audit_bridge\\audit_bridge_api.py: ARG001 Unused function parameter: `api`",
-   "audit_bridge\\audit_bridge_api.py: ARG001 Unused function parameter: `cmd`",
-   "check\\io_map.py: ARG001 Unused function parameter: `tree`",
-   "check\\stop_button_check.py: ARG001 Unused function parameter: `req`",
-   "check\\stop_button_check.py: ARG001 Unused function parameter: `timeout`",
-   "index\\navigator\\navigator.py: ARG001 Unused function parameter: `conn`",
-   "index\\skills_index\\skills_index.py: ARG001 Unused function parameter: `a`"
-  ]
+  "ruff_f841": [],
+  "ruff_arg001": [],
+  "vulture": []
  }
 }

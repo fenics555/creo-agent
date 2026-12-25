@@ -42,9 +42,7 @@ class CreoMfgExtractor:
             print(f"    [+] FOUND at 0x{idx:X}")
             
             # Define context window around the key
-            start = max(0, idx - 40)
             end = min(len(self.data), idx + len(key_bytes) + 80)
-            window = self.data[start:end]
             
             # 1. Look for a null-terminated string following the key
             after_key = self.data[idx + len(key_bytes): end]

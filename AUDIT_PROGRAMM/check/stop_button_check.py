@@ -88,7 +88,7 @@ class FakeResp:
             yield (json.dumps({"message": {"content": "токен%d " % i}, "done": False}) + "\n").encode("utf-8")
 
 
-def _fake_urlopen(req, timeout=None):
+def _fake_urlopen(*_args, **_kwargs):
     return FakeResp()
 
 

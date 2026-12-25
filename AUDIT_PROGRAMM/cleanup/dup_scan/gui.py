@@ -209,7 +209,7 @@ class App:
             self.tree.insert("", "end", values=(U.ICON_WARN, round(g["size"] / 1048576, 2),
                                                 g["keep"][0], len(g["extra"]), where),
                              tags=("warn",))
-        pct = self.set_summary(total_files, len(res["groups"]), extra_files,
+        self.set_summary(total_files, len(res["groups"]), extra_files,
                                label="групп: %d, лишнего %.2f ГБ, файлов: %d"
                                      % (len(res["groups"]), res["waste"] / 1073741824.0,
                                         res["files"]))

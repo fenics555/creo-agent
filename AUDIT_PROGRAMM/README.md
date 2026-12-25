@@ -20,7 +20,7 @@
 
 | Файл | Назначение | Запуск |
 |---|---|---|
-| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), baseline `data\gates_baseline.json` (line-agnostic: `path.py:123:` нормализуется до `path.py:`), строгий FORBIDDEN (`F821`/invalid-syntax/`E902`/`SyntaxError`/`FAIL`/`❌` — baseline отказывается прятать FAIL; при записи в baseline остаются только живые ключи `GATES`, мёртвые чистятся; гейт `z_guard` `--fast` вместо прежнего `dead_settings`), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
+| run_all_gates.py | единый оркестратор гейтов: `--fast`/`--full`/`--program`, `--diff` (только гейты под изменённые файлы через `git status`/`git diff`; `--diff-paths <file>` — изолированный список для тестов), baseline `data\gates_baseline.json` (line-agnostic: `path.py:123:` нормализуется до `path.py:`; пути находок канонизируются относительно `TOOLS_DIR`, поэтому baseline не зависит от папки запуска), строгий FORBIDDEN (`F821`/invalid-syntax/`E902`/`SyntaxError`/`FAIL`/`❌` — baseline отказывается прятать FAIL; при записи в baseline остаются только живые ключи `GATES`, мёртвые чистятся; гейт `z_guard` `--fast` вместо прежнего `dead_settings`), `--update-baseline --reason`, `--matrix` | `python run_all_gates.py --fast` · `python run_all_gates.py --diff` |
 | audit_settings.py | честный аудит настроек: AST-чтение/выброс/неиспользованная переменная + двусторонняя сверка `REGISTRY ↔ config.json` (нет в файле / вне реестра); `only_dead` — режим для обёртки; селекторы сужены до алиасов `settings` и импортов из settings (AST) + ленивый хелпер `_settings()` | `python audit_settings.py` |
 | audit_tools.py | аудит инструментов реестра | `python audit_tools.py` |
 | bridge_check.py | release-гейт «Закон Четырёх Мостов» (№7) + **Закон Писаря** (AST: `_rotate_out`/`_purge_stale_in`, `keep_out=200`/`max_age=600` при `api\in|out` или `self.din/dout` — AnnAssign тоже); http/команды из `tool.json` через subprocess (маркер `@@SCHEMA@@`); argparse (RC2 по контракту); пути UNC/POSIX; инварианты: `version.json.version == ?v=V<N>` в `*.html`, class Ж — `WARN: [IDEM_TODO]` (AST `idem_key`+`os.replace`); **в pre-push** | `python bridge_check.py` |
@@ -32,7 +32,8 @@
 | js_balance.py | лёгкая проверка JS без node: `balance()` (None/строка) + `balance_detail()` (depth, errs); без глобального `OUT` | `python js_balance.py` |
 | portable_check.py | автопроверка переносимости инструмента | `python portable_check.py` |
 | program_smoke.py | smoke всех программ класса Р: `python <engine> --help` (timeout 10 с, RC 0/1/2 без Traceback; `.bat` пропускаются); уборка только лог-артефактов (`*/log/run_*.txt`/`*.log` и пустые каталоги их родителей); гейт `program_smoke` в `--full` | `python program_smoke.py [--root DIR] [--timeout 10]` |
-| ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup) | `python ruff_check.py [путь]` |
+| ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup); ruff запускается с `cwd=TOOLS`, пути находок всегда `AUDIT_PROGRAMM\...` (не зависят от папки запуска) | `python ruff_check.py [путь]` |
+| vulture_check.py | обёртка `vulture` (мёртвые переменные/импорты/атрибуты, `--min-confidence 80`, exclude backup/work/TEST); graceful skip (RC 0), если модуль не установлен; гейт `vulture` в `--full` (legacy) | `python vulture_check.py [путь]` |
 | silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR; инвариант `[WARN] [PYTHONW_IO]` — `sys.stderr/stdout.write` в `*_gui/*_http/*_api` без guard (advisory, baseline не меняет) | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat); гейт `z_guard` в `--fast` (заменил `dead_settings` в матрице) | `python z_guard_check.py [путь]` |
 | self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2); timeout на прогоны, без рекурсии gates_fast→self_test; тест согласованности ключей карт `GATES`/`CANARIES`/`GATE_AREAS` | `python self_test_audit_programm.py` |
@@ -52,6 +53,7 @@
 | wiz_check_live.py | живая приёмка экрана проверок | `python wiz_check_live.py` |
 
 **Автономные оффлайн-пробы (гейты `--full`, `kind=hard`):** `audit_tools`, `design_check`, `io_map`, `smoke_rules_logic`, `stop_button_check`, `study_check`, `test_loop_watch_stress`, `test_rules_c1` — подключаются в `run_all_gates.py --full`, не влияют на время `--fast`.
+**Линтеры `--full` (legacy):** `vulture` (`vulture_check.py`) — мёртвый код; `ruff_arg001` (`kind=hard` с 25.12.2026) — неиспользуемые аргументы.
 **Ручные пробы (живой сервер/БД, НЕ в авто-гейтах):** `wiz_check_live.py`, `probe8767.py`, `probe_live_c1.py`, `run_rules_vitrine_c1.py`, `smoke_plm_nav.py` — требуют работающего сервера/локальной модели/БД, запускаются вручную.
 
 ## scan\ — сканеры инженерных данных/сервисов
@@ -111,8 +113,9 @@
 |---|---|
 | ImportError / нет атрибута в from X import Y | pkg_plm, pkg_agent, smoke_plm (п.9) |
 | Синтаксис / F821 / FAIL / ❌ (strict forbidden) | ruff_f821 (strict forbidden; baseline не прячет FAIL) |
-| F401/F841/F811 (гигиена) | ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (legacy) |
-| ARG001 (неиспользуемые аргументы, вне адаптеров/**kw) | ruff_arg001 (--full, legacy) |
+| F401/F841/F811 (гигиена) | ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (hard с 25.12.2026) |
+| ARG001 (неиспользуемые аргументы, вне адаптеров/**kw) | ruff_arg001 (--full, hard с 25.12.2026) |
+| Мёртвый код (неиспользуемые переменные/импорты) — vulture | vulture (--full, legacy) |
 | Dead store / застрявшая old_*/new_* | ast_code_map --dead-vars --strict (advisory, вне гейтов) |
 | Живые ссылки на узлы дома (live-refs) | pkg_plm, pkg_agent, self_test |
 | Единство версии релиза и кэша витрины (version.json == ?v=V<N>) | bridge_check, ui_check |

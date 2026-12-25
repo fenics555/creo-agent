@@ -352,7 +352,7 @@ def _path_of(c, name):
     return None
 
 
-def pdf_for(path_or_name, conn=None):
+def pdf_for(path_or_name, _conn=None):
     """PDF модели/чертежа: сначала рядом («имя.pdf»), потом по таблице `pairs` (модель -> pdf).
 
     ВНИМАНИЕ (живая находка 02.10.2026, аудит): `conn` — это соединение с ИНДЕКСОМ моделей

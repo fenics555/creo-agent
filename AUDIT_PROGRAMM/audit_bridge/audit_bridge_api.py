@@ -217,7 +217,7 @@ def run_gates(mode, timeout):
             'stderr': (proc.stderr or '').strip()}
 
 
-def h_status(cmd, api):
+def h_status(_cmd, api):
     s = settings()
     chans = resolve_channels()
     trend = read_trend()
@@ -239,7 +239,7 @@ def h_status(cmd, api):
     return res
 
 
-def h_gates(cmd, api):
+def h_gates(cmd, _api):
     mode = str(cmd.get('mode') or settings().get('gate_mode') or 'fast')
     if mode not in ('fast', 'full', 'diff'):
         raise CommandError('--mode должен быть fast|full|diff', 'bad_request')
@@ -249,7 +249,7 @@ def h_gates(cmd, api):
     return res
 
 
-def h_bridges_health(cmd, api):
+def h_bridges_health(cmd, _api):
     timeout = float(cmd.get('timeout') or settings().get('timeout_sec') or 3)
     timeout = min(timeout, 3.0)
     rows = []
@@ -277,7 +277,7 @@ def h_bridges_health(cmd, api):
     return res
 
 
-def h_diff(cmd, api):
+def h_diff(_cmd, _api):
     timeout = int(settings().get('gate_timeout_sec') or 120)
     res = run_gates('diff', timeout)
     res['ok'] = res.get('rc') == 0

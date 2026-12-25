@@ -4,7 +4,7 @@ r"""run_all_gates.py — единый оркестратор гейтов дом
 
 Режимы:
   --fast                 : быстрые гейты (умолчание)
-  --full                 : fast + smoke/тесты (нужен PLM_SANDBOX=1 для smoke)
+  --full                 : fast + smoke/тесты/vulture (нужен PLM_SANDBOX=1 для smoke)
   --program <id>         : фильтр: глобальные гейты + гейты этой программы
   --update-baseline --reason "..." : записать легаси-фон (запрещено при F821/CRITICAL)
   --matrix               : перегенерировать матрицу «класс дефекта × гейт» в README
@@ -35,6 +35,7 @@ README = AUDIT / "README.md"
 PY = sys.executable
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 TOOLS = AGENT_DIR.parent
+_TOOLS_FWD = str(TOOLS).replace("\\", "/").rstrip("/").lower() + "/"
 TIMES = {}
 
 CHECK = str(CHECK_DIR)
@@ -45,16 +46,20 @@ RUFF = str(CHECK_DIR / "ruff_check.py")
 GATES = [
     {"id": "ruff_f821", "argv": [RUFF, str(AUDIT)], "fast": True, "full": True,
      "programs": None, "kind": "forbidden_only", "timeout": 300},
-    # F841: мёртвые локальные (ruff). legacy до зачистки исторических находок:
-    # baseline помнит старые, любой НОВЫЙ F841 = FAIL. Скрэтч/тесты/заглушки вне зоны.
+    # F841: мёртвые локальные (ruff). hard с 25.12.2026: 4 исторические находки
+    # зачищены, baseline = []. Скрэтч/тесты/заглушки вне зоны.
     {"id": "ruff_f841", "argv": [RUFF, str(AUDIT), "--select", "F841",
                                  "--exclude", "_disabled", "--exclude", "backup",
                                  "--exclude", "__pycache__", "--exclude", "work",
                                  "--exclude", "TEST", "--exclude", "tests",
                                  "--exclude", "test_*.py"],
-     "fast": True, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+     "fast": True, "full": True, "programs": None, "kind": "hard", "timeout": 300},
     # ARG001: неиспользуемые аргументы. Только полный прогон; адаптеры/**kwargs отсечены ruff.toml.
+    # hard с 25.12.2026: 7 исторических находок зачищены (переименование в _arg), baseline = [].
     {"id": "ruff_arg001", "argv": [RUFF, str(AUDIT), "--select", "ARG001"],
+     "fast": False, "full": True, "programs": None, "kind": "hard", "timeout": 300},
+    # vulture: мёртвый код (unused var/import/attr). --full; graceful skip без модуля.
+    {"id": "vulture", "argv": [str(CHECK_DIR / "vulture_check.py")],
      "fast": False, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
     {"id": "bridge_check", "argv": [str(CHECK_DIR / "bridge_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
@@ -110,6 +115,7 @@ GATE_AREAS = {
     "ruff_f821": {"audit"},
     "ruff_f841": {"audit"},
     "ruff_arg001": {"audit"},
+    "vulture": {"audit"},
     "bridge_check": {"audit", "agent", "plm", "tools"},
     "culture_check": {"audit", "repo", "tools"},
     "log_compliance": {"audit", "agent", "plm", "tools"},
@@ -140,6 +146,7 @@ CANARIES = {
     "ruff_f821": ("AUDIT_PROGRAMM/check/ruff_check.py", "ruff.toml"),
     "ruff_f841": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
     "ruff_arg001": ("AUDIT_PROGRAMM/ruff/ruff.toml", "ARG001"),
+    "vulture": ("AUDIT_PROGRAMM/check/vulture_check.py", "vulture"),
     "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
     "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
     "log_compliance": ("AUDIT_PROGRAMM/check/log_compliance.py", "install_hooks"),
@@ -169,8 +176,9 @@ CANARIES = {
 DEFFECTS = {
     "ImportError / нет атрибута в from X import Y": ("pkg_plm, pkg_agent, smoke_plm (п.9)"),
     "Синтаксис / F821 / FAIL / ❌ (strict forbidden)": ("ruff_f821 (strict forbidden; baseline не прячет FAIL)"),
-    "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (legacy)"),
-    "ARG001 (неиспользуемые аргументы, вне адаптеров/**kw)": ("ruff_arg001 (--full, legacy)"),
+    "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (hard с 25.12.2026)"),
+    "ARG001 (неиспользуемые аргументы, вне адаптеров/**kw)": ("ruff_arg001 (--full, hard с 25.12.2026)"),
+    "Мёртвый код (неиспользуемые переменные/импорты) — vulture": ("vulture (--full, legacy)"),
     "Dead store / застрявшая old_*/new_*": ("ast_code_map --dead-vars --strict (advisory, вне гейтов)"),
     "Живые ссылки на узлы дома (live-refs)": ("pkg_plm, pkg_agent, self_test"),
     "Единство версии релиза и кэша витрины (version.json == ?v=V<N>)": ("bridge_check, ui_check"),
@@ -201,9 +209,20 @@ FINDING_RE = re.compile(r"(\.py:\d+|^\s*❌|^FAIL |^NEW: )")
 _NORM_RX = re.compile(r"(\.py):\d+(?::\d+)?:")
 
 
+def _canon_path(s: str) -> str:
+    """Путь находки -> канон относительно TOOLS_DIR (не зависит от cwd запуска)."""
+    s = s.replace("\\", "/")
+    low = s.lower()
+    if low.startswith(_TOOLS_FWD):
+        s = s[len(_TOOLS_FWD):]
+    elif low.startswith("tools/"):
+        s = s[len("tools/"):]
+    return s
+
+
 def _norm_finding(s: str) -> str:
     """Ключ находки без номера строки: path.py:123: -> path.py: (line-agnostic baseline)."""
-    return _NORM_RX.sub(r"\1:", s)
+    return _NORM_RX.sub(r"\1:", _canon_path(s))
 
 
 def _now() -> str:

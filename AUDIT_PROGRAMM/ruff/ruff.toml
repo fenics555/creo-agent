@@ -6,7 +6,9 @@ line-length = 200
 exclude = ["backup", "_trash_*", "data/backup", "tests/fixtures", ".pytest_cache", "__pycache__"]
 
 [lint]
-select = ["F", "E722", "W605", "B", "BLE", "S"]
+# F601/B018 уже входят в F/B; выписаны явно как «стабильные без шума» (проба 25.12.2026: 0 находок).
+# RET/SIM не включены: проба дала 154 находки (SIM105 55, SIM115 37, SIM108 20...) — сначала зачистка.
+select = ["F", "F601", "E722", "W605", "B", "B018", "BLE", "S"]
 ignore = ["E501", "E402", "E701", "E702", "S101", "S603", "S607"]
 
 [lint.flake8-unused-arguments]

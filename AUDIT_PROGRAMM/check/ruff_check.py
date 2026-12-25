@@ -23,6 +23,7 @@ except Exception:                                # noqa: BLE001, S110
     pass
 
 AUDIT_DIR = CHECK_DIR.parent
+TOOLS_DIR = AUDIT_DIR.parent          # cwd ruff: пути находок стабильны (TOOLS-относительные)
 RUFF_DIR = AUDIT_DIR / "ruff"
 RUFF_EXE = RUFF_DIR / "ruff.exe"
 RUFF_CFG = RUFF_DIR / "ruff.toml"
@@ -57,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     cmd.append(str(target))
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=120)
+                              encoding="utf-8", errors="replace", timeout=120,
+                              cwd=str(TOOLS_DIR))
     except FileNotFoundError:
         print(f"не удалось запустить {RUFF_EXE}", file=sys.stderr)
         return 2

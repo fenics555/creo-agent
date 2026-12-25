@@ -9,7 +9,6 @@ def show_top_nodes():
         return
     with open(JSON_PATH, 'r', encoding='utf-8') as f:
         data = json.load(f)
-    nodes = data.get('nodes', {})
     edges = data.get('edges', [])
 
     out_degree = {}

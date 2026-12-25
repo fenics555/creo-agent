@@ -45,7 +45,7 @@ def norm_file(path_txt):
     return t
 
 
-def line_of(tree, node):
+def line_of(_tree, node):
     try:
         return node.lineno
     except Exception:

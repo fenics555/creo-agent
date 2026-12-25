@@ -290,7 +290,7 @@ def cmd_search(a):
     return 0
 
 
-def cmd_status(a):
+def cmd_status(_a):
     if not DB.exists():
         print("индекса нет"); return 2
     c = ro(DB)
