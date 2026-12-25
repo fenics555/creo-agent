@@ -133,19 +133,33 @@ def _piscar_issues(d):
 _GENERIC_CMDS = {"status", "ping", "schema", "health"}
 
 
+_ADAPTER_CACHE = {}
+
+
+def _adapter_texts(root):
+    key = str(root)
+    if key not in _ADAPTER_CACHE:
+        items = []
+        for p in root.rglob("*_api_adapter.py"):
+            if "__pycache__" in p.parts:
+                continue
+            if any(str(x).lower().startswith("backup") for x in p.parts):
+                continue
+            try:
+                items.append((p, p.read_text(encoding="utf-8", errors="replace")))
+            except OSError:
+                continue
+        _ADAPTER_CACHE[key] = items
+    return _ADAPTER_CACHE[key]
+
+
 def _cross_program_adapter(d, cmd, own_adapter, pid):
     """Команду зовёт адаптер ДРУГОЙ программы, знающий этот pid (внешняя зависимость)."""
-    root = d.parent
-    for p in root.rglob("*_api_adapter.py"):
-        if "__pycache__" in p.parts or p == own_adapter:
+    lowpid = pid.lower()
+    for p, txt in _adapter_texts(d.parent):
+        if p == own_adapter:
             continue
-        if any(str(x).lower().startswith("backup") for x in p.parts):
-            continue
-        try:
-            txt = p.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        if pid.lower() not in txt.lower():          # адаптер не про эту программу
+        if lowpid not in txt.lower():               # адаптер не про эту программу
             continue
         if ("'%s'" % cmd) in txt or ('"%s"' % cmd) in txt:
             return p.name
