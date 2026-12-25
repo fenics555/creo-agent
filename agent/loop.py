@@ -33,6 +33,7 @@ def _clean(txt):
 
 # === transport via engine.chat_loop ===
 LIVE_TOK = {}
+_CHAIN_ERRS = 0                      # счётчик потерянных записей цепи в chains.jsonl
 LIVE_THINK = CL.LIVE_THINK
 
 
@@ -711,9 +712,15 @@ def ask(q, client, image=None, on_step=None, mode=None):
     with open(core.DATA_DIR / "chains.jsonl", "a", encoding="utf-8") as _f:
       _f.write(json.dumps({"ts": datetime.datetime.now().isoformat(), "client": client,
                  "q": q[:300], "tools": _tools_chain, "ok": bool(_ok)},
-                ensure_ascii=False) + "\n")
-  except Exception:
-    pass
+                 ensure_ascii=False) + "\n")
+  except Exception as exc:               # теряется запись цепи инструментов в chains.jsonl -> core.log, однократно
+    global _CHAIN_ERRS
+    _CHAIN_ERRS += 1
+    if _CHAIN_ERRS == 1:
+      try:
+        log("ERROR chains.jsonl: запись цепи потеряна: %s" % exc)
+      except Exception:  # noqa: BLE001
+        pass
   if int(settings.get("log_mode") or 1) >= 1:
     r.setdefault("log", []).append("⏱ %dмс · 🔢 %d ток (промт %d + ответ %d) · шагов: %d" % (int((time.time() - _ta) * 1000), LAST_META["p"] + LAST_META["r"], LAST_META["p"], LAST_META["r"], r.get("steps", 1)))
   if LAST_META.get("cut"):

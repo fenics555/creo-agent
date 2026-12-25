@@ -61,6 +61,7 @@ _RUN = contextvars.ContextVar("home_log_run_id", default="")
 _Q = queue.Queue(maxsize=5000)
 _LOCK = threading.Lock()
 _STARTED = False
+_WRITE_ERRS = 0                      # счётчик сбоев записи журнала (он не может писать о себе)
 _SECRET_KEY = re.compile(r"(token|api[_-]?key|password|passwd|secret|kilo[_-]?auth|authorization|bearer)", re.I)
 _SECRET_VAL = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.I)
 _KV_SECRET = re.compile(
@@ -210,8 +211,14 @@ def _write(obj):
             with open(p, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
                 f.flush()
-    except Exception:
-        pass
+    except Exception as exc:          # журнал о самом себе -> stderr, однократно
+        global _WRITE_ERRS
+        _WRITE_ERRS += 1
+        if _WRITE_ERRS == 1 and sys.stderr:
+            try:
+                sys.stderr.write("home_log ERROR journal_write: %s\n" % exc)
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def _worker():

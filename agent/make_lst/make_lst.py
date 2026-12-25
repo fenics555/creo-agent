@@ -169,6 +169,7 @@ def make_logger(log_dir=LOG_DIR):
     except Exception:
         path = None
     lines = []
+    errs = 0                         # счётчик сбоев записи журнала в файл
 
     def log(s):
         print(s)
@@ -177,8 +178,14 @@ def make_logger(log_dir=LOG_DIR):
             try:
                 with open(path, "a", encoding="utf-8") as f:
                     f.write(s + "\n")
-            except Exception:
-                pass
+            except Exception as exc:     # журнал о самом себе -> stderr, однократно
+                nonlocal errs
+                errs += 1
+                if errs == 1 and sys.stderr:
+                    try:
+                        sys.stderr.write("make_lst ERROR journal_write: %s\n" % exc)
+                    except Exception:  # noqa: BLE001
+                        pass
     return log, path
 
 
