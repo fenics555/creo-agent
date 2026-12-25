@@ -19,18 +19,14 @@
 
 Пример: config_audit\\gui.py, dup_scan\\gui.py (волна 1); остальные — по очереди.
 """
-import io
 import json
-import os
 import queue
-import sys
 import threading
-import time
 import traceback
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import ttk
 
 # --- ДИЗАЙН-КОНСТАНТЫ (меняем тут, а не в каждом окне) ------------------------
 DATA_DIR = Path(__file__).resolve().parent / "data"

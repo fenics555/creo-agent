@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 """routes_diag.py — HTTP-мост единого журнала и сводного отчёта диагностики."""
-import json
-import urllib.parse
 
 from web import auth
 

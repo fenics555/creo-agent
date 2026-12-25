@@ -1,21 +1,21 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 harvest_gui_panels.py - Mixin for harvest_gui.py
 Contains UI panels (info, log, badge) and handlers.
 """
 import tkinter as tk
 from tkinter import ttk, messagebox
-import json, os, subprocess, sys, time, ctypes
+import json, os
 
 class AppPanelsMixin:
     def _set_status(self, text, style):
-        from harvest_gui import BG, CARD, BORDER, RUN_BG, RUN_BD, OK_BG, OK_BD, ERR_BG, ERR_BD
+        from harvest_gui import CARD, BORDER, RUN_BG, RUN_BD, OK_BG, OK_BD, ERR_BG, ERR_BD
         colors = {'run': (RUN_BG, RUN_BD), 'ok': (OK_BG, OK_BD), 'err': (ERR_BG, ERR_BD), 'idle': (CARD, BORDER)}
         bg, bd = colors.get(style, (CARD, BORDER))
         self.status.configure(text=text, bg=bg, highlightbackground=bd)
 
     def _build_info_panel(self):
-        from harvest_gui import BG, CARD, BORDER, TXT
+        from harvest_gui import BG, CARD
         # Status bar
         self.status = tk.Label(self.root, text='ready', bg=CARD, relief='flat', bd=1)
         self.status.pack(fill='x', padx=5, pady=2)
@@ -59,7 +59,7 @@ class AppPanelsMixin:
             self._set_status(f'Stop error: {e}', 'err')
 
     def _refresh_loop(self):
-        from harvest_gui import LOCK, REPORT, LOGF, lock_alive
+        from harvest_gui import REPORT, LOGF, lock_alive
         pid = lock_alive()
         if pid:
             if self.status.cget('text').startswith(('ready', 'stopped', 'STOP')):

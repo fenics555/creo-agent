@@ -50,9 +50,6 @@ def db_state(verbose=0):
             os.path.basename(PRT._where_db())))
   except Exception as e:
     plm_note = "ПЛМ (ПЛМ-READER): не прочитан (%s)" % e
-  links_n = 0
-  names_n = 0
-  roots_n = 0
   roots_list = []
   hist_n = (_q(c, "SELECT COUNT(*) FROM history") or [(0,)])[0][0]
   fb_n = (_q(c, "SELECT COUNT(*) FROM feedback") or [(0,)])[0][0]
@@ -71,7 +68,6 @@ def db_state(verbose=0):
   stale = bool(files_ts) and (datetime.datetime.now() - datetime.datetime.fromtimestamp(files_ts)).days > 3
   v_files = "пусто, наполни сканом" if not files_n else ("устарело, обнови скан" if stale else "актуально")
   v_chunks = "пусто, переиндексируй" if not chunks_n else "актуально"
-  v_links = "пересбор не нужен — связи ведёт ПЛМ-READER"
   v_trails = "пусто, никто не работал" if not jlines else "актуально"
   out = ["🗄 СОСТОЯНИЕ БАЗ ДАННЫХ (полное):"]
   out.append("1. Файловый индекс: %d строк; скан %s → %s" % (files_n, _fmt_ts(files_ts), v_files))

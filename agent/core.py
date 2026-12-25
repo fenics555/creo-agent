@@ -4,7 +4,7 @@ r"""
 Только инфраструктура: пути, лог, трейс, алерты, Ollama, sqlite, текст.
 Никакой бизнес-логики.
 """
-import json, re, html as H, sqlite3, socket, sys, datetime, urllib.request
+import json, re, html as H, socket, sys, datetime, urllib.request
 from pathlib import Path
 from storage import db as _storage_db
 

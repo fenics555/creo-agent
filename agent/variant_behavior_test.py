@@ -88,7 +88,6 @@ def main():
         left = run_dc(os.path.join(base, name), name)
         s = rv.score(t)
         total = sum(rv.WEIGHTS[k] * s[k] for k in s)
-        flags = "".join("X" if ("R%d" % (j + 1)) in " ".join(cov) else "-" for j in range(5))
         # mark covered rules R1..R5
         mark = "".join("X" if any(k.startswith("R%d" % (j + 1)) for k in cov) else "-" for j in range(5))
         rows.append((left, total, name, mark))

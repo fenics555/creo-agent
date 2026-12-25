@@ -122,7 +122,6 @@ def run_plan(plan, approve=False, dry_run=False, on_log=None):
     RC: 0 — выполнено (или проба) · 1 — часть шагов не вышла · 2 — нет CREOSON/битый
         план · 3 — нет согласия · 4 — щит: активна не та модель.
     """
-    log = on_log or (lambda s: None)
 
     # 1. СТОП первым — до всего.
     if STOP["flag"]:

@@ -4,12 +4,11 @@ r"""
 Векторный поиск по БЗ, чтение файлов, сохранение скиллов.
 """
 import os
-import users as _us
 
 import threading
 from pathlib import Path
 import core
-from core import log, REPO
+from core import REPO
 import settings
 
 try:

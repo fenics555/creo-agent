@@ -2,7 +2,7 @@
 """Индексатор репозитория: чанчит текстовые файлы, считает эмбеддинги, пишет в chunks.
 Запуск: cd D:\\AI\\tools\\agent && python data\\tmp\\index_repo.py
 Лог пишется в data\\tmp\\index_repo.log."""
-import sys, os, json, time
+import sys, os, time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))

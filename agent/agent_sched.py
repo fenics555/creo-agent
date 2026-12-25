@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
 """АГЕНТ — sched.py: ночной планировщик и сторож сервисов."""
 import sys, subprocess, time, datetime
-import core
-from core import log, trace
+from core import log
 import settings
 import scanner
 

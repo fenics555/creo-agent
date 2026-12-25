@@ -12,7 +12,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
 
 from core import log
-from engine.registry import REGISTRY, ToolSpec
+from engine.registry import REGISTRY
 
 CANCEL = {}
 

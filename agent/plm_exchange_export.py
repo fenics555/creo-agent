@@ -10,9 +10,7 @@ CLI: python -m plm_exchange_export --model <MODEL> --format <FMT> [--out <DIR>]
 import argparse
 import hashlib
 import json
-import os
 import sys
-import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """home_log.py — единый многослойный журнал дома (SYS/BRIDGE/PLM/LLM).
 
 JSONL: D:/AI/tmp/log/home/YYYY-MM-DD.jsonl. Очередь + фоновый writer, маскировка секретов,

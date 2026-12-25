@@ -7,8 +7,6 @@ import os, socket, threading
 import core
 from core import log
 import settings
-import pdf_tools
-import loop
 import agent_sched
 from http_handlers import Hd
 

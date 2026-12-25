@@ -7,7 +7,6 @@ imported by `tools_registry` through a back-reference from blocks.
 """
 
 import importlib
-import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 

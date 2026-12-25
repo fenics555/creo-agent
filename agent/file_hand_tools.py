@@ -1,9 +1,6 @@
 # file_hand_tools.py — руки дома: список, запись, правка файлов с согласованием и предохранителем
 # -*- coding: utf-8 -*-
 import os, shutil, subprocess, datetime, sys, fnmatch
-from pathlib import Path
-import core
-from core import log, REPO, BASE
 
 AG = os.path.dirname(os.path.abspath(__file__))
 ALLOW = (r"D:\\AI\\repo", AG)
@@ -97,10 +94,6 @@ TOOLS = [
 # file_hand_tools.py — руки дома: список, запись, правка файлов с согласованием и предохранителем
 # -*- coding: utf-8 -*-
 import os, shutil, subprocess, datetime, sys, fnmatch
-from pathlib import Path
-import core
-from core import log, REPO, BASE
-
 AG = os.path.dirname(os.path.abspath(__file__))
 ALLOW = (r"D:\AI\repo", AG)
 DENY_FILES = ("users.py", "users.json", "agent.pid")

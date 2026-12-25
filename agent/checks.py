@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 r"""checks.py — КАРКАС ПРОВЕРОК И ЕДИНЫЙ ПРОГОН (волна 5, этап 3 плана).
 
 ЗАЧЕМ: проверки дома разбросаны по программам (`hol_check`, `config_audit`, `cmnm_scan`,
@@ -22,7 +22,6 @@ import ast
 import io
 import re
 import shutil
-import subprocess
 import sys
 import time
 import traceback
@@ -320,7 +319,6 @@ def _run_design():
     README-кнопка, поток, LabelFrame в пробелах, Consolas 9, show="headings", настройки
     файлом, запреты (путь Creo в коде окна, лог мимо каркаса). Учитывает ЗАКОН КАРКАСА:
     окно волны 1 выполняет признаки через `ui_common`, а не дословно в своём файле."""
-    import io as _io
     import subprocess as _sp
     probe = AGENT / "dev" / "design_check.py"
     if not probe.is_file():
@@ -427,7 +425,6 @@ def _run_window_launch():
     пачками в общем прогоне).
 
     Порог `error`: окно, которое человек не может открыть, для человека не существует."""
-    import glob as _gb
     # ПРАВКА 04.10.2026: сегмента «tools» в списке пропуска быть НЕ должно — он есть в пути
     # КАЖДОГО файла (`D:\AI\tools\agent\…`), и проверка молча отбрасывала всё, рапортуя «окон 0».
     skip = ("backup", "_legacy", "_disabled", "__pycache__")

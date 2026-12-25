@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """QA regression runner for CREO-AGENT. Stdlib only."""
-import urllib.request, json, re, time, os, datetime, subprocess, sys, socket
+import urllib.request, json, re, os, datetime, subprocess, sys, socket
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Python\SKILL_python_hidden_run.md §3
 
 # П0.6: база — ENV QA_BASE (изолированные пробы) → настройка программы `agent_url`.

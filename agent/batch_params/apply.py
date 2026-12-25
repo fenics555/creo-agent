@@ -178,7 +178,6 @@ def apply_plan(plan, approve=False, copy_only=True, dry_run=False, on_log=None):
                 % why, "planned": len(steps), "stack_ready": False}
 
     results = []
-    seen = set()
     for i, s in enumerate(steps):
         if STOP["flag"]:
             log("СТОП на шаге %d из %d" % (i, len(steps)))

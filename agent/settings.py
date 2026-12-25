@@ -1,13 +1,10 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 r"""
 ТРАНСФОРМЕР — НАСТРОЙКИ (settings.py)
 Единственный хозяин config.json. Только ресурсы, ноль поведения.
 Версия Агента — единый машиночитаемый источник: константа AGENT_VERSION ниже.
 """
-import json
-import os
 import threading
-import time
 
 from core import log, CONFIG_FILE, DATA_DIR
 from storage import kv_json

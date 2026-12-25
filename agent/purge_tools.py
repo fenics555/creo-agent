@@ -10,9 +10,6 @@
 import subprocess
 import sys
 import json
-import os
-from pathlib import Path
-from core import log
 
 def purge_preview(root, keep):
   """Returns a JSON plan of what will be purged."""

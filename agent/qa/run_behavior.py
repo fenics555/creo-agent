@@ -1,5 +1,5 @@
-﻿# -*- coding: utf-8 -*-
-import sys, os
+# -*- coding: utf-8 -*-
+import sys
 sys.path.append(r"D:\AI\tools\agent")
 sys.path.append(r"D:\AI\tools")
 import behavior_tools as bt

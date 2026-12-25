@@ -28,7 +28,7 @@ except Exception:                                # noqa: BLE001, S110
     pass
 
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-SKIP = ("__pycache__", "_legacy", "_disabled", "_trash", "node_modules", ".venv")
+SKIP = ("__pycache__", "_legacy", "_disabled", "_trash", "node_modules", ".venv", "archive")
 
 
 def _iter_manifests(root):

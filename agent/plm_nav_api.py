@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """plm_nav_api.py — READ-ONLY API нового PLM-пульта (/plm/) поверх ЛОКАЛЬНОЙ базы.
 
 Только локальная база `plm_reader\\db\\plm_reader.db`; боевая шара Z:\\ не адресуется.
@@ -959,7 +959,7 @@ def scan_start(roots=None, full=False, max_mb=8):
             eng.scan_to_base(good, max_mb=float(max_mb), limit=0, full=bool(full),
                              exclude=[], recurse=True, latest_only=True)
             _rebuild_fts()
-        except BaseException as e:
+        except BaseException:
             import traceback
             (LOCAL_DB.parent / "nav_scan_error.log").write_text(
                 traceback.format_exc(), encoding="utf-8")

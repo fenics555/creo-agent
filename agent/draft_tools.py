@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """АГЕНТ — ЧЕРНОВИКИ СКИЛЛОВ: ночной сборщик и ручное принятие."""
-import json, os, datetime
+import json
 import core
 
 DRAFTS = core.DATA_DIR / "drafts" / "skills"

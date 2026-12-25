@@ -11,7 +11,6 @@ import json
 import os
 import socket
 import sqlite3
-import sys
 import threading
 import time
 import urllib.request
@@ -93,11 +92,6 @@ def _db_integrity():
         try:
             con = sqlite3.connect("file:%s?mode=ro" % str(p).replace("\\", "/"), uri=True, timeout=5)
             r = con.execute("PRAGMA integrity_check").fetchone()[0]
-            n = 0
-            try:
-                n = con.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0]
-            except Exception:
-                pass
             con.close()
             out.append(_check("db %s" % name, LEVEL_OK if r == "ok" else LEVEL_ERR, "integrity=%s" % r, "PLM"))
         except Exception as e:

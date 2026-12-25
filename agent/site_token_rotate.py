@@ -4,7 +4,7 @@
 проверка сайта пультом. При сбое — откат. Токен в журнал/вывод НЕ пишется.
 usage: python site_token_rotate.py [--dry-run]
 """
-import json, os, re, sys, time, hashlib, urllib.request, datetime, secrets, shutil
+import json, os, re, sys, hashlib, urllib.request, datetime, secrets, shutil
 
 BASE = r"Z:\PTC\Каталоги (сборки, деталировка...)\000_АВТОМАТИЗАЦИЯ"
 CFG = os.path.join(BASE, "site_bridge_config.json")

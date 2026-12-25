@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 import prog_tools
-import settings
 import tool_contract
 import users
 from core import DATA_DIR, DB, CONFIG_FILE, log

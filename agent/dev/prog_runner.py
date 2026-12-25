@@ -9,7 +9,7 @@ r"""ОБЁРТКА ЗАПУСКА ДВИЖКА ДОМА (dev\prog_runner.py)
 Команда запуска: из Агента через prog_tools.prog_run (не тест).
 Изоляция: пишет только файл-журнал запуска и две строки в общий журнал дома по указанию вызывающего.
 """
-import sys, os, time, datetime, subprocess
+import sys, time, datetime, subprocess
 from pathlib import Path
 
 sys.path.insert(0, r"D:\AI\tools\agent")

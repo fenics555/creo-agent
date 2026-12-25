@@ -7,7 +7,6 @@
 """
 import io
 import sys
-import time
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent

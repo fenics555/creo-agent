@@ -17,7 +17,6 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent))
 
-import tkinter as tk                                    # noqa: E402
 from tkinter import filedialog, messagebox            # noqa: E402
 import plan as P                                       # noqa: E402
 import apply as A                                      # noqa: E402

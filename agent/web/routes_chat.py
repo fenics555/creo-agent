@@ -20,7 +20,6 @@ import loop as lp
 import panel
 import settings
 import users
-from agent_sched import _wd_port
 from web import auth
 from web import health
 

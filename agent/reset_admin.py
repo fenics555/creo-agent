@@ -1,4 +1,3 @@
-import users
 import json
 from pathlib import Path
 

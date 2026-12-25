@@ -12,7 +12,6 @@ import vision_tools as VI
 # R2 LOOP FACADE
 from engine import bus as BUS
 from engine import chat_loop as CL
-from engine.registry import REGISTRY
 
 def _param_names(params):
   """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""

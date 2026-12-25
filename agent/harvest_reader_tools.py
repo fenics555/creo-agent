@@ -13,12 +13,8 @@ r"""HARVEST БЛОКА АГЕНТА — тонкая обёртка над СА�
   2. Мост ТОЛЬКО НА ЧТЕНИЕ. Чесалка пишет в свою базу — обёртка не пишет никогда.
   3. Импорт по явному пути: в доме есть одноимённые модули, обычный `import` отдаёт чужой.
 """
-import io
 import sqlite3
-from contextlib import redirect_stdout
 from pathlib import Path
-
-import core
 
 HERE = Path(__file__).resolve().parent
 _HARVEST_DB = HERE / "data" / "harvest.db"

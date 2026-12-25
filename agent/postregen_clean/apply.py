@@ -110,7 +110,7 @@ def rename_feature(model, old, new):
     return False, CT.errmsg(j)
 
 
-def _act(kind, path, target, rename_to=""):
+def _act(kind, path, target):
     """Одна пишущая операция по виду шага."""
     if kind == "postregen":
         return clear_postregen(path)

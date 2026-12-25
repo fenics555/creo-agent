@@ -6,10 +6,8 @@
 """
 import os
 import re
-import time
 from pathlib import Path
-from typing import Generator, List, Tuple, Optional, Dict, Any
-from typing import Generator, List, Tuple, Optional
+from typing import Generator, List, Tuple, Dict, Any
 
 # Импорты из среды агента
 try:

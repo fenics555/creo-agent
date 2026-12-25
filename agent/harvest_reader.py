@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """harvest_reader.py: read-only доступ к harvest.db."""
 import sqlite3
-import os
 from pathlib import Path
 
 # Путь к harvest.db (берем из agent/data/harvest.db)

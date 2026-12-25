@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """PDF-глаза: страницы, миниатюры, свежесть, перепечать через CREOSON."""
 import json
-import datetime
 import urllib.request
 from pathlib import Path
 try:
@@ -11,10 +10,8 @@ except Exception:
 import re
 
 import core
-import settings
 import harvest_reader
 import core
-import settings
 
 PDFCACHE = Path(r"D:\AI\tools\agent\data\pdfcache")
 PDFCACHE.mkdir(parents=True, exist_ok=True)
