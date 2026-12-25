@@ -14,21 +14,215 @@
  "db": "db/skills_index.db",
  "inherits": [],
  "commands": [
-  "status",
-  "settings_get",
-  "settings_spec",
-  "settings_set",
-  "db_info",
-  "db_stats",
-  "db_query",
-  "db_export",
-  "db_backup",
-  "db_view",
-  "db_doctor",
-  "log_list",
-  "run",
-  "execute",
-  "search"
+  {
+   "name": "db_backup",
+   "summary": "бэкап копии БД (write, apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "integrity_check (write, нужен apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "выгрузка копии БД в папку программы (write, apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД: путь/таблицы",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "SELECT (только SELECT)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "sql": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "строки по таблицам",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "снимок строк таблиц (read)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "table": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "execute",
+   "summary": "build индекса (write, нужен apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "keep": {
+      "type": "integer"
+     },
+     "full": {
+      "type": "boolean"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы (через модуль-владелец)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "run",
+   "summary": "read: сводка БД/настроек",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "search",
+   "summary": "read: смысловой поиск по индексу",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "q": {
+      "type": "string"
+     },
+     "top": {
+      "type": "integer"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки skills_index",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_spec",
+   "summary": "объявленный path + ключи",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "статус: БД, настройки, лог",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
  ],
  "cli": [
   {
@@ -106,5 +300,6 @@
    "type": "list",
    "desc": "ключ settings.json"
   }
- ]
+ ],
+ "api_adapter": "skills_index_api_adapter.py"
 }

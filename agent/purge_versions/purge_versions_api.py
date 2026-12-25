@@ -99,11 +99,36 @@ class AgentApi:
                                 'meta': meta or {}}
         return self
 
+    def _json_type(self, hint):
+        """Type-hint из meta -> JSON Schema type; не распознал -> string."""
+        h = str(hint or '').lower()
+        for kw, t in (('число', 'integer'), ('int', 'integer'),
+                      ('number', 'number'), ('float', 'number'),
+                      ('bool', 'boolean'), ('true', 'boolean'), ('false', 'boolean'),
+                      ('список', 'array'), ('array', 'array'), ('list', 'array'),
+                      ('объект', 'object'), ('object', 'object'), ('dict', 'object'),
+                      ('план', 'object')):
+            if kw in h:
+                return t
+        return 'string'
+
+    def _json_params(self, meta):
+        """JSON Schema из строковых подсказок meta (additionalProperties=false)."""
+        props = {k: {'type': self._json_type(v)} for k, v in (meta or {}).items()}
+        return {'type': 'object', 'properties': props, 'additionalProperties': False}
+
     def schema(self):
-        """Самодокумент: список команд с параметрами и признаком write."""
-        return [{'cmd': c, 'doc': self._cmds[c]['doc'],
-                 'write': not self._cmds[c]['read'], 'params': self._cmds[c]['meta']}
-                for c in sorted(self._cmds)]
+        """Самодокумент — ЕДИНЫЙ машиночитаемый источник (ЭТАЛОН V3 §2):
+        name/summary/write/params (JSON Schema). Ключи cmd/doc/meta сохранены
+        для прежних потребителей; tool.json и гейт строятся из schema()."""
+        out = []
+        for c in sorted(self._cmds):
+            e = self._cmds[c]
+            out.append({'cmd': c, 'name': c, 'doc': e['doc'], 'summary': e['doc'],
+                        'write': not e['read'],
+                        'params': self._json_params(e['meta']),
+                        'meta': e['meta']})
+        return out
 
     # ---------------- поток ----------------
     def start(self):

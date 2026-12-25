@@ -13,10 +13,46 @@
  "log_dir": "tmp\\log\\audit_bridge",
  "inherits": [],
  "commands": [
-  "status",
-  "gates",
-  "bridges_health",
-  "diff"
+  {
+   "name": "bridges_health",
+   "summary": "живой опрос каналов: TCP + GET, timeout ≤3 с на канал",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "diff",
+   "summary": "check\\run_all_gates.py --diff",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "gates",
+   "summary": "прогон check\\run_all_gates.py, RC движка 0/1/2 сквозной",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "сводка по 4 командам и каналам + тренд прогонов в log_dir",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
  ],
  "cli": [
   {
@@ -69,5 +105,6 @@
    "type": "int",
    "desc": "ключ settings.json"
   }
- ]
+ ],
+ "api_adapter": "audit_bridge_api_adapter.py"
 }

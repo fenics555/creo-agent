@@ -41,5 +41,195 @@
  ],
  "approval": false,
  "ui": "ui_common",
- "notes": "Класс Р: Creo и агент не нужны, только чтение. Перенос требует модуль creo_path (поле deps)."
+ "notes": "Класс Р: Creo и агент не нужны, только чтение. Перенос требует модуль creo_path (поле deps).",
+ "api_adapter": "config_audit_api_adapter.py",
+ "commands": [
+  {
+   "name": "audit",
+   "summary": "аудит путей config.pro",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "audit_protk",
+   "summary": "аудит плагинов protkdat",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_backup",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "install_get",
+   "summary": "установка Creo (parametric/common)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки лога",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "report_list",
+   "summary": "отчёты config_audit в log\\reports",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "schema",
+   "summary": "контракт команд (JSON Schema)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки config_audit",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: настройки + установка Creo",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "vars_get",
+   "summary": "Creo-переменные (подстановки)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ]
 }

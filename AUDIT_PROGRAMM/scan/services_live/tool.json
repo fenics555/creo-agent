@@ -13,19 +13,169 @@
  "log_dir": "log",
  "inherits": [],
  "commands": [
-  "status",
-  "settings_get",
-  "settings_set",
-  "check",
-  "log_list",
-  "log_tail",
-  "db_info",
-  "db_stats",
-  "db_view",
-  "db_query",
-  "db_export",
-  "db_backup",
-  "db_doctor"
+  {
+   "name": "check",
+   "summary": "проверить живые сервисы (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_backup",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки журнала",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки services_live",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: список сервисов",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
  ],
  "ui": "ui_common",
  "portable": "AUDIT_PROGRAMM/check/portable_check.py",
@@ -36,5 +186,6 @@
    "type": "list",
    "desc": "ключ settings.json"
   }
- ]
+ ],
+ "api_adapter": "services_live_api_adapter.py"
 }

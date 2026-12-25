@@ -43,5 +43,269 @@
  ],
  "approval": false,
  "ui": "ui_common",
- "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить."
+ "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить.",
+ "api_adapter": "navigator_api_adapter.py",
+ "commands": [
+  {
+   "name": "bom",
+   "summary": "деталировка сборки (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "depth": {
+      "type": "integer"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_backup",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД по settings dbs (ro)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "role": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "find",
+   "summary": "поиск по имени/пути в базах (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "only_asm": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "find_words",
+   "summary": "поиск «по словам» (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer"
+     },
+     "only_asm": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы прогонов",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки журнала",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "path",
+   "summary": "путь модели (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "schema",
+   "summary": "контракт команд (JSON Schema)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки navigator",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: agent_db/harvest_db/preview_w",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ]
 }

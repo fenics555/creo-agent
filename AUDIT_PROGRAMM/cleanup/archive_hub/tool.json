@@ -1,33 +1,230 @@
 {
-  "id": "archive_hub",
-  "title": "Умный архив дома (дедуп по SHA-256 + GFS)",
-  "version": 1,
-  "kind": "archive",
-  "group": "файлы",
-  "needs_creo": false,
-  "class": "Р",
-  "engine": "hub_lib.py",
-  "cli": "archive_hub.py",
-  "pult": "hub_pult.py",
-  "api": "archive_hub_api.py",
-  "readme": "README.md",
-  "bat": "archive_hub.bat",
-  "inputs": [
-    {"name": "profile", "type": "enum", "default": "code", "desc": "code | settings | folder"},
-    {"name": "root", "type": "path", "default": "", "desc": "корень для профиля folder"},
-    {"name": "gfs", "type": "object", "default": {"recent": 10, "daily": 14, "weekly": 8, "monthly": 6}, "desc": "слои ротации"},
-    {"name": "exclude", "type": "list", "default": ["*.exe", "*.dll", "*.aar", "*.apk", "jdk17*", "chrome_profile*", "dist", "__pycache__", "node_modules", ".git"], "desc": "исключения по имени/маске"},
-    {"name": "max_file_mb", "type": "float", "default": 50.0, "desc": "файлы крупнее пропускаются"},
-    {"name": "store_root", "type": "path", "default": "D:/AI/backup/archive_hub", "desc": "куда кладутся blob и манифесты"},
-    {"name": "restore_root", "type": "path", "default": "D:/AI/PROBA/archive_restore", "desc": "только сюда разрешён restore"}
-  ],
-  "outputs": {"store": "D:/AI/backup/archive_hub (blobs + manifests + index)", "log": "D:/AI/tmp/log/archive_hub"},
-  "settings": "settings/archive_hub_settings.json",
-  "deps": [],
-  "approval": false,
-  "notes": "Класс Р: gc по умолчанию dry-run; удаление blob только при refcount==0 и только по --do со словом владельца. Restore — только в изолированную папку. Коммит по pathspec, store и index в .gitignore.",
-  "schema": 1,
-  "log_dir": "archive_hub",
-  "commands": ["status", "settings_get", "settings_set", "run", "list", "verify", "restore", "export", "gc", "readme"],
-  "portable": "AUDIT_PROGRAMM/check/portable_check.py"
+ "id": "archive_hub",
+ "title": "Умный архив дома (дедуп по SHA-256 + GFS)",
+ "version": 1,
+ "kind": "archive",
+ "group": "файлы",
+ "needs_creo": false,
+ "class": "Р",
+ "engine": "hub_lib.py",
+ "cli": "archive_hub.py",
+ "pult": "hub_pult.py",
+ "api": "archive_hub_api.py",
+ "readme": "README.md",
+ "bat": "archive_hub.bat",
+ "inputs": [
+  {
+   "name": "profile",
+   "type": "enum",
+   "default": "code",
+   "desc": "code | settings | folder"
+  },
+  {
+   "name": "root",
+   "type": "path",
+   "default": "",
+   "desc": "корень для профиля folder"
+  },
+  {
+   "name": "gfs",
+   "type": "object",
+   "default": {
+    "recent": 10,
+    "daily": 14,
+    "weekly": 8,
+    "monthly": 6
+   },
+   "desc": "слои ротации"
+  },
+  {
+   "name": "exclude",
+   "type": "list",
+   "default": [
+    "*.exe",
+    "*.dll",
+    "*.aar",
+    "*.apk",
+    "jdk17*",
+    "chrome_profile*",
+    "dist",
+    "__pycache__",
+    "node_modules",
+    ".git"
+   ],
+   "desc": "исключения по имени/маске"
+  },
+  {
+   "name": "max_file_mb",
+   "type": "float",
+   "default": 50.0,
+   "desc": "файлы крупнее пропускаются"
+  },
+  {
+   "name": "store_root",
+   "type": "path",
+   "default": "D:/AI/backup/archive_hub",
+   "desc": "куда кладутся blob и манифесты"
+  },
+  {
+   "name": "restore_root",
+   "type": "path",
+   "default": "D:/AI/PROBA/archive_restore",
+   "desc": "только сюда разрешён restore"
+  }
+ ],
+ "outputs": {
+  "store": "D:/AI/backup/archive_hub (blobs + manifests + index)",
+  "log": "D:/AI/tmp/log/archive_hub"
+ },
+ "settings": "settings/archive_hub_settings.json",
+ "deps": [],
+ "approval": false,
+ "notes": "Класс Р: gc по умолчанию dry-run; удаление blob только при refcount==0 и только по --do со словом владельца. Restore — только в изолированную папку. Коммит по pathspec, store и index в .gitignore.",
+ "schema": 1,
+ "log_dir": "archive_hub",
+ "commands": [
+  {
+   "name": "export",
+   "summary": "переносимый zip (write)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "stamp": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "gc",
+   "summary": "dry-run по умолчанию; удаление — только по слову владельца",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "dry": {
+      "type": "boolean"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list",
+   "summary": "точки восстановления",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "readme",
+   "summary": "README инструмента",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "restore",
+   "summary": "восстановление только в restore_root (write)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "stamp": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "run",
+   "summary": "снимок по профилю (write, apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "profile": {
+      "type": "string"
+     },
+     "root": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки archive_hub",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: store, GFS, число blob",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "verify",
+   "summary": "пересчёт SHA-256 blob + сверка манифеста",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ],
+ "portable": "AUDIT_PROGRAMM/check/portable_check.py",
+ "api_adapter": "archive_hub_api_adapter.py"
 }

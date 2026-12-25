@@ -17,6 +17,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 _COMMANDS = {}
 
+# Док-подписи 4 команд (совпадают с cli-описаниями tool.json — один источник формулировок).
+_DOCS = {'status': 'сводка по 4 командам и каналам + тренд прогонов в log_dir',
+         'gates': 'прогон check\\run_all_gates.py, RC движка 0/1/2 сквозной',
+         'bridges_health': 'живой опрос каналов: TCP + GET, timeout ≤3 с на канал',
+         'diff': 'check\\run_all_gates.py --diff'}
+
 
 def register(cmd, handler, read=True):
     """Регистрация команды по эталону bridge_api_adapter.py:42–43."""
@@ -32,7 +38,7 @@ def build_api(base_dir=None):
     api = AgentApi(name=engine.TOOL_ID, version=engine.APP_VERSION,
                    base_dir=base_dir or HERE)
     for cmd, (handler, read) in _COMMANDS.items():
-        api.add(cmd, handler, read=read)
+        api.add(cmd, handler, read=read, doc=_DOCS.get(cmd, ''))
     return api
 
 

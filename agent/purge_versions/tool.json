@@ -84,5 +84,213 @@
  ],
  "approval": false,
  "ui": "ui_common",
- "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить."
+ "notes": "Сгенерировано gen_contracts.py из programs.json и состава папки; проверить глазами. входы не описаны — заполнить.",
+ "api_adapter": "purge_versions_api_adapter.py",
+ "commands": [
+  {
+   "name": "db_backup",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "execute",
+   "summary": "очистка версий (WRITE: нужен apply; перенос в backup_dir)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "root": {
+      "type": "string"
+     },
+     "keep": {
+      "type": "integer"
+     },
+     "creo_mode": {
+      "type": "boolean"
+     },
+     "backup_dir": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы прогонов",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки журнала",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "preview",
+   "summary": "план очистки версий (read-only)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "root": {
+      "type": "string"
+     },
+     "keep": {
+      "type": "string"
+     },
+     "creo_mode": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "schema",
+   "summary": "контракт команд (JSON Schema)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки purge_versions",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: root/keep/creo_mode/backup_dir",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ]
 }

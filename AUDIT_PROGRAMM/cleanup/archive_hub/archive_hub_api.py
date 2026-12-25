@@ -36,9 +36,36 @@ class AgentApi:
     def add(self, name, fn, doc='', read=True, meta=None):
         self.cmds[name] = {'fn': fn, 'doc': doc, 'read': read, 'meta': meta or {}}
 
+    def _json_type(self, hint):
+        """Type-hint из meta -> JSON Schema type; не распознал -> string."""
+        h = str(hint or '').lower()
+        for kw, t in (('число', 'integer'), ('int', 'integer'),
+                      ('number', 'number'), ('float', 'number'),
+                      ('bool', 'boolean'), ('true', 'boolean'), ('false', 'boolean'),
+                      ('список', 'array'), ('array', 'array'), ('list', 'array'),
+                      ('объект', 'object'), ('object', 'object'), ('dict', 'object'),
+                      ('план', 'object')):
+            if kw in h:
+                return t
+        return 'string'
+
+    def _json_params(self, meta):
+        """JSON Schema из строковых подсказок meta (additionalProperties=false)."""
+        props = {k: {'type': self._json_type(v)} for k, v in (meta or {}).items()}
+        return {'type': 'object', 'properties': props, 'additionalProperties': False}
+
     def schema(self):
-        return [{'cmd': k, 'doc': v['doc'], 'write': not v['read'], 'meta': v['meta']}
-                for k, v in self.cmds.items()]
+        """Самодокумент — ЕДИНЫЙ машиночитаемый источник (ЭТАЛОН V3 §2):
+        name/summary/write/params (JSON Schema). Ключи cmd/doc/meta сохранены
+        для прежних потребителей; транспорт (command/args) не трогается."""
+        out = []
+        for k in sorted(self.cmds):
+            e = self.cmds[k]
+            out.append({'cmd': k, 'name': k, 'doc': e['doc'], 'summary': e['doc'],
+                        'write': not e['read'],
+                        'params': self._json_params(e['meta']),
+                        'meta': e['meta']})
+        return out
 
     def execute(self, name, args=None, apply=False):
         c = self.cmds.get(name)

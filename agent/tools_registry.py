@@ -75,10 +75,20 @@ def execute(name, args, client=None, role_check=None, cancel_check=None, timeout
     )
 
 
+def _param_names(params):
+    """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
+    if not isinstance(params, dict):
+        return {}
+    if params.get("type") == "object" and "properties" in params:
+        props = params.get("properties")
+        return props if isinstance(props, dict) else {}
+    return params
+
+
 def describe():
     out = []
     for t in TOOLS:
-        ps = ", ".join((t.get("params") or t.get("args") or {}).keys()) if (t.get("params") or t.get("args")) else ""
+        ps = ", ".join(_param_names(t.get("params") or t.get("args")).keys())
         d = (t.get("desc") or "").strip()
         if len(d) > 45:
             d = d[:43].rstrip(" ,.;:-") + "…"

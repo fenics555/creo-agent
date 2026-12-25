@@ -14,6 +14,15 @@ from engine import bus as BUS
 from engine import chat_loop as CL
 from engine.registry import REGISTRY
 
+def _param_names(params):
+  """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
+  if not isinstance(params, dict):
+    return {}
+  if params.get("type") == "object" and "properties" in params:
+    props = params.get("properties")
+    return props if isinstance(props, dict) else {}
+  return params
+
 def _clean(txt):
   """Очистка ответа модели перед показом и записью в историю.
 
@@ -293,7 +302,7 @@ def build_system(mode=1, question=""):
        "Понадобится — карта в D:\\AI\\repo\\SKILL_CHARGE.md (read_file). ===\n")
   core_lines, rest = [], []
   for t in TR.TOOLS:
-    ps = ", ".join(t.get("params", {}).keys()) if t.get("params") else ""
+    ps = ", ".join(_param_names(t.get("params") or t.get("args")).keys())
     d = (t.get("desc") or "").strip()
     if len(d) > 45: d = d[:43].rstrip(" ,.;:-") + "…"
     line = "- %s(%s) — %s%s" % (t["name"], ps, d, " [СОГЛАСОВАНИЕ]" if t.get("approval") else "")
@@ -677,7 +686,7 @@ def ask(q, client, image=None, on_step=None, mode=None):
   m2 = re.match(r"^([A-Za-z0-9_]+)\s+([A-Za-z0-9_]+)=(\S+)$", q.strip())
   if m2 and not image:
     t2 = TR.get(m2.group(1))
-    if t2 and m2.group(2) in (t2.get("params") or {}):
+    if t2 and m2.group(2) in _param_names(t2.get("params")):
       if msg := _role_check(client, m2.group(1)):
         return {"answer": msg, "think": "", "steps": 1, "log": [m2.group(1) + "(прямой вызов)"]}
       if t2.get("approval"):

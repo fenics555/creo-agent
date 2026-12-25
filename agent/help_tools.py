@@ -2,6 +2,16 @@
 """АГЕНТ — СПРАВКА (help_tools.py): меню направлений и содержимое GUIDE/*.md."""
 import core
 
+
+def _param_names(params):
+  """Имена параметров инструмента: JSON Schema (type=object + properties) или legacy dict param→hint."""
+  if not isinstance(params, dict):
+    return {}
+  if params.get("type") == "object" and "properties" in params:
+    props = params.get("properties")
+    return props if isinstance(props, dict) else {}
+  return params
+
 GUIDE_DIR = core.REPO / "GUIDE"
 
 _KEYS = ["db", "passport", "creoson", "creo", "models", "trails", "pdf", "copy", "plm", "fleet", "settings", "kb"]
@@ -57,7 +67,7 @@ def tool_tools_help(block="", kind="", group="", **kw):
     b = t.get("source") or ""
     if block and block.lower() not in str(b).lower():
       continue
-    ps = ", ".join((t.get("params") or {}).keys())
+    ps = ", ".join(_param_names(t.get("params") or t.get("args")).keys())
     out.append("- %s(%s) [%s%s%s] — %s%s" % (
       t["name"], ps, k, "/" + g if g else "",
       "/требует Creo" if TR.meta_of(t["name"])[2] else "", (t.get("desc") or "")[:80],

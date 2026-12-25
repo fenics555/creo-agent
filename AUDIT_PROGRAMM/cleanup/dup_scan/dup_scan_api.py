@@ -38,7 +38,7 @@ class AgentApi:
     """
 
     def __init__(self, name='program', version='0.0', base_dir=None,
-                 poll=0.02, log=None, keep_out=200, idle_max=0.5):
+                 poll=0.02, log=None, keep_out=200, idle_max=0.5, max_age=600):
         self.name = name
         self.version = version
         self.base = base_dir or DEFAULT_BASE
@@ -54,8 +54,9 @@ class AgentApi:
         self._lock = threading.Lock()
         self._journal = os.path.join(self.dout, '_api_journal.log')
         # РОТОР ОТВЕТОВ: папка out не растёт бесконечно — держим последние keep_out ответов.
-        # (in пустеет сам: файл-команда удаляется после обработки.)
+        # (in пустеет сам: файл-команда удаляется после обработки; осиротевшее старше max_age — Писарь.)
         self.keep_out = int(keep_out) if keep_out else 200
+        self.max_age = int(max_age) if max_age else 600
         self._ensure_dirs()
 
     def _ensure_dirs(self):
@@ -84,11 +85,36 @@ class AgentApi:
                                 'meta': meta or {}}
         return self
 
+    def _json_type(self, hint):
+        """Type-hint из meta -> JSON Schema type; не распознал -> string."""
+        h = str(hint or '').lower()
+        for kw, t in (('число', 'integer'), ('int', 'integer'),
+                      ('number', 'number'), ('float', 'number'),
+                      ('bool', 'boolean'), ('true', 'boolean'), ('false', 'boolean'),
+                      ('список', 'array'), ('array', 'array'), ('list', 'array'),
+                      ('объект', 'object'), ('object', 'object'), ('dict', 'object'),
+                      ('план', 'object')):
+            if kw in h:
+                return t
+        return 'string'
+
+    def _json_params(self, meta):
+        """JSON Schema из строковых подсказок meta (additionalProperties=false)."""
+        props = {k: {'type': self._json_type(v)} for k, v in (meta or {}).items()}
+        return {'type': 'object', 'properties': props, 'additionalProperties': False}
+
     def schema(self):
-        """Самодокумент: список команд с параметрами и признаком write."""
-        return [{'cmd': c, 'doc': self._cmds[c]['doc'],
-                 'write': not self._cmds[c]['read'], 'params': self._cmds[c]['meta']}
-                for c in sorted(self._cmds)]
+        """Самодокумент — ЕДИНЫЙ машиночитаемый источник (ЭТАЛОН V3 §2):
+        name/summary/write/params (JSON Schema). Ключи cmd/doc/meta сохранены
+        для прежних потребителей; tool.json и гейт строятся из schema()."""
+        out = []
+        for c in sorted(self._cmds):
+            e = self._cmds[c]
+            out.append({'cmd': c, 'name': c, 'doc': e['doc'], 'summary': e['doc'],
+                        'write': not e['read'],
+                        'params': self._json_params(e['meta']),
+                        'meta': e['meta']})
+        return out
 
     # ---------------- поток ----------------
     def start(self):
@@ -109,6 +135,7 @@ class AgentApi:
         """АДАПТИВНЫЙ ОПРОС: после работы — короткая пауза (poll), в простое — до idle_max.
         Так первый файл ловится за ~22 мс, а простаивающий поток не жжёт CPU."""
         idle = self.poll
+        ticks = 0
         while not self._stop:
             try:
                 got = self.poll_once()
@@ -119,6 +146,9 @@ class AgentApi:
                 idle = self.poll
             else:
                 idle = min(self.idle_max, idle * 1.5) if idle > self.poll else self.poll
+            ticks += 1
+            if ticks % 100 == 0:
+                self._purge_stale_in(self.max_age)
             time.sleep(idle)
 
     # ---------------- транспорт ----------------
@@ -208,6 +238,23 @@ class AgentApi:
                            reverse=True)
             for old in files[self.keep_out:]:
                 self._unlink(os.path.join(self.dout, old))
+        except OSError:
+            pass
+
+    def _purge_stale_in(self, max_age=600):
+        """Убирает «осиротевшие» файлы в in старше max_age секунд: команды клиента,
+
+        упавшего до чтения (`.json`), остатки захвата (`.busy`), карантин (`.bad`),
+
+        недописанные `.tmp`. Всё это — следы мёртвого запуска, не работа."""
+        try:
+            now = time.time()
+            for f in os.listdir(self.din):
+                p = os.path.join(self.din, f)
+                if not f.endswith(('.json', '.busy', '.bad', '.tmp')):
+                    continue
+                if now - os.path.getmtime(p) > max_age:
+                    self._unlink(p)
         except OSError:
             pass
 

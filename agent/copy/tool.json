@@ -11,17 +11,17 @@
  "gui_bat": "copy_gui.bat",
  "readme": "README.md",
  "cli": [],
-  "inputs": [
-   {
-    "name": "port",
-    "type": "int",
-    "desc": "ключ settings.json"
-   },
-   {
-    "name": "sweep_hours",
-    "type": "int",
-    "desc": "ключ settings.json"
-   },
+ "inputs": [
+  {
+   "name": "port",
+   "type": "int",
+   "desc": "ключ settings.json"
+  },
+  {
+   "name": "sweep_hours",
+   "type": "int",
+   "desc": "ключ settings.json"
+  },
   {
    "name": "bind",
    "type": "str",
@@ -37,5 +37,194 @@
   "ui_common"
  ],
  "approval": false,
- "notes": "Код и окно службы. В папке copy_server остался второй контракт (id copy_server) как точка входа — владельцу решить, оставить одну папку."
+ "notes": "Код и окно службы. В папке copy_server остался второй контракт (id copy_server) как точка входа — владельцу решить, оставить одну папку.",
+ "commands": [
+  {
+   "name": "db_backup",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_doctor",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_export",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_info",
+   "summary": "локальная БД (нет — честный ответ)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_query",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_stats",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "db_view",
+   "summary": "локальная БД — честный отказ (нет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "execute",
+   "summary": "самоочистка tmp (write, нужен apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "hours": {
+      "type": "integer"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_list",
+   "summary": "журналы",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "log_tail",
+   "summary": "последние строки журнала",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "lines": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "run",
+   "summary": "сводка tmp (read, ничего не удаляет)",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_get",
+   "summary": "настройки copy",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_set",
+   "summary": "записать настройку (apply)",
+   "write": true,
+   "params": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     },
+     "apply": {
+      "type": "boolean"
+     }
+    },
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "settings_spec",
+   "summary": "объявленный path + ключи",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "status",
+   "summary": "состояние: порт, настройки, лог, tmp",
+   "write": false,
+   "params": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+   }
+  }
+ ],
+ "api_adapter": "copy_api_adapter.py"
 }
