@@ -48,7 +48,7 @@
   }
  ],
  "ui": "ui_common",
- "portable": "dev/portable_check.py",
+ "portable": "AUDIT_PROGRAMM/check/portable_check.py",
  "notes": "Волна нов.: самодостаточный поиск по смыслу (nomic-embed-text-v2-moe). Референс — repo\\INDEX (PowerShell, для тестов). Своя db\\, настройки в папке, в живую базу пишем только publish (staging -> versions -> CURRENT). Префиксы search_document:/search_query: обязательны.",
  "inputs": [
   {

@@ -50,6 +50,7 @@ def db_lookup(bases):
     if not bases:
         return out
     import sqlite3
+    errs = 0
     for db, table in DBS:
         if not os.path.exists(db):
             continue
@@ -75,8 +76,11 @@ def db_lookup(bases):
                 if hits:
                     out[b] = sorted(set(hits))
             c.close()
-        except Exception:
-            pass
+        except Exception as e:                     # сбой чтения базы -> ERROR в отчёт (однократно)
+            errs += 1
+            if errs == 1:
+                print("ERROR db_read %s: %s" % (db, e))
+                sys.stdout.flush()
     return out
 
 

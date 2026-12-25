@@ -75,6 +75,11 @@ def build_sandbox():
     _write(SANDBOX / "pkg_cycle" / "b.py", "import a\n")
     _write(SANDBOX / "pkg_orphan" / "solo.py", "ONLY = 1\n")
     (SANDBOX / "gates_empty").mkdir(parents=True, exist_ok=True)
+    _write(SANDBOX / "bridge_portable_bad" / "prog" / "tool.json",
+           '{"class": "\u0420", "portable": "dev/nope.py"}\n')
+    _write(SANDBOX / "bridge_portable_ok" / "prog" / "tool.json",
+           '{"class": "\u0420", "portable": "shared/pc.py"}\n')
+    _write(SANDBOX / "bridge_portable_ok" / "shared" / "pc.py", "X = 1\n")
     build_log_fixtures()
 
 
@@ -232,6 +237,10 @@ def main() -> int:
         ("log clean",     C / "log_compliance.py", ["--log-dir", str(sb / "log_ok")], 0),
         ("log secret",    C / "log_compliance.py", ["--log-dir", str(sb / "log_secret")], 1),
         ("log badlayer",  C / "log_compliance.py", ["--log-dir", str(sb / "log_badlayer")], 1),
+        ("bridge portable ok",  C / "bridge_check.py",
+         ["--root", str(sb / "bridge_portable_ok")], 0),
+        ("bridge portable bad", C / "bridge_check.py",
+         ["--root", str(sb / "bridge_portable_bad")], 1),
     ]
 
     rows = []

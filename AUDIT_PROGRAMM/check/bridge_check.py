@@ -189,6 +189,41 @@ def check_program(prog_dir):
     return issues
 
 
+def _skip_manifest(path):
+    parts = [p.lower() for p in Path(path).parts]
+    return any(p.startswith("backup") or p in ("__pycache__", "_legacy", "_disabled", "_trash")
+               for p in parts)
+
+
+def _portable_issues(base):
+    """Поле `portable` любого tool.json обязано указывать на существующий файл.
+
+    Путь относительный к корню `tools` (напр. `AUDIT_PROGRAMM/check/portable_check.py`);
+    абсолютный — берётся как есть. Нет файла -> issue (пуш блокируется)."""
+    base = Path(base)
+    bad = {}
+    for tj in base.rglob("tool.json"):
+        if _skip_manifest(tj):
+            continue
+        c = _read_json(tj)
+        if not isinstance(c, dict):
+            continue
+        port = str(c.get("portable") or "").strip()
+        if not port:
+            continue
+        is_abs = len(port) >= 3 and port[1] == ":" and port[2] in "\\/"
+        cand = Path(port) if is_abs else (base / port)
+        if not cand.is_file():
+            try:
+                key = tj.parent.relative_to(base).as_posix()
+                if key == ".":
+                    key = tj.parent.name
+            except ValueError:
+                key = tj.parent.name
+            bad.setdefault(key, []).append("portable: файла нет (%s)" % port)
+    return bad
+
+
 def check_all(root=None):
     """Проверить все программы агента. Возвращает {pid: [issues]} (только проблемные)."""
     root = Path(root or AGENT)
@@ -205,11 +240,26 @@ def check_all(root=None):
                 iss = ["исключение проверки: %s" % e]
             if iss:
                 bad[d.name] = iss
+    # Поле `portable` любого tool.json (в т.ч. вложенных AUDIT_PROGRAMM\*) — файл обязан существовать.
+    tools_root = root.parent if root.name == "agent" else root
+    for k, v in _portable_issues(tools_root).items():
+        bad.setdefault(k, []).extend(v)
     return bad
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--root" in argv:
+        base = Path(argv[argv.index("--root") + 1])
+        bad = _portable_issues(base)
+        if bad:
+            print("bridge_check: portable-пути битые (%d):" % len(bad))
+            for key, iss in bad.items():
+                for x in iss:
+                    print("  ❌ %s: %s" % (key, x))
+            return 1
+        print("bridge_check: portable-пути на месте")
+        return 0
     if "--program" in argv:
         pid = argv[argv.index("--program") + 1]
         d = AGENT / pid

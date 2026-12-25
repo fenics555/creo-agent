@@ -120,6 +120,8 @@ class Win:
         self.proc = None
         self.q = queue.Queue()
         self.lines = []
+        self._load_errs = 0
+        self._dump_errs = 0
         self.s = self._load()
 
         # ПЕРЕВОД НА КАРКАС 04.10.2026: было `tk.Tk()` + title/geometry/minsize вручную.
@@ -292,8 +294,10 @@ class Win:
                     with open(os.path.join(CFG_BACKUP, "gui_settings_%s.json" % stamp), "w",
                               encoding="utf-8") as f:
                         json.dump(data, f, ensure_ascii=False, indent=1)
-                except Exception:
-                    pass
+                except Exception as e:                     # сбой копии бэкапа -> ERROR в отчёт окна (однократно)
+                    self._load_errs += 1
+                    if self._load_errs == 1:
+                        self.log("ERROR бэкап настроек не записан: %s" % e)
         return data
 
     def _save(self):
@@ -371,8 +375,10 @@ class Win:
             with open(os.path.join(LOG_DIR, "runs", name), "w", encoding="utf-8") as f:
                 f.write(text)
             self.status.config(text="готов · отчёт: " + os.path.join(LOG_DIR, "runs", name))
-        except Exception:
-            pass
+        except Exception as e:                     # сбой записи отчёта -> ERROR (однократно)
+            self._dump_errs += 1
+            if self._dump_errs == 1:
+                self.log("ERROR отчёт не записан: %s" % e)
 
     def pump(self):
         try:

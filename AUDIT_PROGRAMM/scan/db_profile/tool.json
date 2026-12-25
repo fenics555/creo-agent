@@ -17,7 +17,7 @@
   "status"
  ],
  "ui": "ui_common",
- "portable": "dev/portable_check.py",
+ "portable": "AUDIT_PROGRAMM/check/portable_check.py",
  "notes": "Волна 1.1 плана. Только чтение (mode=ro): мозг (chat/history/trail) против свода (models/files/bom/fts). Кандидат свода в локальную db\\ по канону. Миграцию делает спека Волны 1, не этот инструмент.",
  "inputs": [
   {

@@ -230,7 +230,7 @@ public class CreoRender {
       if (macro == null || macro.trim().isEmpty()) macro = "~ Command ProCmdViewRefit ;";
       if (macro != null && macro.trim().equalsIgnoreCase("none")) macro = null;
       if (macro != null && !macro.trim().isEmpty()) {
-        try { s.RunMacro(macro); try { s.FlushCurrentWindow(); } catch (Throwable fe2) { } try { Window wq = s.GetCurrentWindow(); if (wq != null) wq.Repaint(); } catch (Throwable re2) { } Thread.sleep(2000); log("macro ok: " + macro); }
+        try { s.RunMacro(macro); try { s.FlushCurrentWindow(); } catch (Throwable fe2) { } try { Window wq = s.GetCurrentWindow(); if (wq != null) wq.Repaint(); } catch (Throwable re2) { } Thread.sleep(6000); log("macro ok: " + macro); }
         catch (Throwable me) { log("MACRO FAIL: " + me); }
       }
       try { s.FlushCurrentWindow(); } catch (Throwable fe) { log("flush warn: " + fe); }
@@ -355,6 +355,7 @@ public class CreoRender {
           if (!stOk) { try { asm.Explode(); log("explode ok"); } catch (Throwable ee) { log("explode warn: " + ee); } }
           // Состояние могло активироваться без смещений (zero_deltas): проверяем флаг и добиваем Explode().
           try { if (!asm.GetIsExploded()) { log("isExploded=false -> Explode()"); asm.Explode(); } } catch (Throwable xe) { log("isExploded check warn: " + xe); }
+          try { Thread.sleep(2500); Window wr = s.GetCurrentWindow(); if (wr != null) wr.Repaint(); s.FlushCurrentWindow(); Thread.sleep(1500); } catch (Throwable we2) { log("explode settle warn: " + we2); }
           try {
             String rs = System.getenv("CREO_EXPLODE_ROT");
             double rd = (rs == null || rs.trim().isEmpty()) ? 0.0 : Double.parseDouble(rs.trim());
@@ -362,7 +363,7 @@ public class CreoRender {
           } catch (Throwable rex) { log("explode rot warn: " + rex); }
           String refitMode = System.getenv("CREO_REFIT");
           if (refitMode == null || !refitMode.trim().equalsIgnoreCase("none")) { try { s.RunMacro("~ Command `ProCmdViewRefit`;"); Thread.sleep(500); } catch (Throwable fe) { log("refit warn: " + fe); } } else { log("refit skipped (CREO_REFIT=none)"); }
-          if (!"none".equalsIgnoreCase(System.getenv("CREO_ROBOT"))) robotRefit();
+          if (!"none".equalsIgnoreCase(System.getenv("CREO_ROBOT"))) { robotRefit(); try { Thread.sleep(2200); } catch (Throwable t2) { } robotRefit(); }
           fails += render(s, win, out + base + "-jpeg2.tif", W, H) ? 0 : 1;
           try {
             String rs2 = System.getenv("CREO_EXPLODE_ROT");
@@ -370,6 +371,10 @@ public class CreoRender {
             if ("on".equalsIgnoreCase(System.getenv("CREO_ROT_UNDO")) && Math.abs(rd2) > 0.1) { ((com.ptc.pfc.pfcView.ViewOwner) m).CurrentViewRotate(CoordAxis.COORD_AXIS_X, -rd2); Thread.sleep(200); log("explode rot undone"); }
           } catch (Throwable rue) { log("rot undo warn: " + rue); }
         }
+      }
+      if ("on".equalsIgnoreCase(System.getenv("CREO_CLOSE"))) {
+        try { Window wc2 = s.GetCurrentWindow(); if (wc2 != null) wc2.Close(); } catch (Throwable ce) { log("close warn: " + ce); }
+        try { s.EraseUndisplayedModels(); } catch (Throwable ee) { log("erase warn: " + ee); }
       }
       try { c.Disconnect(10); } catch (Throwable de) { log("disconnect warn: " + de); }
     } catch (Throwable e) {

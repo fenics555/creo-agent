@@ -13,7 +13,7 @@ r"""КУЛЬТУРА ДОМА: проверка адресов файлов (24.
 внутри песочницы; без аргумента — только чтение боевого дома.
 """
 import hashlib
-from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, TMP_LOG_DIR, AI_ROOT, PLM_DIR, ensure_agent_on_path
+from _paths import AI_ROOT
 import sys
 from pathlib import Path
 
@@ -63,11 +63,12 @@ else:
     ok("reports: только отчёты REPORT_*/DIAG_* (пакеты в подпапках разрешены)")
 
 # --- 2. корень log: только retention.json ---------------------------------------------------
-loose = [f.name for f in LOG.glob("*") if f.is_file() and f.name != "retention.json"]
+loose = [f.name for f in LOG.glob("*") if f.is_file()
+         and f.name not in ("retention.json", "diag_report.lock")]   # SKILL §2: замок diag_report — сервисный в корне
 if loose:
     bad("корень log: лишние файлы %s (логи живут в log\\<программа>\\)" % ", ".join(loose[:6]))
 else:
-    ok("корень log: чисто (только retention.json)")
+    ok("корень log: чисто (retention.json + сервисный diag_report.lock)")
 
 # --- 3. урна: в корне urn — только папки исполнителей ---------------------------------------
 loose_urn = [f.name for f in URN.glob("*") if f.is_file()]

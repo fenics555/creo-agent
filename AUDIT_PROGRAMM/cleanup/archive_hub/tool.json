@@ -29,5 +29,5 @@
   "schema": 1,
   "log_dir": "archive_hub",
   "commands": ["status", "settings_get", "settings_set", "run", "list", "verify", "restore", "export", "gc", "readme"],
-  "portable": "dev/portable_check.py"
+  "portable": "AUDIT_PROGRAMM/check/portable_check.py"
 }

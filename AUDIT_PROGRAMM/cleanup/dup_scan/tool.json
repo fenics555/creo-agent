@@ -137,5 +137,5 @@
   "db_backup",
   "db_doctor"
  ],
- "portable": "dev/portable_check.py"
+ "portable": "AUDIT_PROGRAMM/check/portable_check.py"
 }

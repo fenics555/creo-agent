@@ -68,7 +68,7 @@ _DET = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
 
 def _spawn(argv, cwd, name, env=None, flags=None):
   r"""Запуск БЕЗ окна: своя сессия, потоки в файл D:\AI\tmp\log\agent (культура дома)."""
-  tmp = os.path.join(os.path.dirname(TOOLS), "log", "agent")
+  tmp = os.path.join(os.path.dirname(TOOLS), "tmp", "log", "agent")
   os.makedirs(tmp, exist_ok=True)
   out = open(os.path.join(tmp, name + "_out.txt"), "ab")
   err = open(os.path.join(tmp, name + "_err.txt"), "ab")

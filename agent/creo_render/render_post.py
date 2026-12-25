@@ -12,6 +12,8 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+Image.MAX_IMAGE_PIXELS = None
+
 SIZE = 940
 MARGIN = 36
 PHYS = 39370
@@ -40,14 +42,13 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     # Pillow 13: ImageDraw.floodfill по mode "L" НЕ работает (замер 23.12.2026) — только RGB.
     m8 = (soft.astype(np.uint8) * 255)
     mask_im = Image.fromarray(np.dstack([m8, m8, m8]), "RGB")
-    for x in range(w):
-        for y in (0, h - 1):
-            if mask_im.getpixel((x, y)) == (255, 255, 255):
-                ImageDraw.floodfill(mask_im, (x, y), (128, 128, 128))
-    for y in range(h):
-        for x in (0, w - 1):
-            if mask_im.getpixel((x, y)) == (255, 255, 255):
-                ImageDraw.floodfill(mask_im, (x, y), (128, 128, 128))
+    _pts = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
+            (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2),
+            (w // 4, 0), (3 * w // 4, 0), (w // 4, h - 1), (3 * w // 4, h - 1),
+            (0, h // 4), (0, 3 * h // 4), (w - 1, h // 4), (w - 1, 3 * h // 4)]
+    for _pt in _pts:
+        if mask_im.getpixel(_pt) == (255, 255, 255):
+            ImageDraw.floodfill(mask_im, _pt, (128, 128, 128))
     reach = np.asarray(mask_im)[..., 0] == 128
     alpha = arr[..., 3]
     # Фон = связанный с краем + замкнутые «карманы» строго по цвету.
@@ -63,10 +64,10 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     emode = os.environ.get("RENDER_EDGE_MODE", "tophat").lower()
     if emode == "tophat":
         L = 0.299 * r + 0.587 * g + 0.114 * b
-        erad = float(os.environ.get("RENDER_EDGE_R", "2"))
+        erad = float(os.environ.get("RENDER_EDGE_R", "3"))
         Lb = np.asarray(Image.fromarray(np.clip(L, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=erad))).astype(np.float32)
         el = float(os.environ.get("RENDER_EDGE_L", "150"))
-        ed = float(os.environ.get("RENDER_EDGE_D", "30"))
+        ed = float(os.environ.get("RENDER_EDGE_D", "22"))
         light = (alpha > 16) & (L > el) & ((L - Lb) > ed)
     else:
         light = (alpha > 16) & (r > 200) & (g > 200) & (b > 200)
@@ -106,17 +107,27 @@ def key_and_fit(src, dst, size=SIZE, margin=MARGIN):
     limit = size - 2 * margin
     k = min(limit / float(ow), limit / float(oh))
     nw, nh = max(1, int(round(ow * k))), max(1, int(round(oh * k)))
+    import os as _os2
+    _filt = _os2.environ.get("RENDER_FILTER", "box").lower()
+    _fmap = {"lanczos": Image.LANCZOS, "box": Image.BOX, "bicubic": Image.BICUBIC, "bilinear": Image.BILINEAR}
+    _resample = _fmap.get(_filt, Image.LANCZOS)
+    _pb = float(_os2.environ.get("RENDER_PREBLUR", "0"))
+    if _pb > 0:
+        obj = obj.filter(ImageFilter.GaussianBlur(_pb))
     # Уменьшение по премультиплицированной альфе (без тёмных/белых кайм и без ступенек).
     arr2 = np.asarray(obj).astype(np.float32)
     a2 = arr2[..., 3:4] / 255.0
     pre = np.dstack([arr2[..., :3] * a2, arr2[..., 3:4]])
-    pre_im = Image.fromarray(np.clip(pre, 0, 255).astype(np.uint8), "RGBA").resize((nw, nh), Image.LANCZOS)
+    pre_im = Image.fromarray(np.clip(pre, 0, 255).astype(np.uint8), "RGBA").resize((nw, nh), _resample)
     p2 = np.asarray(pre_im).astype(np.float32)
     aa = np.clip(p2[..., 3:4], 1.0, 255.0)
     rgb = p2[..., :3] * 255.0 / aa
     obj = Image.fromarray(np.clip(np.dstack([rgb, p2[..., 3:4]]), 0, 255).astype(np.uint8), "RGBA")
     canvas = Image.new("RGBA", (size, size), (60, 64, 72, 0))
     canvas.paste(obj, ((size - nw) // 2, (size - nh) // 2), obj)
+    _usm = float(_os2.environ.get("RENDER_USM", "0"))
+    if _usm > 0:
+        canvas = canvas.filter(ImageFilter.UnsharpMask(radius=1.2, percent=int(_usm * 100), threshold=2))
     canvas.save(dst, "PNG", dpi=(1000, 1000), optimize=True)
     return {"src": src, "dst": dst, "src_size": [w, h], "object": [nw, nh],
             "margins": [(size - nh) // 2, size - nh - (size - nh) // 2,
