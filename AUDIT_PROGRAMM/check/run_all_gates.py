@@ -4,7 +4,7 @@ r"""run_all_gates.py — единый оркестратор гейтов дом
 
 Режимы:
   --fast                 : быстрые гейты (умолчание)
-  --full                 : fast + smoke/тесты/vulture (нужен PLM_SANDBOX=1 для smoke)
+  --full                 : fast + smoke/тесты/линтеры (vulture, type_complexity; PLM_SANDBOX=1 для smoke)
   --program <id>         : фильтр: глобальные гейты + гейты этой программы
   --update-baseline --reason "..." : записать легаси-фон (запрещено при F821/CRITICAL)
   --matrix               : перегенерировать матрицу «класс дефекта × гейт» в README
@@ -61,6 +61,9 @@ GATES = [
     # vulture: мёртвый код (unused var/import/attr). --full; graceful skip без модуля.
     {"id": "vulture", "argv": [str(CHECK_DIR / "vulture_check.py")],
      "fast": False, "full": True, "programs": None, "kind": "legacy", "timeout": 300},
+    # type_complexity: mypy (типы, var-annotated off) + radon cc (ранг F). --full; graceful skip.
+    {"id": "type_complexity", "argv": [str(CHECK_DIR / "type_complexity_check.py")],
+     "fast": False, "full": True, "programs": None, "kind": "legacy", "timeout": 600},
     {"id": "bridge_check", "argv": [str(CHECK_DIR / "bridge_check.py")], "fast": True,
      "full": True, "programs": None, "kind": "hard", "timeout": 300},
     {"id": "culture_check", "argv": [str(CHECK_DIR / "culture_check.py")], "fast": True,
@@ -116,6 +119,7 @@ GATE_AREAS = {
     "ruff_f841": {"audit"},
     "ruff_arg001": {"audit"},
     "vulture": {"audit"},
+    "type_complexity": {"audit"},
     "bridge_check": {"audit", "agent", "plm", "tools"},
     "culture_check": {"audit", "repo", "tools"},
     "log_compliance": {"audit", "agent", "plm", "tools"},
@@ -147,6 +151,7 @@ CANARIES = {
     "ruff_f841": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
     "ruff_arg001": ("AUDIT_PROGRAMM/ruff/ruff.toml", "ARG001"),
     "vulture": ("AUDIT_PROGRAMM/check/vulture_check.py", "vulture"),
+    "type_complexity": ("AUDIT_PROGRAMM/check/type_complexity_check.py", "mypy"),
     "bridge_check": ("AUDIT_PROGRAMM/check/bridge_check.py", "_piscar_issues"),
     "culture_check": ("AUDIT_PROGRAMM/check/culture_check.py", "retention.json"),
     "log_compliance": ("AUDIT_PROGRAMM/check/log_compliance.py", "install_hooks"),
@@ -179,6 +184,7 @@ DEFFECTS = {
     "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (hard с 25.12.2026)"),
     "ARG001 (неиспользуемые аргументы, вне адаптеров/**kw)": ("ruff_arg001 (--full, hard с 25.12.2026)"),
     "Мёртвый код (неиспользуемые переменные/импорты) — vulture": ("vulture (--full, legacy)"),
+    "Сложность/типы (mypy-ошибки, radon-ранг F)": ("type_complexity (--full, legacy)"),
     "Dead store / застрявшая old_*/new_*": ("ast_code_map --dead-vars --strict (advisory, вне гейтов)"),
     "Живые ссылки на узлы дома (live-refs)": ("pkg_plm, pkg_agent, self_test"),
     "Единство версии релиза и кэша витрины (version.json == ?v=V<N>)": ("bridge_check, ui_check"),

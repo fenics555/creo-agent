@@ -37,7 +37,6 @@ def iterate_table(file_path, table_start, limit=2048):
         string_match = re.search(rb'[ -~]{2,30}', remaining)
         
         if string_match:
-            str_start = match_rel_pos + 1 + string_match.start()
             str_end = match_rel_pos + 1 + string_match.end()
             
             # Check for null terminator or f7 immediately after

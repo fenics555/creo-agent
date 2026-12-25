@@ -62,7 +62,6 @@ def main():
     rr = H.restore(TEST_STORE, r1['stamp'], S)
     ok_restore = True
     for e in json.load(open(H.list_snapshots(TEST_STORE)[0]['manifest'], 'r', encoding='utf-8'))['entries']:
-        src = os.path.join(TEST_SRC, e['rel'])
         dst = os.path.join(rr['out'], e['rel'])
         if hashlib.sha256(open(dst, 'rb').read()).hexdigest() != e['sha']:
             ok_restore = False
@@ -78,7 +77,7 @@ def main():
     except RuntimeError:
         check('restore guard', True)
 
-    r3 = H.run('folder', S, store=TEST_STORE, quiet=True)
+    H.run('folder', S, store=TEST_STORE, quiet=True)
     g1 = H.gc(TEST_STORE, dry=True)
     check('snapshots kept', len(H.list_snapshots(TEST_STORE)) == 3, 'n=%d' % len(H.list_snapshots(TEST_STORE)))
     check('gc dry default', g1['dry'] is True, str(g1))
@@ -96,9 +95,9 @@ def main():
     uniq_data = b'unique bytes ' * 500
     uniq_sha = hashlib.sha256(uniq_data).hexdigest()
     open(os.path.join(TEST_SRC, 'uniq.txt'), 'wb').write(uniq_data)
-    r5 = H.run('folder', S2, store=TEST_STORE, quiet=True)
+    H.run('folder', S2, store=TEST_STORE, quiet=True)
     os.remove(os.path.join(TEST_SRC, 'uniq.txt'))
-    r6 = H.run('folder', S2, store=TEST_STORE, quiet=True)
+    H.run('folder', S2, store=TEST_STORE, quiet=True)
     g3 = H.gc(TEST_STORE, dry=True)
     check('gc sees refcount0', g3['blobs'] >= 1 and os.path.exists(H.blob_path(TEST_STORE, uniq_sha)), str(g3))
     g4 = H.gc(TEST_STORE, dry=False)

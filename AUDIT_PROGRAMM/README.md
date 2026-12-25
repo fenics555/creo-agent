@@ -34,6 +34,7 @@
 | program_smoke.py | smoke всех программ класса Р: `python <engine> --help` (timeout 10 с, RC 0/1/2 без Traceback; `.bat` пропускаются); уборка только лог-артефактов (`*/log/run_*.txt`/`*.log` и пустые каталоги их родителей); гейт `program_smoke` в `--full` | `python program_smoke.py [--root DIR] [--timeout 10]` |
 | ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup); ruff запускается с `cwd=TOOLS`, пути находок всегда `AUDIT_PROGRAMM\...` (не зависят от папки запуска) | `python ruff_check.py [путь]` |
 | vulture_check.py | обёртка `vulture` (мёртвые переменные/импорты/атрибуты, `--min-confidence 80`, exclude backup/work/TEST); graceful skip (RC 0), если модуль не установлен; гейт `vulture` в `--full` (legacy) | `python vulture_check.py [путь]` |
+| type_complexity_check.py | обёртка `mypy` (типы, `--ignore-missing-imports --disable-error-code=var-annotated`, `--explicit-package-bases`) + `radon cc -j -n F` (критическая сложность) по `check\`+`index\`; graceful skip без модулей; гейт `type_complexity` в `--full` (legacy) | `python type_complexity_check.py` |
 | silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR; инвариант `[WARN] [PYTHONW_IO]` — `sys.stderr/stdout.write` в `*_gui/*_http/*_api` без guard (advisory, baseline не меняет) | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat); гейт `z_guard` в `--fast` (заменил `dead_settings` в матрице) | `python z_guard_check.py [путь]` |
 | self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2); timeout на прогоны, без рекурсии gates_fast→self_test; тест согласованности ключей карт `GATES`/`CANARIES`/`GATE_AREAS` | `python self_test_audit_programm.py` |
@@ -53,7 +54,7 @@
 | wiz_check_live.py | живая приёмка экрана проверок | `python wiz_check_live.py` |
 
 **Автономные оффлайн-пробы (гейты `--full`, `kind=hard`):** `audit_tools`, `design_check`, `io_map`, `smoke_rules_logic`, `stop_button_check`, `study_check`, `test_loop_watch_stress`, `test_rules_c1` — подключаются в `run_all_gates.py --full`, не влияют на время `--fast`.
-**Линтеры `--full` (legacy):** `vulture` (`vulture_check.py`) — мёртвый код; `ruff_arg001` (`kind=hard` с 25.12.2026) — неиспользуемые аргументы.
+**Линтеры `--full` (legacy):** `vulture` (`vulture_check.py`) — мёртвый код; `type_complexity` (`type_complexity_check.py`) — mypy-типы + radon F; `ruff_arg001` (`kind=hard` с 25.12.2026) — неиспользуемые аргументы.
 **Ручные пробы (живой сервер/БД, НЕ в авто-гейтах):** `wiz_check_live.py`, `probe8767.py`, `probe_live_c1.py`, `run_rules_vitrine_c1.py`, `smoke_plm_nav.py` — требуют работающего сервера/локальной модели/БД, запускаются вручную.
 
 ## scan\ — сканеры инженерных данных/сервисов
@@ -116,6 +117,7 @@
 | F401/F841/F811 (гигиена) | ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (hard с 25.12.2026) |
 | ARG001 (неиспользуемые аргументы, вне адаптеров/**kw) | ruff_arg001 (--full, hard с 25.12.2026) |
 | Мёртвый код (неиспользуемые переменные/импорты) — vulture | vulture (--full, legacy) |
+| Сложность/типы (mypy-ошибки, radon-ранг F) | type_complexity (--full, legacy) |
 | Dead store / застрявшая old_*/new_* | ast_code_map --dead-vars --strict (advisory, вне гейтов) |
 | Живые ссылки на узлы дома (live-refs) | pkg_plm, pkg_agent, self_test |
 | Единство версии релиза и кэша витрины (version.json == ?v=V<N>) | bridge_check, ui_check |

@@ -15,7 +15,7 @@ def search_in_directory(directory, pattern):
                         if pattern.encode('utf-8') in content:
                             print(f"[+] Found in: {file_path}")
                             found_files.append(file_path)
-                except Exception as e:
+                except Exception:
                     pass
     return found_files
 

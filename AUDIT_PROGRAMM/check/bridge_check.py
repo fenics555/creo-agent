@@ -38,11 +38,29 @@ except ImportError as e:
 _ADAPTER_TIMEOUT = 10
 
 
-def _read_json(p):
+def _json_no_dups(pairs):
+    """object_pairs_hook: повтор ключа в одном объекте JSON -> ValueError (дубль не проскакивает)."""
+    seen, dups = set(), []
+    for k, _v in pairs:
+        if k in seen and k not in dups:
+            dups.append(k)
+        seen.add(k)
+    if dups:
+        raise ValueError("повторяющиеся ключи JSON: %s" % ", ".join(dups))
+    return dict(pairs)
+
+
+def _read_json_checked(p):
+    """(данные, ошибка): ошибка — битый JSON или дубли ключей в одном объекте."""
     try:
-        return json.loads(Path(p).read_text(encoding="utf-8-sig"))
-    except Exception:                                    # noqa: BLE001
-        return {}
+        return json.loads(Path(p).read_text(encoding="utf-8-sig"),
+                          object_pairs_hook=_json_no_dups), None
+    except Exception as e:                               # noqa: BLE001
+        return {}, str(e)
+
+
+def _read_json(p):
+    return _read_json_checked(p)[0]
 
 
 def _norm_name(c):
@@ -399,27 +417,41 @@ def _parity_issues(d, pid, declared):
     return issues
 
 
+def _settings_dup_issues(d):
+    """settings\\settings.json: дубли ключей в одном объекте — тоже дефект манифеста."""
+    sp = d / "settings" / "settings.json"
+    if not sp.is_file():
+        return []
+    _data, err = _read_json_checked(sp)
+    if err and "повторяющиеся ключи" in err:
+        return ["settings.json: %s" % err]
+    return []
+
+
 def check_program(prog_dir):
     """Вернуть список проблем для одной программы (пусто = все мосты на месте)."""
     d = Path(prog_dir)
-    c = _read_json(d / "tool.json")
+    jissues = _settings_dup_issues(d)
+    c, jerr = _read_json_checked(d / "tool.json")
+    if jerr:
+        return ["tool.json: %s" % jerr] + jissues
     if not c:
-        return ["нет/битый tool.json"]
+        return ["нет/битый tool.json"] + jissues
     vcache = _version_cache_issues(d)
     cls = str(c.get("class") or "").upper()
     cmds = c.get("commands") or []
     pid = c.get("id") or d.name
     if cls in ("Ж", "ZH", "J"):                          # класс Ж: parity + идемпотентность (WARN)
-        issues = list(vcache)
+        issues = jissues + list(vcache)
         if cmds:
             issues.extend(_parity_issues(d, pid, _cmd_names(cmds)))
         issues.extend(_idem_issues(d, c))
         return issues
     if cls not in ("Р", "P", "R"):
-        return vcache                                    # гейт только для классов Р/Ж
+        return jissues + vcache                          # гейт только для классов Р/Ж
     if not cmds:
-        return vcache                                    # мосты проверяем для объявленных команд
-    issues = list(vcache)
+        return jissues + vcache                          # мосты проверяем для объявленных команд
+    issues = jissues + list(vcache)
     # API + schema_parity по именам (commands могут быть объектами)
     issues.extend(_parity_issues(d, pid, _cmd_names(cmds)))
     # CLI

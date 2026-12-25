@@ -219,26 +219,37 @@ if not [1 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" 
         if not p.exists()]:
     ok("правила и указатели на месте (карта, ИЗУЧЕНО, конституция крахов, движок уборки)")
 
-# --- 11. §11 кодировки: .py/.json без UTF-8 BOM; .bat без нулевых байт (CULTURE §5) ---------
+# --- 11. §11 кодировки: .py/.md/.json без UTF-8 BOM и U+FEFF в теле; .bat без NUL -----------
 AUDIT = ROOT / "tools" / "AUDIT_PROGRAMM"
-enc_bad = []
+enc_bad, feff_bad = [], []
 if AUDIT.exists():
     for f in (list(AUDIT.rglob("*.py")) + list(AUDIT.rglob("*.json"))
-              + list(AUDIT.rglob("*.bat"))):
+              + list(AUDIT.rglob("*.md")) + list(AUDIT.rglob("*.bat"))):
         if any(p in ("__pycache__", "backup") or p.startswith(".") for p in f.parts):
             continue
         try:
             raw = f.read_bytes()
         except OSError:
             continue
-        if f.suffix.lower() in (".py", ".json") and raw.startswith(b"\xef\xbb\xbf"):
+        suffix = f.suffix.lower()
+        if suffix in (".py", ".json") and raw.startswith(b"\xef\xbb\xbf"):
             enc_bad.append("%s (BOM)" % f.name)
-        elif f.suffix.lower() == ".bat" and b"\x00" in raw:
+        elif suffix == ".bat" and b"\x00" in raw:
             enc_bad.append("%s (NUL)" % f.name)
+        if suffix in (".py", ".md", ".json"):
+            # U+FEFF в ТЕЛЕ (не только BOM в начале): ломает ast.parse у читателей utf-8.
+            body = raw[3:] if raw.startswith(b"\xef\xbb\xbf") else raw
+            for ln, line in enumerate(body.decode("utf-8", errors="replace").splitlines(), 1):
+                if "\ufeff" in line:
+                    feff_bad.append("%s:%d" % (f.relative_to(ROOT), ln))
 if enc_bad:
     warn("§11 кодировки: %d файл(ов), не UTF-8 — %s" % (len(enc_bad), ", ".join(enc_bad[:6])))
 else:
     ok("§11 кодировки: .py/.json без BOM, .bat без NUL")
+if feff_bad:
+    bad("§11 U+FEFF в теле файла: %d — %s" % (len(feff_bad), ", ".join(feff_bad[:6])))
+else:
+    ok("§11 U+FEFF в теле .py/.md/.json не найден")
 
 print("")
 print("ИТОГ: нарушений %d, предупреждений %d" % (len(BAD), len(WARN)))

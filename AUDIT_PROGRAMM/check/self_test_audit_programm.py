@@ -182,6 +182,14 @@ def build_sandbox():
     _write(SANDBOX / "bc_http_bad" / "bchbad_api_adapter.py", BC_ADAPTER)
     _write(SANDBOX / "bc_http_bad" / "README.md", "api docs\n")
     _write(SANDBOX / "bc_http_bad" / "h.py", 'X = "/api/x"\n')
+    # дубли ключей JSON (tool.json): object_pairs_hook обязан поймать
+    _write(SANDBOX / "bc_dup_keys" / "tool.json",
+           '{"id": "dup1", "class": "\u0420", "id": "dup2"}\n')
+    # U+FEFF в ТЕЛЕ .py (не BOM): culture_check §11 обязан дать путь+строку
+    _write(SANDBOX / "feff_body" / "tools" / "AUDIT_PROGRAMM" / "check" / "bad_feff.py",
+           "X = 1\nY = \ufeff2\n")
+    _write(SANDBOX / "feff_clean" / "tools" / "AUDIT_PROGRAMM" / "check" / "ok.py",
+           "X = 1\n")
     _write(SANDBOX / "bc_sp" / "tool.json",
            '{"id": "spx", "class": "\u0420", "engine": "spx.py", "commands": ["c1"], '
            '"readme": "README.md"}\n')
@@ -438,6 +446,23 @@ def cross_checkers():
     if "HTTP:" not in out_h2:
         fail += 1
         print("  FAIL HTTP bad: не поймал отсутствие маркера")
+    _rc, out_dk = run_out(["-c", _bc_code("bc_dup_keys")])
+    if "повторяющиеся ключи" not in out_dk:
+        fail += 1
+        print("  FAIL json dup keys: дубль ключей в tool.json не пойман")
+    if "повторяющиеся" in out_h1:
+        fail += 1
+        print("  FAIL json dup keys: ложное срабатывание на валидном tool.json")
+    total += 1
+    rc_fb, out_fb = run_out([C / "culture_check.py", "--root", str(SANDBOX / "feff_body")])
+    if rc_fb != 1 or "U+FEFF в теле" not in out_fb or "bad_feff.py:2" not in out_fb:
+        fail += 1
+        print("  FAIL feff body: rc=%d (ожидался 1 + bad_feff.py:2)" % rc_fb)
+    _rc, out_fc = run_out([C / "culture_check.py", "--root", str(SANDBOX / "feff_clean")])
+    if "U+FEFF в теле .py/.md/.json не найден" not in out_fc:
+        fail += 1
+        print("  FAIL feff clean: ложное срабатывание")
+    total += 2
     _rc, out_sp = run_out(["-c", _bc_code("bc_sp")])
     if "schema_parity" not in out_sp or "WARN: schema_parity" in out_sp:
         fail += 1

@@ -37,7 +37,7 @@ def search_files_for_ids(search_dir, target_ids):
                             print(f"[!] MATCH FOUND: {full_path} contains ID {tid}")
                             found_matches.append((full_path, tid))
                             
-                except Exception as e:
+                except Exception:
                     # Silently skip files that can't be read
                     pass
                     
