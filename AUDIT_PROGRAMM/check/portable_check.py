@@ -22,8 +22,8 @@ import time
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 DEV = os.path.dirname(os.path.abspath(__file__))
 AGENT = str(AGENT_DIR)                       # tools\\agent

@@ -11,6 +11,7 @@ CLI: python self_test_audit_programm.py
 """
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess
@@ -143,6 +144,10 @@ def cross_checkers():
         ("pkg_plm", [AST, "--pkg-check", PLM], (0,)),
         ("pkg_agent", [AST, "--pkg-check", AGENT], (1,)),
         ("md_graph", [AST, "--md-graph", REPO], (0,)),
+        ("log_live", [C / "log_compliance.py"], (0,)),
+        ("bridge_parity", [C / "bridge_check.py", "--program", "plm_reader"], (0,)),
+        ("bridge_portable", [C / "bridge_check.py", "--root", str(C.parents[1])], (0,)),
+        ("gates_fast", [C / "run_all_gates.py", "--fast"], (0,)),
     ]
     outs, total, fail = {}, 0, 0
     for name, argv, exp in probes:
@@ -179,9 +184,10 @@ def cross_checkers():
     if not (sm and int(sm.group(1)) == crit):
         fail += 1
         print("  FAIL silent: CRITICAL счётчик != строк")
-    total += 2
+    total += 3
     for name, argv in (("pkg", [AST, "--pkg-check", PLM, "--json"]),
-                       ("silent", [C / "silent_home_log_check.py", C, "--json"])):
+                       ("silent", [C / "silent_home_log_check.py", C, "--json"]),
+                       ("log", [C / "log_compliance.py", "--json"])):
         _, out = run_out(argv)
         try:
             json.loads(out[out.index("{"):])
@@ -195,10 +201,21 @@ def cross_checkers():
     if "orphans=0" not in outs["md_graph"]:
         fail += 1
         print("  FAIL md_graph: orphans != 0")
+    total += 2
+    if "TIME: total=" not in outs.get("gates_fast", ""):
+        fail += 1
+        print("  FAIL run_all_gates: нет TIME")
+    if "schema_parity" not in outs.get("bridge_parity", ""):
+        fail += 1
+        print("  FAIL bridge: нет schema_parity")
     return total, fail
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="mutation-раннер чекеров AUDIT_PROGRAMM")
+    ap.add_argument("--cross", action="store_true",
+                    help="тяжёлые перекрёстные проверки (включаются в --full)")
+    opts = ap.parse_args(argv)
     try:
         build_sandbox()
     except OSError as e:
@@ -285,9 +302,13 @@ def main() -> int:
     zp_ok = '"zones"' in out_p and '"missing"' in out_p
     rows.append(("pkg zones json", 0, rc_p, zp_ok))
     fail += 1 if not zp_ok else 0
-    ctot, cfail = cross_checkers()
+    if opts.cross:
+        ctot, cfail = cross_checkers()
+        print("CROSS: %d/%d PASS" % (ctot - cfail, ctot))
+    else:
+        ctot, cfail = 0, 0
+        print("CROSS: пропущен (--cross только для --full)")
     total = len(rows) + ctot
-    print("CROSS: %d/%d PASS" % (ctot - cfail, ctot))
     print("ИТОГО: %d/%d PASS" % (total - fail - cfail, total))
     return 0 if (fail + cfail) == 0 else 1
 

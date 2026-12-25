@@ -33,6 +33,7 @@ README = AUDIT / "README.md"
 PY = sys.executable
 CREATE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 TOOLS = AGENT_DIR.parent
+TIMES = {}
 
 CHECK = str(CHECK_DIR)
 AST = str(AUDIT / "index" / "ast_code_map.py")
@@ -164,7 +165,11 @@ def _canary_check(gates: list[dict], canary_dir: Path | None) -> list[str]:
 
 
 def _select(args) -> list[dict]:
-    gates = [g for g in GATES if (g["full"] if args.full else g["fast"])]
+    gates = [dict(g) for g in GATES if (g["full"] if args.full else g["fast"])]
+    if args.full:                                       # тяжёлый cross — только в полном прогоне
+        for g in gates:
+            if g["id"] == "self_test":
+                g["argv"] = list(g["argv"]) + ["--cross"]
     if args.program:
         gates = [g for g in gates if g["programs"] is None or args.program in g["programs"]]
     return gates
@@ -208,7 +213,9 @@ def _summary_rows(gates, base, zacc=None, matrix_only=False):
         if matrix_only:
             rows.append((g["id"], "—", "—"))
             continue
+        _t0 = time.time()
         rc, out = _run(g)
+        TIMES[g["id"]] = time.time() - _t0
         st, bad, new = _evaluate(g, rc, out, base)
         det = "rc=%d новых=%d" % (rc, len(new))
         if g["id"] == "ruff_f821" and st == "PASS":
@@ -315,6 +322,7 @@ def main(argv=None) -> int:
     ap.add_argument("--canary-dir", type=Path, default=None, help="база канареек (mutation)")
     args = ap.parse_args(argv)
     args.fast = not args.full
+    TIMES.clear()
 
     if args.matrix:
         return _matrix()
@@ -362,6 +370,8 @@ def main(argv=None) -> int:
               " ".join("%s=%d" % (z, zacc[z]) for z in ZONES if zacc.get(z)))
     dur = time.time() - t0
     print("TIME: total=%.1f с" % dur)
+    for _gk in sorted(TIMES, key=lambda k: -TIMES[k]):
+        print("  TIME %-16s %.1f с" % (_gk, TIMES[_gk]))
     if dur > 60:
         print("ПРЕДУПРЕЖДЕНИЕ: прогон гейтов > 60 с (медленно/ночь)")
     fails = [r for r in rows if r[0] and r[1] == "FAIL"]

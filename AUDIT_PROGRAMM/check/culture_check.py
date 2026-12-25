@@ -162,6 +162,27 @@ if not [1 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" 
         if not p.exists()]:
     ok("правила и указатели на месте (карта, ИЗУЧЕНО, конституция крахов, движок уборки)")
 
+# --- 11. §11 кодировки: .py/.json без UTF-8 BOM; .bat без нулевых байт (CULTURE §5) ---------
+AUDIT = ROOT / "tools" / "AUDIT_PROGRAMM"
+enc_bad = []
+if AUDIT.exists():
+    for f in (list(AUDIT.rglob("*.py")) + list(AUDIT.rglob("*.json"))
+              + list(AUDIT.rglob("*.bat"))):
+        if any(p in ("__pycache__", "backup") or p.startswith(".") for p in f.parts):
+            continue
+        try:
+            raw = f.read_bytes()
+        except OSError:
+            continue
+        if f.suffix.lower() in (".py", ".json") and raw.startswith(b"\xef\xbb\xbf"):
+            enc_bad.append("%s (BOM)" % f.name)
+        elif f.suffix.lower() == ".bat" and b"\x00" in raw:
+            enc_bad.append("%s (NUL)" % f.name)
+if enc_bad:
+    warn("§11 кодировки: %d файл(ов), не UTF-8 — %s" % (len(enc_bad), ", ".join(enc_bad[:6])))
+else:
+    ok("§11 кодировки: .py/.json без BOM, .bat без NUL")
+
 print("")
 print("ИТОГ: нарушений %d, предупреждений %d" % (len(BAD), len(WARN)))
 print("КУЛЬТУРА: " + ("ЧИСТО" if not BAD else "ЕСТЬ НАРУШЕНИЯ — см. ❌ выше"))

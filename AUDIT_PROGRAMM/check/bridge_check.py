@@ -130,6 +130,28 @@ def _piscar_issues(d):
     return issues
 
 
+_GENERIC_CMDS = {"status", "ping", "schema", "health"}
+
+
+def _cross_program_adapter(d, cmd, own_adapter, pid):
+    """Команду зовёт адаптер ДРУГОЙ программы, знающий этот pid (внешняя зависимость)."""
+    root = d.parent
+    for p in root.rglob("*_api_adapter.py"):
+        if "__pycache__" in p.parts or p == own_adapter:
+            continue
+        if any(str(x).lower().startswith("backup") for x in p.parts):
+            continue
+        try:
+            txt = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if pid.lower() not in txt.lower():          # адаптер не про эту программу
+            continue
+        if ("'%s'" % cmd) in txt or ('"%s"' % cmd) in txt:
+            return p.name
+    return ""
+
+
 def check_program(prog_dir):
     """Вернуть список проблем для одной программы (пусто = все мосты на месте)."""
     d = Path(prog_dir)
@@ -151,6 +173,18 @@ def check_program(prog_dir):
         missing = [x for x in cmds if x not in have and x.lower() not in ("schema", "ping")]
         if missing:
             issues.append("API: нет хендлеров для %s" % ", ".join(missing))
+    # schema_parity: команды из schema(), которых нет в tool.json commands
+    if not err and have:
+        declared = {str(x) for x in cmds}
+        own = _adapter_file(pid, d)
+        for cmd in sorted(set(have) - declared - {"schema", "ping"}):
+            hit = "" if cmd in _GENERIC_CMDS else _cross_program_adapter(d, cmd, own, pid)
+            if hit:
+                issues.append("WARN: schema_parity '%s' нет в tool.json, зовётся из %s "
+                              "(внешняя — уточнить контракт)" % (cmd, hit))
+            else:
+                issues.append("WARN: schema_parity '%s' есть в schema(), нет в tool.json "
+                              "(внутренняя)" % cmd)
     # CLI
     eng = c.get("engine")
     if not eng or not (d / eng).is_file():
@@ -254,6 +288,12 @@ def check_all(root=None):
     return bad
 
 
+def _parts(issues):
+    crit = [x for x in issues if not str(x).startswith("WARN: ")]
+    warn = [x for x in issues if str(x).startswith("WARN: ")]
+    return crit, warn
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--root" in argv:
@@ -275,22 +315,37 @@ def main(argv=None):
         if not d.is_dir():
             print("bridge_check: нет программы %s" % pid)
             return 2
-        iss = check_program(d)
-        if iss:
+        crit, warn = _parts(check_program(d))
+        for x in warn:
+            print("  ⚠ %s: %s" % (pid, x))
+        if crit:
             print("bridge_check: %s — ПРОБЛЕМЫ:" % pid)
-            for x in iss:
+            for x in crit:
                 print("  -", x)
             return 1
-        print("bridge_check: %s — все мосты на месте" % pid)
+        print("bridge_check: %s — все мосты на месте%s"
+              % (pid, " (есть WARN)" if warn else ""))
         return 0
     bad = check_all()
-    if bad:
-        print("bridge_check: НАЙДЕНЫ НЕПОЛНЫЕ МОСТЫ (%d программ):" % len(bad))
-        for pid, iss in bad.items():
+    crit_map, warn_map = {}, {}
+    for pid, iss in bad.items():
+        c, w = _parts(iss)
+        if c:
+            crit_map[pid] = c
+        if w:
+            warn_map[pid] = w
+    for pid, iss in warn_map.items():
+        for x in iss:
+            print("  ⚠ %s: %s" % (pid, x))
+    if crit_map:
+        print("bridge_check: НАЙДЕНЫ НЕПОЛНЫЕ МОСТЫ (%d программ):" % len(crit_map))
+        for pid, iss in crit_map.items():
             for x in iss:
                 print("  ❌ %s: %s" % (pid, x))
         return 1
-    print("bridge_check: все программы класса Р с commands — мосты на месте")
+    n_warn = sum(len(v) for v in warn_map.values())
+    print("bridge_check: все программы класса Р с commands — мосты на месте"
+          + ("" if not n_warn else " (WARN: %d)" % n_warn))
     return 0
 
 

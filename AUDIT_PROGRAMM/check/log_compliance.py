@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 from _paths import (AGENT_DIR, AI_ROOT, PLM_DIR, REPO_DIR, TMP_LOG_DIR,
-                    classify_path)
+                    classify_path, SECRET_RX)
 
 try:                                             # консоль Windows роняет вывод с эмодзи
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -72,10 +72,6 @@ SERVICE_KEYS = {"home", "home_cap_mb"}
 DATE_RX = re.compile(r"^\d{4}-\d{2}-\d{2}\.jsonl(\.\d+)?$")
 OLD_LOG_RX = re.compile(r"D:[\\/]+AI[\\/]+log[\\/]", re.I)
 Z_REPO_LOG_RX = re.compile(r"(Z:[\\/]+[^\"'\s]*log|\\repo\\[^\"'\s]*log)", re.I)
-SECRET_RX = re.compile(
-    r"(Bearer\s+[A-Za-z0-9._~+/=-]{8,}"
-    r"|(?:api[_-]?key|apikey|access_token|token|password|passwd|secret|key)"
-    r"\s*[:=]\s*(?!\*\*\*)[^\s\"',;}]{4,})", re.I)
 
 FINDINGS = []            # (sev, zone, code, msg)
 CHECKED = {"retention": False, "journal": False, "layers": False,

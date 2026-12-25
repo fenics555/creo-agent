@@ -18,9 +18,8 @@ import os
 import sys
 from pathlib import Path
 
-from _paths import CHECK_DIR, classify_path, ZONES
+from _paths import CHECK_DIR, classify_path, ZONES, LOG_NAMES
 
-LOG_NAMES = {"emit", "log", "_warn", "_err", "warning", "error", "print", "exception", "critical"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
              "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules"}
 

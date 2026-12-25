@@ -20,8 +20,8 @@ import study_tools as ST  # noqa: E402
 
 try:      # консоль Windows (cp1251/cp866) калечит эмодзи и роняет вывод — крах 24.09.2026
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+except Exception as e:
+    print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 OK = [True]
 TOPIC = "_проба_инструмента"

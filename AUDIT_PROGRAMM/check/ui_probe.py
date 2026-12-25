@@ -177,8 +177,8 @@ def check_subprograms():
     try:
         os.remove(tmp)
         os.rmdir(URN_DIR)
-    except OSError:
-        pass
+    except OSError as e:
+        print("INFO: ui_probe temp cleanup: %s" % e)
 
 
 if __name__ == "__main__":

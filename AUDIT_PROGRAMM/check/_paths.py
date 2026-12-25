@@ -6,6 +6,7 @@
     from _paths import AGENT_DIR, PROBA_DIR, URN_DIR, ensure_agent_on_path
 """
 from pathlib import Path
+import re
 import sys
 
 CHECK_DIR = Path(__file__).resolve().parent          # ...\AUDIT_PROGRAMM\check
@@ -34,6 +35,14 @@ def ensure_agent_on_path() -> Path:
 
 
 ZONES = ("vendor", "temp", "archive", "tests", "dev", "prod")
+
+# Общие константы проверок (единый дом; ранее дублировались в чекерах).
+LOG_NAMES = {"emit", "log", "_warn", "_err", "warning", "error", "print",
+             "exception", "critical"}
+SECRET_RX = re.compile(
+    r"(Bearer\s+[A-Za-z0-9._~+/=-]{8,}"
+    r"|(?:api[_-]?key|apikey|access_token|token|password|passwd|secret|key)"
+    r"\s*[:=]\s*(?!\*\*\*)[^\s\"',;}]{4,})", re.I)
 
 
 def classify_path(path) -> str:
