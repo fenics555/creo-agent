@@ -32,7 +32,7 @@ for _a in sys.argv[1:]:
 
 try:                                    # Windows-консоль cp1251: печатаем UTF-8, но без жёсткого краша
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
-except Exception as e:
+except Exception as e:  # noqa: BLE001 — консоль cp1251 не должна ронять вывод
     print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
 if SANDBOX:      # песочница: и проверяем, и пишем (эталон/отчёт) ТОЛЬКО внутри копии
@@ -51,6 +51,9 @@ NAMERX = re.compile(r"^\s*#?\s*name:\s*([\w\-]+)", re.M)
 HEAD_LINES = 40   # шапка — это НАЧАЛО файла: у сборников (SKILL_CHARGE*) ниже вшиты тела
                   # чужих скиллов со своими name:, и поиск по всему файлу давал ложный «mismatch»
 STAGE = {"SKILL_crash_constitution.md", "SKILL_crash_index.md"}   # документы темы, а не экземпляры болезни
+# 25.12.2026 (слово владельца): скилл внешнего архитектора Gemini читается владельцем
+# целиком в отдельном окне — порог oversize 10 КБ (для локальных моделей) на него не действует
+OVERSIZE_EXEMPT = {"SKILL_ide_gemini_architect.md"}
 
 
 def head(t):
@@ -151,7 +154,7 @@ REPO_BASE = os.path.join(SANDBOX, "repo") if SANDBOX else r"D:\AI\repo"
 REPO_CORE_PROG = [REPO_BASE] + [os.path.join(REPO_BASE, d)
                                 for d in ("SKILLS", "CORE", "Prog", "IDE", "AUDIT", "LLM", "crash")]
 SEK_ALL = re.compile(
-    r"(?:([A-Za-zА-Яа-я0-9_\\/.\-]*SKILL_[A-Za-z0-9_\-]+\.md)|(\.clinerules))"
+    r"(?:([A-Za-zА-Яа-я0-9_\\/.\-]*SKILL_[A-Za-z0-9_\-]+\.md)|(\.clinerules)|([A-Za-z0-9_\-]+))"
     r"\s*§\s*([0-9A-Za-z]+(?:\.[0-9]+)?)"
     r"|§\s*([0-9A-Za-z]+(?:\.[0-9]+)?)")
 _CL_SECTIONS = None
@@ -205,10 +208,10 @@ for root in ROOTS:
                 notes.append("NESTED: %s/%s: name mismatch (found %s, expected %s)" % (label_of(p), fn, m.group(1), exp))
         try:
             sz = os.path.getsize(p)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 — getsize не должен ронять прогон, пишем в stderr
             print("WARN: skills_check: getsize %s: %s" % (p, e), file=sys.stderr)
             continue
-        if sz > 10240:
+        if sz > 10240 and fn not in OVERSIZE_EXEMPT:
             notes.append("%s: oversize %d bytes (>10240)" % (fn, sz))
         for link in sorted(set(LINKRX.findall(t))):
             if any(ch in link for ch in "<>"):
@@ -222,7 +225,8 @@ for root in ROOTS:
         # 25.12.2026: резолв §-ссылок (локальные §N, префиксные SKILL_<имя> §N / .clinerules §N)
         local_nums = _section_nums(t)
         for m in SEK_ALL.finditer(t):
-            skill_pref, cl_rules, pnum, lnum = m.group(1), m.group(2), m.group(3), m.group(4)
+            skill_pref, cl_rules, token, pnum, lnum = (m.group(1), m.group(2), m.group(3),
+                                                       m.group(4), m.group(5))
             if pnum is not None:
                 if not re.fullmatch(r"\d+(?:\.\d+)?", pnum):
                     continue                                   # плейсхолдер §N / §X
@@ -239,6 +243,23 @@ for root in ROOTS:
                 elif cl_rules:
                     if pnum not in _clinerules_sections():
                         notes.append("%s: broken §ref .clinerules §%s" % (fn, pnum))
+                elif token:
+                    # 25.12.2026 (слово владельца): префикс `имя_скилла §N` без `.md`
+                    # (напр. `subagent_orchestration §10`) резолвим в `SKILL_<имя>.md`,
+                    # если такой файл есть; иначе это голая §-ссылка (прежнее поведение)
+                    if token.lower().startswith("skill_"):
+                        fname = token + ".md"
+                    else:
+                        fname = "SKILL_" + token + ".md"
+                    tgt = _find_skill(fname)
+                    if tgt:
+                        if not re.fullmatch(r"\d+", pnum):
+                            continue
+                        if pnum not in _section_nums(read(tgt)):
+                            notes.append("%s: broken §ref %s §%s" % (fn, fname, pnum))
+                    elif local_nums and re.fullmatch(r"\d+", pnum) and pnum not in local_nums:
+                        if not is_index(fn):
+                            notes.append("%s: broken §ref §%s (нет раздела)" % (fn, pnum))
             else:
                 if lnum and re.fullmatch(r"\d+", lnum) and local_nums and lnum not in local_nums:
                     # индекс/сборник — голый §N это навигация, не ошибка;
@@ -291,7 +312,7 @@ try:
         lines.extend(delta)
         if not new and not fixed:
             lines.append("stable: %d" % len(cur))
-except Exception as e:
+except Exception as e:  # noqa: BLE001 — ошибка delta не должна ронять отчёт
     lines.append("delta err: %r" % e)
 
 os.makedirs(os.path.dirname(REPORT), exist_ok=True)
