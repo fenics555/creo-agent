@@ -15,10 +15,6 @@ from pathlib import Path
 import core
 from core import db
 import settings
-try:
-    import creo_tools as CR
-except Exception:
-    CR = None
 
 JOURNAL = core.REPO / "Трейлы" / "TRAIL_JOURNAL.md"
 FTRAILS = Path(r"Z:\PTC\CREO-START\START-STD\fleet_trails")
@@ -161,6 +157,10 @@ def _journal(reps):
 
 def _find_trails(count):
     dirs = []
+    try:
+        import creo_tools as CR
+    except Exception:
+        CR = None
     if CR:
         v = ((CR.creo_call("creo", "get_config", {"name": "trail_dir"}, 10) or {}).get("data") or {}).get("values") or []
         if v: dirs.append(v[0])
