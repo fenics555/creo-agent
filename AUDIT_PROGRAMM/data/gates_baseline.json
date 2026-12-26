@@ -1,7 +1,7 @@
 {
  "meta": {
-  "updated": "25.12.2026 20:50",
-  "reason": "type_complexity gate + FEFF-body + json dup keys (25.12.2026)"
+  "updated": "26.12.2026 11:35",
+  "reason": "B4: nested-repo gates"
  },
  "gates": {
   "ruff_f821": [],
@@ -81,7 +81,19 @@
    "AUDIT_PROGRAMM/index/ast_code_map.py: error: Incompatible types in assignment (expression has type \"FuncInfo | None\", variable has type \"FuncInfo\")  [assignment]",
    "AUDIT_PROGRAMM/index/ast_code_map.py: radon F _dv_analyze_function (CC 76)",
    "AUDIT_PROGRAMM/index/ast_code_map.py: radon F main (CC 87)",
-   "AUDIT_PROGRAMM/index/skills_index/skills_index.py: error: Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"  [union-attr]"
-  ]
+   "AUDIT_PROGRAMM/index/skills_index/skills_index.py: error: Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"  [union-attr]",
+   "AUDIT_PROGRAMM/index/smart_search/smart_search.py: error: Item \"TextIO\" of \"TextIO | Any\" has no attribute \"reconfigure\"  [union-attr]"
+  ],
+  "ruff_f_llm_router": [],
+  "ruff_f_chrome_kilo_bridge": [
+   "chrome_kilo_bridge/bridge_core.py: F841 Local variable `as_json` is assigned to but never used",
+   "chrome_kilo_bridge/bridge_http.py: F401 [*] `collections.deque` imported but unused",
+   "chrome_kilo_bridge/bridge_http.py: F401 [*] `threading` imported but unused",
+   "chrome_kilo_bridge/kilo_bridge.py: F401 [*] `pathlib.Path` imported but unused",
+   "chrome_kilo_bridge/recon_kilo_db.py: F401 [*] `sys` imported but unused",
+   "chrome_kilo_bridge/smoke_bridge.py: F401 [*] `cdp_chrome` imported but unused"
+  ],
+  "ruff_f_session_manager": [],
+  "ruff_f_agent_settings": []
  }
 }

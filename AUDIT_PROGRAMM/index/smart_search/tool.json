@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "smart_search",
+  "title": "SMART SEARCH (индекс узлов: AST-символы, контракты tool.json, колонки БД, шапки скиллов; FTS5)",
+  "version": "1",
+  "kind": "act",
+  "group": "prog",
+  "needs_creo": false,
+  "class": "Р",
+  "engine": "smart_search.py",
+  "readme": "README.md",
+  "inherits": [],
+  "commands": [
+    {
+      "name": "status",
+      "summary": "сервисный статус (read, IETF-стиль)",
+      "write": false,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "rebuild",
+      "summary": "перестроить индекс (write: apply+idem_key+trace_id)",
+      "write": true,
+      "params": {
+        "type": "object",
+        "properties": {
+          "mode": {"type": "string", "enum": ["full", "incremental"]},
+          "apply": {"type": "boolean"},
+          "idem_key": {"type": "string"},
+          "trace_id": {"type": "string"}
+        },
+        "required": ["mode", "apply", "idem_key", "trace_id"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "find",
+      "summary": "поиск узлов по FTS (read)",
+      "write": false,
+      "params": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string"},
+          "kind": {"type": "string", "enum": ["symbol", "contract", "column", "skill", "all"]},
+          "limit": {"type": "integer"}
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "graph",
+      "summary": "граф вызовов символа (read)",
+      "write": false,
+      "params": {
+        "type": "object",
+        "properties": {
+          "symbol": {"type": "string"},
+          "direction": {"type": "string", "enum": ["callers", "callees"]},
+          "depth": {"type": "integer"}
+        },
+        "required": ["symbol"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "schema",
+      "summary": "контракт команд (JSON Schema)",
+      "write": false,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "ping",
+      "summary": "проба живости",
+      "write": false,
+      "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "portable": "AUDIT_PROGRAMM/check/portable_check.py",
+  "notes": "B4 (26.12.2026): класс «Р», Закон №7, Эталон V3. Движок + Писарь-каркас (JSON-RPC 2.0, идемпотентность §5 lookup+store под Lock, IDEM_TTL=86400, keep_out=200, max_age=600) + адаптер. Инкрементальный build по manifest (size+mtime); вывод — файл:строка + сигнатура. Своя db\\smart_index.db (FTS5), пишет только в себя.",
+  "inputs": [
+    {
+      "name": "db",
+      "type": "string",
+      "desc": "своя db\\smart_index.db (SQLite FTS5), только чтение skills_index.db (mode=ro)"
+    }
+  ],
+  "api_adapter": "smart_search_api_adapter.py"
+}

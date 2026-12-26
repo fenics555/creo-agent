@@ -109,7 +109,17 @@ GATES = [
     {"id": "test_loop_watch_stress", "argv": [str(CHECK_DIR / "test_loop_watch_stress.py")], "fast": False,
      "full": True, "programs": None, "kind": "hard", "timeout": 180},
     {"id": "test_rules_c1", "argv": [str(CHECK_DIR / "test_rules_c1.py")], "fast": False,
-     "full": True, "programs": None, "kind": "hard", "timeout": 120},
+      "full": True, "programs": None, "kind": "hard", "timeout": 120},
+    # B4 (26.12.2026): F-класс по боевым программам (F401,F821,F841), cwd=TOOLS через ruff_check.
+    # Только --full (не замедляет --fast); legacy — фон baseline, кроме F821 (strict forbidden).
+    {"id": "ruff_f_llm_router", "argv": [RUFF, str(TOOLS / "llm_router"), "--select", "F401,F821,F841"],
+      "fast": False, "full": True, "programs": ["llm_router"], "kind": "legacy", "timeout": 120},
+    {"id": "ruff_f_chrome_kilo_bridge", "argv": [RUFF, str(TOOLS / "chrome_kilo_bridge"), "--select", "F401,F821,F841"],
+      "fast": False, "full": True, "programs": ["chrome_kilo_bridge"], "kind": "legacy", "timeout": 120},
+    {"id": "ruff_f_session_manager", "argv": [RUFF, str(TOOLS / "session_manager"), "--select", "F401,F821,F841"],
+      "fast": False, "full": True, "programs": ["session_manager"], "kind": "legacy", "timeout": 120},
+    {"id": "ruff_f_agent_settings", "argv": [RUFF, str(TOOLS / "agent_settings"), "--select", "F401,F821,F841"],
+      "fast": False, "full": True, "programs": ["agent_settings"], "kind": "legacy", "timeout": 120},
 ]
 
 # --diff: какую зону изменений «покрывает» гейт (audit/agent/plm/repo).
@@ -143,6 +153,10 @@ GATE_AREAS = {
     "study_check": {"audit"},
     "test_loop_watch_stress": {"tools"},
     "test_rules_c1": {"agent"},
+    "ruff_f_llm_router": {"tools"},
+    "ruff_f_chrome_kilo_bridge": {"tools"},
+    "ruff_f_session_manager": {"tools"},
+    "ruff_f_agent_settings": {"tools"},
 }
 
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
@@ -175,6 +189,10 @@ CANARIES = {
     "study_check": ("AUDIT_PROGRAMM/check/study_check.py", "def chk"),
     "test_loop_watch_stress": ("AUDIT_PROGRAMM/check/test_loop_watch_stress.py", "def sf"),
     "test_rules_c1": ("AUDIT_PROGRAMM/check/test_rules_c1.py", "def t"),
+    "ruff_f_llm_router": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
+    "ruff_f_chrome_kilo_bridge": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
+    "ruff_f_session_manager": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
+    "ruff_f_agent_settings": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
 }
 
 # Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).
@@ -182,6 +200,7 @@ DEFFECTS = {
     "ImportError / нет атрибута в from X import Y": ("pkg_plm, pkg_agent, smoke_plm (п.9)"),
     "Синтаксис / F821 / FAIL / ❌ (strict forbidden)": ("ruff_f821 (strict forbidden; baseline не прячет FAIL)"),
     "F401/F841/F811 (гигиена)": ("ruff_f821 — фон, не блокирует; F841 новых — ruff_f841 (hard с 25.12.2026)"),
+    "F-класс по боевым программам (F401/F821/F841 вне AUDIT)": ("ruff_f_llm_router, ruff_f_chrome_kilo_bridge, ruff_f_session_manager, ruff_f_agent_settings (--full, legacy; B4 26.12.2026)"),
     "ARG001 (неиспользуемые аргументы, вне адаптеров/**kw)": ("ruff_arg001 (--full, hard с 25.12.2026)"),
     "Мёртвый код (неиспользуемые переменные/импорты) — vulture": ("vulture (--full, legacy)"),
     "Сложность/типы (mypy-ошибки, radon-ранг F)": ("type_complexity (--full, legacy)"),
