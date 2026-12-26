@@ -1,0 +1,8 @@
+# sgconfig.yml — ast-grep config for AUDIT_PROGRAMM\ast_grep (B2, batch Z-1, 26.12.2026).
+# rule_dir points to the existing rules\ (write_without_apply.yml, relative to this file).
+# Scan exclusions: backup / archive / vendor (law 4.9 and _paths classify_path zones).
+rule_dir: rules
+exclude:
+  - "**/backup/**"
+  - "**/archive/**"
+  - "**/vendor/**"

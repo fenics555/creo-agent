@@ -12,6 +12,9 @@ r"""run_all_gates.py — единый оркестратор гейтов дом
   --canary-dir <dir>     : база путей канареек (для mutation-теста)
   --diff                 : только гейты, релевантные изменённым файлам (git status/diff)
   --diff-paths <file>    : изолированный список путей для --diff (тесты; вместо git)
+  --sweep                : перекрёстный прогон всех *_check.py по активным узлам дома
+                           (tool_contract.all_dirs + repo); матрица -> tmp\log\reports\
+                           REPORT_SWEEP_<YYYY-MM-DD>.md; backup/archive/vendor — исключены
 
 RC: 0 — чисто; 1 — есть новые/запрещённые находки или гейт упал; 2 — ошибка вызова.
 """
@@ -21,13 +24,14 @@ import argparse
 import concurrent.futures
 import datetime as _dt
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, REPO_DIR, TMP_LOG_DIR, ZONES
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, REPO_DIR, TMP_LOG_DIR, ZONES, classify_path, ensure_agent_on_path
 
 AUDIT = CHECK_DIR.parent
 DATA = AUDIT / "data"
@@ -547,12 +551,95 @@ def _matrix() -> int:
         print("README не читается: %s" % e, file=sys.stderr)
         return 2
     if begin in txt and end in txt:
-        txt = re.sub(re.escape(begin) + r".*?" + re.escape(end), block, txt, flags=re.S)
+        new = re.sub(re.escape(begin) + r".*?" + re.escape(end), block, txt, flags=re.S)
     else:
-        txt = txt.rstrip() + "\n\n" + block + "\n"
-    README.write_text(txt, encoding="utf-8")
+        new = txt.rstrip() + "\n\n" + block + "\n"
+    if new == txt:
+        print("--matrix: README актуален — ничего не писали (read-only, Z-1)")
+        return 0
+    README.write_text(new, encoding="utf-8")
     print("матрица гейтов обновлена в %s" % README)
     return 0
+
+
+# p.2b (Z-1, 26.12.2026): как каждый чекер принимает цель — по свежему чтению main():
+# pos = позиционный аргумент пути, root = --root, global = скан всего дома (аргумента нет).
+# skills_check НЕ таргетится по узлам: в песочничном режиме пишет ВНУТРИ копии
+# (skills_check.py:39-44) — прогон один раз глобально, без аргумента.
+SWEEP_MODES = {
+    "ast_grep_check.py": "pos", "culture_check.py": "pos", "portable_check.py": "pos",
+    "ruff_check.py": "pos", "silent_home_log_check.py": "pos", "vulture_check.py": "pos",
+    "z_guard_check.py": "pos", "bridge_check.py": "root", "skills_check.py": "global",
+}
+
+
+def _sweep() -> int:
+    disc = ""
+    try:
+        ensure_agent_on_path()
+        import tool_contract
+        nodes = {pid: Path(p) for pid, p in tool_contract.all_dirs().items()}
+    except Exception as e:                                            # noqa: BLE001
+        disc = "РАСХОЖДЕНИЕ: tool_contract.all_dirs() недоступна: %s" % e
+        nodes = {}
+    nodes["repo"] = REPO_DIR
+    active = {pid: p for pid, p in nodes.items()
+              if p.is_dir() and classify_path(p) not in ("archive", "vendor")}
+    checkers = sorted(CHECK_DIR.glob("*_check.py"))
+    if not active or not checkers:
+        print("--sweep: нечего прогонять", file=sys.stderr)
+        return 2
+    rows = []
+    t0 = time.time()
+    env = dict(os.environ, PYTHONUTF8="1")
+    for cp in checkers:
+        mode = SWEEP_MODES.get(cp.name, "global")
+        timeout = 120 if cp.name == "portable_check.py" else 60
+        targets = sorted(active.items(), key=lambda kv: kv[0]) if mode != "global" else [("(house)", None)]
+        for nid, node in targets:
+            argv = [PY, "-X", "utf8", str(cp)]
+            if node is not None:
+                argv += ["--root", str(node)] if mode == "root" else [str(node)]
+            _t = time.time()
+            try:
+                pr = subprocess.run(argv, env=env, cwd=str(AUDIT), capture_output=True,
+                                    text=True, encoding="utf-8", errors="replace",
+                                    creationflags=CREATE, timeout=timeout)
+                rc, out = pr.returncode, (pr.stdout or "") + "\n" + (pr.stderr or "")
+            except subprocess.TimeoutExpired:
+                rc, out = 2, "ТАЙМАУТ %d с" % timeout
+            except FileNotFoundError as e:                            # noqa: BLE001
+                rc, out = 2, "не запускается: %s" % e
+            note = "SKIP" if "SKIP" in out else ""
+            rows.append((nid, cp.name, rc, time.time() - _t, len(_findings(out)), note))
+    dur = time.time() - t0
+    tot = sum(r[4] for r in rows)
+    lines = ["# REPORT_SWEEP %s" % _dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "",
+             "Узлов: %d (tool_contract.all_dirs() + repo); чекеров: %d; время: %.1f с; находок: %d."
+             % (len(active), len(checkers), dur, tot),
+             "Расхождение: %s" % (disc or "нет — tool_contract.all_dirs() подтверждена (agent\\tool_contract.py:343)"),
+             "Исключения: backup/archive/vendor (tool_contract._EXCLUDE_DIRS + classify_path);",
+             "global-чекеры (без аргумента цели) — один прогон на дом; skills_check не таргетится",
+             "(пишет в песочницу); отсутствующие инструменты — graceful SKIP (rc0).",
+             "",
+             "| Узел | Чекер | RC | Время | Находки |",
+             "|---|---|---|---|---|"]
+    for nid, name, rc, dt, finds, note in rows:
+        lines.append("| %s | %s | %d | %.2f с | %d%s |"
+                     % (nid, name, rc, dt, finds, (" SKIP" if note else "")))
+    try:
+        rep = TMP_LOG_DIR / "reports"
+        rep.mkdir(parents=True, exist_ok=True)
+        rp = rep / ("REPORT_SWEEP_%s.md" % _dt.datetime.now().strftime("%Y-%m-%d"))
+        rp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError as e:                                              # noqa: BLE001
+        print("--sweep: отчёт не записан: %s" % e, file=sys.stderr)
+        return 2
+    print("--sweep: узлов=%d, чекеров=%d, время=%.1f с, находок=%d -> %s"
+          % (len(active), len(checkers), dur, tot, rp))
+    for r in [x for x in rows if x[2] != 0 or x[4]][:15]:
+        print("  rc=%d %s | %s | находок=%d%s" % (r[2], r[0], r[1], r[4], (" SKIP" if r[5] else "")))
+    return 1 if tot else 0
 
 
 def main(argv=None) -> int:
@@ -564,6 +651,8 @@ def main(argv=None) -> int:
     act.add_argument("--update-baseline", action="store_true", help="записать легаси-фон")
     act.add_argument("--matrix", action="store_true", help="перегенерировать матрицу в README")
     act.add_argument("--canary-only", action="store_true", help="только канарейки")
+    act.add_argument("--sweep", action="store_true",
+                     help="перекрёстный прогон *_check.py по узлам дома (REPORT_SWEEP_<date>.md)")
     ap.add_argument("--program", default="", help="id программы (agent, plm_reader)")
     ap.add_argument("--reason", default="", help="причина обновления baseline (обязательна)")
     ap.add_argument("--canary-dir", type=Path, default=None, help="база канареек (mutation)")
@@ -574,9 +663,13 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     args.fast = not args.full
     TIMES.clear()
+    if args.full:                                             # p.2a (Z-1, 26.12.2026): гейт-подпроцессы
+        os.environ.setdefault("PLM_SANDBOX", "1")             # с sandbox-флагом
 
     if args.matrix:
         return _matrix()
+    if args.sweep:
+        return _sweep()
 
     gates = _select(args)
     if args.diff:

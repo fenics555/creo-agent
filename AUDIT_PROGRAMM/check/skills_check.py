@@ -19,7 +19,7 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # RC учитывает NEW из delta; резолв ссылок в песочнице — через REPO_BASE;
 # голый `§N` в индексном файле (таблица) не считается битой локальной ссылкой.
 import os
-from _paths import AGENT_DIR, TMP_LOG_DIR
+from _paths import AGENT_DIR, TMP_LOG_DIR, REPO_DIR
 import re
 import sys
 import time
@@ -44,8 +44,8 @@ if SANDBOX:      # песочница: и проверяем, и пишем (э�
 else:
     BASELINE = str(AGENT_DIR / "data" / "skills_check_baseline.txt")
     REPORT = str(TMP_LOG_DIR / "skills_check" / "skills_check_report.txt")
-    CRASH = r"D:\AI\repo\crash"
-    ROOTS = [r"D:\AI\repo", r"D:\AI\repo\SKILLS", r"D:\AI\repo\CORE", r"D:\AI\repo\Prog"]
+    CRASH = str(REPO_DIR / "crash")
+    ROOTS = [str(REPO_DIR), str(REPO_DIR / "SKILLS"), str(REPO_DIR / "CORE"), str(REPO_DIR / "Prog")]
 PTR = "\u044d\u0442\u043e\u0442 \u0444\u0430\u0439\u043b \u2014 \u0443\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c"
 ERRF = "\u041e\u0428\u0418\u0411\u041a\u0410"
 NAMERX = re.compile(r"^\s*#?\s*name:\s*([\w\-]+)", re.M)
