@@ -14,6 +14,7 @@ FULL_LOG = Path(core.BASE) / "diag_full.log"
 CREO_LOG = Path(core.BASE) / "diag_creoson.log"
 
 BAD = ("ошибка исполнения", "traceback", "недоступен", "исключение:", "не удалось", "failed", "молчит", "exception")
+W_ERRS = 0
 
 def _w(line, both=False):
     try:
@@ -22,8 +23,11 @@ def _w(line, both=False):
         if both:
             with open(CREO_LOG, "a", encoding="utf-8") as f:
                 f.write("%s %s\n" % (time.strftime("%m-%d %H:%M:%S"), line))
-    except Exception:
-        pass
+    except Exception as exc:                   # журнал о самом себе -> печать, однократно
+        global W_ERRS
+        W_ERRS += 1
+        if W_ERRS == 1:
+            print("diagnostic_tools ERROR diag_full.log write: %s" % exc)
 
 def _bad(text):
     t = (text or "").lower()

@@ -22,7 +22,10 @@ from pathlib import Path
 from _paths import CHECK_DIR, classify_path, ZONES, LOG_NAMES
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
-             "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules"}
+             "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules",
+             # Z-3A (26.12.2026): зона сканирования tools\agent — архивы и тесты исключены
+             # (архивы не правятся по §4.9; TEST — фиксуры, не долг).
+             "_disabled", "TEST"}
 
 
 def _call_name(call: ast.Call) -> str:
@@ -110,6 +113,27 @@ def _is_critical(handler, parents):
     return False
 
 
+def _is_meta_guard(handler, parents):
+    """Лог не может сообщить о собственном сбое. Если обработчик защищает
+    неудачную попытку логирования ВНУТРИ тела другого except (try с вызовом
+    лога/печати), тихого глотания нет — внешний обработчик уже пытался сообщить."""
+    node = parents.get(handler)
+    if not isinstance(node, ast.Try):
+        return False
+    tried_log = any(isinstance(n, ast.Call) and (_call_name(n) in LOG_NAMES
+                      or _is_sys_stream(n.func)
+                      or (isinstance(n.func, ast.Attribute) and _is_sys_stream(n.func.value)))
+                    for n in ast.walk(node))
+    if not tried_log:
+        return False
+    anc = parents.get(node)
+    while anc is not None:
+        if isinstance(anc, ast.ExceptHandler):
+            return True
+        anc = parents.get(anc)
+    return False
+
+
 PYTHONW_IO_SUFFIX = ("_gui.py", "_http.py", "_api.py")
 
 
@@ -185,6 +209,8 @@ def check_file(p: Path):
     for node in ast.walk(tree):
         if isinstance(node, ast.ExceptHandler):
             if _has_raise(node) or _has_log(node):
+                continue
+            if _is_meta_guard(node, parents):
                 continue
             if _only_simple(node):
                 hits.append({"line": node.lineno, "type": _type_name(node.type),

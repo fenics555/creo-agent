@@ -53,6 +53,7 @@ PLM_HTTP_PID = AG + r"\plm_http.pid"
 
 CREOSON_DIR = _cfg("creoson_dir", r"D:\PTC\CREO-LOCAL-SETUP\creoson")
 LOG = TOOLS + r"\startup.log"
+LOG_ERRS = 0
 
 # ==== БЕЗОКОННЫЙ ЗАПУСК (23.11.2026 — слово владельца «моргают окна PowerShell, надоело») ====
 # Причина моргания: up() поднимал процессы через `powershell Start-Process ... -WindowStyle Hidden`
@@ -86,8 +87,11 @@ def log(line):
   try:
     with open(LOG, "a", encoding="utf-8") as f:
       f.write("%s %s\n" % (datetime.datetime.now().strftime("%H:%M:%S"), line))
-  except Exception:
-    pass
+  except Exception as exc:                     # журнал о самом себе -> печать, однократно
+    global LOG_ERRS
+    LOG_ERRS += 1
+    if LOG_ERRS == 1:
+      print("ctl ERROR log_write: %s" % exc)
   print(line)
 
 
