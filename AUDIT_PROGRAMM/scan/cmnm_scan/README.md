@@ -1,4 +1,4 @@
-﻿# cmnm_scan — ВНУТРЕННИЕ ИМЕНА Creo (CMNM)
+# cmnm_scan — ВНУТРЕННИЕ ИМЕНА Creo (CMNM)
 
 Класс Р, вид `act`, v3 (`tool.json`); движок `cmnm_scan.py`, окно `gui.py` (ui_common). Creo не нужен, только чтение.
 

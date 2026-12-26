@@ -222,7 +222,7 @@ if not [1 for p in (REPO / "CORE" / "CULTURE_files.md", REPO / "ИЗУЧЕНО" 
 # --- 11. §11 кодировки: .py/.md/.json без UTF-8 BOM и U+FEFF в теле; .bat без NUL -----------
 AUDIT = ROOT / "tools" / "AUDIT_PROGRAMM"
 AGENT_DIR = ROOT / "tools" / "agent"
-SKIP_PARTS = ("__pycache__", "backup", "_disabled", "vendor")
+SKIP_PARTS = ("__pycache__", "backup", "_disabled", "vendor", "_trash")
 enc_bad, feff_bad = [], []
 for base in (AUDIT, AGENT_DIR):
     if not base.exists():
@@ -236,7 +236,7 @@ for base in (AUDIT, AGENT_DIR):
         except OSError:
             continue
         suffix = f.suffix.lower()
-        if suffix in (".py", ".json") and raw.startswith(b"\xef\xbb\xbf"):
+        if suffix in (".py", ".json", ".md") and raw.startswith(b"\xef\xbb\xbf"):
             enc_bad.append("%s (BOM)" % f.name)
         elif suffix == ".bat" and b"\x00" in raw:
             enc_bad.append("%s (NUL)" % f.name)
@@ -249,7 +249,7 @@ for base in (AUDIT, AGENT_DIR):
 if enc_bad:
     warn("§11 кодировки: %d файл(ов), не UTF-8 — %s" % (len(enc_bad), ", ".join(enc_bad[:6])))
 else:
-    ok("§11 кодировки: .py/.json без BOM, .bat без NUL")
+    ok("§11 кодировки: .py/.md/.json без BOM, .bat без NUL")
 if feff_bad:
     bad("§11 U+FEFF в теле файла: %d — %s" % (len(feff_bad), ", ".join(feff_bad[:6])))
 else:

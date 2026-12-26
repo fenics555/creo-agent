@@ -440,15 +440,20 @@ def cross_checkers():
         return ("import sys; sys.path.insert(0, r'%s'); import bridge_check as b; "
                 "print(b.check_program(r'%s'))" % (C, SANDBOX / name))
 
-    _rc, out_h1 = run_out(["-c", _bc_code("bc_http_ok")])
+    def _bc_file(name):
+        p = SANDBOX / "bc_fixtures" / (name + ".py")
+        _write(p, _bc_code(name))
+        return p
+
+    _rc, out_h1 = run_out([_bc_file("bc_http_ok")])
     if "HTTP" in out_h1:
         fail += 1
         print("  FAIL HTTP ok: HTTP сработал на валидном")
-    _rc, out_h2 = run_out(["-c", _bc_code("bc_http_bad")])
+    _rc, out_h2 = run_out([_bc_file("bc_http_bad")])
     if "HTTP:" not in out_h2:
         fail += 1
         print("  FAIL HTTP bad: не поймал отсутствие маркера")
-    _rc, out_dk = run_out(["-c", _bc_code("bc_dup_keys")])
+    _rc, out_dk = run_out([_bc_file("bc_dup_keys")])
     if "повторяющиеся ключи" not in out_dk:
         fail += 1
         print("  FAIL json dup keys: дубль ключей в tool.json не пойман")
@@ -465,16 +470,16 @@ def cross_checkers():
         fail += 1
         print("  FAIL feff clean: ложное срабатывание")
     total += 2
-    _rc, out_sp = run_out(["-c", _bc_code("bc_sp")])
+    _rc, out_sp = run_out([_bc_file("bc_sp")])
     if "schema_parity" not in out_sp or "WARN: schema_parity" in out_sp:
         fail += 1
         print("  FAIL schema_parity external: не CRITICAL")
     total += 2
-    _rc, out_zt = run_out(["-c", _bc_code("zh_todo")])
+    _rc, out_zt = run_out([_bc_file("zh_todo")])
     if "IDEM_TODO" not in out_zt:
         fail += 1
         print("  FAIL idem todo: нет WARN [IDEM_TODO]")
-    _rc, out_zo = run_out(["-c", _bc_code("zh_ok")])
+    _rc, out_zo = run_out([_bc_file("zh_ok")])
     if "IDEM_TODO" in out_zo or "[]" not in out_zo:
         fail += 1
         print("  FAIL idem ok: ложный IDEM_TODO")
@@ -493,11 +498,11 @@ def cross_checkers():
         fail += 1
         print("  FAIL live-refs: неверный резолв ссылок")
     total += 3
-    _rc, out_vcb = run_out(["-c", _bc_code("vc_bad")])
+    _rc, out_vcb = run_out([_bc_file("vc_bad")])
     if "version_cache" not in out_vcb:
         fail += 1
         print("  FAIL version_cache (bridge bad): не поймано")
-    _rc, out_vco = run_out(["-c", _bc_code("vc_ok")])
+    _rc, out_vco = run_out([_bc_file("vc_ok")])
     if "version_cache" in out_vco or "[]" not in out_vco:
         fail += 1
         print("  FAIL version_cache (bridge ok): ложное срабатывание")
@@ -515,7 +520,9 @@ def cross_checkers():
     code_comp = ("import sys; sys.path.insert(0, r'%s'); import make_version_json as m; "
                  "print(m.code_completeness_issues(r'%s'))"
                  % (C.parent.parent / "plm_reader", SANDBOX / "comp"))
-    _rc, out_cmp = run_out(["-c", code_comp])
+    p_comp = SANDBOX / "bc_fixtures" / "code_comp.py"
+    _write(p_comp, code_comp)
+    _rc, out_cmp = run_out([p_comp])
     if "rogue_worker.py" not in out_cmp or "engine.py" in out_cmp:
         fail += 1
         print("  FAIL code completeness: не поймана полнота CODE_FILES")

@@ -1,4 +1,4 @@
-﻿# creo_reverse_engineering — CR-TOOLKIT — реверс-инжиниринг Creo (набор исследовательских скриптов)
+# creo_reverse_engineering — CR-TOOLKIT — реверс-инжиниринг Creo (набор исследовательских скриптов)
 
 Контракт `tool.json`: class Б, kind read, needs_creo, engine `creo_orchestrator.py` (:8-9). Закон — по ссылкам: `.clinerules` §§, `SKILL_api.md`, `SKILL_recon.md`.
 
