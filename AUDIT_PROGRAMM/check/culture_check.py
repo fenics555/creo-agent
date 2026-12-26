@@ -17,6 +17,8 @@ import hashlib
 from _paths import AI_ROOT
 import sys
 import time
+
+_t0 = time.time()
 from pathlib import Path
 
 try:      # консоль Windows (cp1251/cp866) роняет вывод с эмодзи — урок краха 24.09.2026
@@ -258,5 +260,6 @@ else:
 print("")
 print("ИТОГ: нарушений %d, предупреждений %d" % (len(BAD), len(WARN)))
 print("КУЛЬТУРА: " + ("ЧИСТО" if not BAD else "ЕСТЬ НАРУШЕНИЯ — см. ❌ выше"))
+print("TIME culture_check %.2fs" % (time.time() - _t0), file=sys.stderr)
 sys.exit(1 if BAD else 0)
 

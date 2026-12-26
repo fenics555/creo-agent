@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 from _paths import CHECK_DIR, URN_DIR, REPO_DIR, classify_path, fix_stdio
@@ -355,7 +356,7 @@ def cross_checkers():
                        ("log", [C / "log_compliance.py", "--json"])):
         _, out = run_out(argv)
         try:
-            json.loads(out[out.index("{"):])
+            json.JSONDecoder().raw_decode(out[out.index("{"):])   # raw_decode: JSON не ломается хвостом stderr (TIME-строка)
         except Exception:
             fail += 1
             print("  FAIL json %s" % name)
@@ -662,4 +663,7 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _t0 = time.time()
+    _rc = main()
+    print("TIME self_test_audit_programm %.2fs" % (time.time() - _t0), file=sys.stderr)
+    raise SystemExit(_rc)

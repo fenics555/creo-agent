@@ -20,6 +20,8 @@ import subprocess
 import sys
 import time
 
+_t0 = time.time()
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception as e:
@@ -212,5 +214,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    _rc = main(sys.argv[1:])
+    print("TIME portable_check %.2fs" % (time.time() - _t0), file=sys.stderr)
+    sys.exit(_rc)
 

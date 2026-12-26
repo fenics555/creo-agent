@@ -19,11 +19,12 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # RC учитывает NEW из delta; резолв ссылок в песочнице — через REPO_BASE;
 # голый `§N` в индексном файле (таблица) не считается битой локальной ссылкой.
 import os
-from _paths import AGENT_DIR
+from _paths import AGENT_DIR, TMP_LOG_DIR
 import re
 import sys
 import time
 
+t0 = time.time()
 SANDBOX = None
 for _a in sys.argv[1:]:
     if not _a.startswith("-"):
@@ -42,7 +43,7 @@ if SANDBOX:      # песочница: и проверяем, и пишем (э�
     ROOTS = [os.path.join(SANDBOX, "repo"), os.path.join(SANDBOX, "repo", "SKILLS"), os.path.join(SANDBOX, "repo", "CORE"), os.path.join(SANDBOX, "repo", "Prog")]
 else:
     BASELINE = str(AGENT_DIR / "data" / "skills_check_baseline.txt")
-    REPORT = r"D:\AI\tmp\log\skills_check\skills_check_report.txt"
+    REPORT = str(TMP_LOG_DIR / "skills_check" / "skills_check_report.txt")
     CRASH = r"D:\AI\repo\crash"
     ROOTS = [r"D:\AI\repo", r"D:\AI\repo\SKILLS", r"D:\AI\repo\CORE", r"D:\AI\repo\Prog"]
 PTR = "\u044d\u0442\u043e\u0442 \u0444\u0430\u0439\u043b \u2014 \u0443\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c"
@@ -329,6 +330,6 @@ for n in notes:
 # 03.10.2026: код возврата стал различать состояния (был всегда 0 — планировщик и ночь
 # не могли отличить «чисто» от «13 нарушений»).
 # 25.12.2026: NEW из delta тоже RC1 — первый прогон песочницы не делает ложно-зелёным при нарушениях.
-if not os.path.isdir(CRASH) and not any(os.path.isdir(r) for r in ROOTS):
-    sys.exit(2)              # проверять нечего: ни крахов, ни корней скиллов
-sys.exit(1 if (violations or new_count) else 0)
+_rc = 2 if (not os.path.isdir(CRASH) and not any(os.path.isdir(r) for r in ROOTS)) else (1 if (violations or new_count) else 0)   # проверять нечего: ни крахов, ни корней скиллов
+print("TIME skills_check %.2fs" % (time.time() - t0), file=sys.stderr)
+sys.exit(_rc)

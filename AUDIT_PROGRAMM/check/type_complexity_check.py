@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from _paths import CHECK_DIR
@@ -29,7 +30,7 @@ AUDIT_DIR = CHECK_DIR.parent
 TOOLS_DIR = AUDIT_DIR.parent
 TARGETS = (str(CHECK_DIR), str(AUDIT_DIR / "index"))
 MYPY_ARGS = ("--ignore-missing-imports", "--disable-error-code=var-annotated",
-             "--explicit-package-bases")
+             "--explicit-package-bases", "--check-untyped-defs")
 RADON_RANK = "F"
 
 
@@ -121,4 +122,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _t0 = time.time()
+    _rc = main()
+    print("TIME type_complexity_check %.2fs" % (time.time() - _t0), file=sys.stderr)
+    raise SystemExit(_rc)

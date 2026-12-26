@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from _paths import CHECK_DIR
@@ -77,4 +78,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _t0 = time.time()
+    _rc = main()
+    print("TIME vulture_check %.2fs" % (time.time() - _t0), file=sys.stderr)
+    raise SystemExit(_rc)

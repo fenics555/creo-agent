@@ -18,6 +18,7 @@ RC: 0 — чисто; 1 — есть новые/запрещённые нахо�
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import datetime as _dt
 import json
 import re
@@ -379,6 +380,36 @@ def _run(g: dict) -> tuple[int, str]:
         return 2, "не запускается: %s" % e
 
 
+def _run_timed(g: dict) -> tuple[int, str, float]:
+    _t0 = time.time()
+    rc, out = _run(g)
+    return rc, out, time.time() - _t0
+
+
+MAX_WORKERS = 4
+
+
+def _summary_rows_parallel(gates, base, zacc, max_workers: int = MAX_WORKERS):
+    """--fast: независимые гейты в пуле (конфликтов нет — чекеры read-only,
+    sandbox self_test ищет по своим путям); вывод — строго в исходном порядке GATES."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
+        res = list(ex.map(_run_timed, gates))
+    rows = []
+    for g, (rc, out, dt) in zip(gates, res):
+        TIMES[g["id"]] = dt
+        st, bad, new = _evaluate(g, rc, out, base)
+        det = "rc=%d новых=%d" % (rc, len(new))
+        if g["id"] == "ruff_f821" and st == "PASS":
+            det = "rc=%d, F821=0 — фон F401/F841/F811" % rc
+        rows.append((g["id"], st, det))
+        for m in re.finditer(ZONERX, out):
+            zacc[m.group(1)] = zacc.get(m.group(1), 0) + 1
+        if bad:
+            for b in bad:
+                rows.append(("", "  " + b, ""))
+    return rows
+
+
 def _evaluate(g: dict, rc: int, out: str, base: dict) -> tuple[str, list[str], list[str]]:
     finds = _findings(out)
     forbidden = [x for x in finds if _forbidden(x)]
@@ -569,7 +600,10 @@ def main(argv=None) -> int:
     canary_bad = _canary_check(gates, args.canary_dir)
     zacc = {}
     t0 = time.time()
-    rows = _summary_rows(gates, base, zacc)
+    if args.fast and len(gates) > 1:
+        rows = _summary_rows_parallel(gates, base, zacc)
+    else:
+        rows = _summary_rows(gates, base, zacc)
     print("%-18s %-6s %s" % ("ГЕЙТ", "ИТОГ", "ДЕТАЛИ"))
     print("-" * 60)
     for name, st, det in rows:

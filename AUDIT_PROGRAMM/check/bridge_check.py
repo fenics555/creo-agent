@@ -22,6 +22,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from _paths import AGENT_DIR, ensure_agent_on_path, fix_stdio
@@ -642,4 +643,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _t0 = time.time()
+    _rc = main()
+    print("TIME bridge_check %.2fs" % (time.time() - _t0), file=sys.stderr)
+    sys.exit(_rc)

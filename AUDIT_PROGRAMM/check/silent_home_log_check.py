@@ -16,6 +16,7 @@ import ast
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from _paths import CHECK_DIR, classify_path, ZONES, LOG_NAMES
@@ -252,4 +253,7 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    _t0 = time.time()
+    _rc = main()
+    print("TIME silent_home_log_check %.2fs" % (time.time() - _t0), file=sys.stderr)
+    raise SystemExit(_rc)
