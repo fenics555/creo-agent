@@ -19,13 +19,14 @@ import sys
 import time
 from pathlib import Path
 
-from _paths import CHECK_DIR, classify_path, ZONES, LOG_NAMES
+from _paths import CHECK_DIR, classify_path, ZONES, LOG_NAMES, AGENT_DIR
 
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "backup",
-             "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules",
-             # Z-3A (26.12.2026): зона сканирования tools\agent — архивы и тесты исключены
-             # (архивы не правятся по §4.9; TEST — фиксуры, не долг).
-             "_disabled", "TEST"}
+             "_trash_clean", "_trash_dup", "venv", ".venv", "node_modules"}
+# Z-5 (26.12.2026): "_disabled"/"TEST" — пропуск адресный, только для зоны tools\agent
+# (Z-3A: архивы не правятся по §4.9, TEST — фикстуры, не долг). В других подпроектах
+# эти папки сканируются на общих основаниях, зону определяет classify_path.
+AGENT_ONLY_SKIP = {"_disabled", "TEST"}
 
 
 def _call_name(call: ast.Call) -> str:
@@ -74,13 +75,28 @@ def _type_name(t) -> str:
         return "?"
 
 
+def _in_agent_zone(dp: Path) -> bool:
+    """True, если путь лежит под D:\\AI\\tools\\agent (AGENT_DIR из _paths)."""
+    p = Path(dp).resolve().parts
+    a = AGENT_DIR.parts
+    return len(p) >= len(a) and p[:len(a)] == a
+
+
+def _skip_dir(dp: Path, d: str) -> bool:
+    if d in SKIP_DIRS or d.startswith("."):
+        return True
+    if d in AGENT_ONLY_SKIP:
+        return _in_agent_zone(dp)
+    return False
+
+
 def iter_py(target: Path):
     if target.is_file():
         if target.suffix.lower() == ".py":
             yield target
         return
     for dp, dns, fns in os.walk(target):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and not d.startswith(".")]
+        dns[:] = [d for d in dns if not _skip_dir(Path(dp), d)]
         for fn in sorted(fns):
             if fn.endswith(".py"):
                 yield Path(dp) / fn
