@@ -121,6 +121,15 @@ GATES = [
       "fast": False, "full": True, "programs": ["session_manager"], "kind": "legacy", "timeout": 120},
     {"id": "ruff_f_agent_settings", "argv": [RUFF, str(TOOLS / "agent_settings"), "--select", "F401,F821,F841"],
       "fast": False, "full": True, "programs": ["agent_settings"], "kind": "legacy", "timeout": 120},
+    # B2 (26.12.2026): пилот ast-grep — api_call/prog_bridge_call write-команд без "apply": true
+    # (канон дома, Эталон V3 §5). Только --full (не замедляет --fast); legacy — фон baseline;
+    # graceful skip (RC0), если ast-grep-cli не установлен на чужом ПК.
+    {"id": "ast_grep", "argv": [str(CHECK_DIR / "ast_grep_check.py")],
+      "fast": False, "full": True, "programs": None, "kind": "legacy", "timeout": 120},
+    # B2 (26.12.2026): пилот Import Linter — чистота слоёв Hexagonal (Эталон V3 §1),
+    # контракт engine_purity. Только --full; legacy — фон baseline; graceful skip без модуля.
+    {"id": "arch_layers", "argv": [str(CHECK_DIR / "arch_layers_check.py")],
+      "fast": False, "full": True, "programs": ["plm_reader"], "kind": "legacy", "timeout": 120},
 ]
 
 # --diff: какую зону изменений «покрывает» гейт (audit/agent/plm/repo).
@@ -158,6 +167,8 @@ GATE_AREAS = {
     "ruff_f_chrome_kilo_bridge": {"tools"},
     "ruff_f_session_manager": {"tools"},
     "ruff_f_agent_settings": {"tools"},
+    "ast_grep": {"audit", "agent", "plm", "tools"},
+    "arch_layers": {"audit", "plm"},
 }
 
 # Канарейки: чекер обязан «видеть» живой объект (иначе он мёртв, как ui_probe после переноса).
@@ -194,6 +205,8 @@ CANARIES = {
     "ruff_f_chrome_kilo_bridge": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
     "ruff_f_session_manager": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
     "ruff_f_agent_settings": ("AUDIT_PROGRAMM/check/ruff_check.py", "args.select"),
+    "ast_grep": ("AUDIT_PROGRAMM/ast_grep/rules/write_without_apply.yml", "write-without-apply"),
+    "arch_layers": ("AUDIT_PROGRAMM/.importlinter", "engine_purity"),
 }
 
 # Матрица «класс дефекта -> ловящие гейты» (генерируется в README по --matrix).
@@ -225,6 +238,8 @@ DEFFECTS = {
     "Витрина/JS-баланс": ("ui_check, ui_probe"),
     "Сломанный --help движка программы": ("program_smoke (--full)"),
     "Запись на Z:/UNC без защиты": ("z_guard (--fast)"),
+    "Пишущие вызовы api_call/prog_bridge_call без \"apply\": true (канон, Эталон V3 §5)": ("ast_grep (--full, legacy; правило write_without_apply.yml, B2)"),
+    "Ядро импортирует адаптеры/gui/web (Hexagonal, Эталон V3 §1)": ("arch_layers (--full, legacy; контракт engine_purity, B2)"),
 }
 
 FORBIDDEN_RE = re.compile(

@@ -1,0 +1,21 @@
+# .importlinter — контракт чистоты слоёв Hexagonal (Эталон V3 §1), Батч 2 (B2, 26.12.2026).
+# Дом — не pip-пакет: root_package выбран по факту — plm_reader (есть __init__.py и engine.py);
+# agent — не import-пакет (нет __init__.py), потому контракт на plm_reader.
+# Факт graph: внутри plm_reader импорты bare (import plm_logger), потому forbidden — bare-имена
+# и обязателен include_external_packages=True (проверено прогоном, B2).
+[importlinter]
+root_package=plm_reader
+include_external_packages=True
+
+[importlinter:contract:engine_purity]
+name=Ядро plm_reader.engine не импортирует адаптеры/gui/web (Эталон V3 §1)
+type=forbidden
+source_modules=
+    plm_reader.engine
+forbidden_modules=
+    plm_api_adapter
+    plm_web_api
+    plm_http
+    plm_toolwin
+    plm_paths_window
+    plm_db_admin_win

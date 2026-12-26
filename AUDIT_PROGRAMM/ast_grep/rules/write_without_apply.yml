@@ -1,0 +1,25 @@
+# write_without_apply.yml — пилотное правило ast-grep (Батч 2, B2, 26.12.2026).
+# Канон дома: пишущие операции требуют "apply": true и idem_key (Эталон V3 §5).
+# Ловит вызовы api_call(...) / prog_bridge_call(...), где cmd — write-команда
+# tool.json ("write": true), а в аргументах НЕТ пары "apply": true.
+# Список команд — фактический из tool.json дома: apply, execute, settings_set,
+# db_backup, db_doctor, db_export, build, clean (log_clean), scan_move (dup_scan).
+id: write-without-apply
+language: python
+severity: warning
+rule:
+  all:
+    - any:
+        - pattern: api_call(program=$P, cmd=$CMD, params=$PARAMS)
+        - pattern: prog_bridge_call(program=$P, cmd=$CMD, params=$PARAMS)
+        - pattern: api_call(program=$P, cmd=$CMD)
+        - pattern: prog_bridge_call(program=$P, cmd=$CMD)
+    - not:
+        has:
+          all:
+            - kind: pair
+            - regex: '["'']apply["'']\s*:\s*(true|True)'
+          stopBy: end
+constraints:
+  CMD:
+    regex: "^['\"](apply|execute|settings_set|scan_move|move|delete|save|build|clean|db_backup|db_doctor|db_export|deploy|server_control|model_unload|unload)['\"]$"

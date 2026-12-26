@@ -35,6 +35,8 @@
 | ruff_check.py | обёртка portable `ruff` (F, E722, W605 + B, BLE, S; exclude backup); ruff запускается с `cwd=TOOLS`, пути находок всегда `AUDIT_PROGRAMM\...` (не зависят от папки запуска) | `python ruff_check.py [путь]` |
 | vulture_check.py | обёртка `vulture` (мёртвые переменные/импорты/атрибуты, `--min-confidence 80`, exclude backup/work/TEST); graceful skip (RC 0), если модуль не установлен; гейт `vulture` в `--full` (legacy) | `python vulture_check.py [путь]` |
 | type_complexity_check.py | обёртка `mypy` (типы, `--ignore-missing-imports --disable-error-code=var-annotated`, `--explicit-package-bases`) + `radon cc -j -n F` (критическая сложность) по `check\`+`index\`; graceful skip без модулей; гейт `type_complexity` в `--full` (legacy) | `python type_complexity_check.py` |
+| ast_grep_check.py | обёртка `ast-grep` (B2): правило `ast_grep\rules\write_without_apply.yml` — `api_call`/`prog_bridge_call` write-команд (`"write": true` в tool.json) без `"apply": true` — канон дома (Эталон V3 §5); вывод находок в формате дома `путь.py:строка:столбец`; graceful skip (RC 0), если ast-grep-cli не установлен; гейт `ast_grep` в `--full` (legacy) | `python ast_grep_check.py [путь] [--rule YAML]` |
+| arch_layers_check.py | обёртка `import-linter` (B2): контракт `engine_purity` в `.importlinter` — ядро `plm_reader.engine` не импортирует адаптеры/gui/web (Эталон V3 §1); root по факту — `plm_reader` (дом не pip-пакет; `agent` — не import-пакет, нет `__init__.py`); находки в формате дома; graceful skip (RC 0), если модуль не установлен; гейт `arch_layers` в `--full` (legacy) | `python arch_layers_check.py [конфиг]` |
 | silent_home_log_check.py | AST-детектор тихих глотаний + severity: CRITICAL (в try `execute/commit/write/open('w')/atexit`) / MINOR; инвариант `[WARN] [PYTHONW_IO]` — `sys.stderr/stdout.write` в `*_gui/*_http/*_api` без guard (advisory, baseline не меняет) | `python silent_home_log_check.py [путь] [--json]` |
 | z_guard_check.py | страж записи на `Z:`/UNC (ast для .py, построчно .ps1/.bat); гейт `z_guard` в `--fast` (заменил `dead_settings` в матрице) | `python z_guard_check.py [путь]` |
 | self_test_audit_programm.py | единый тест-раннер чекеров (mutation: чистый→RC0, сломанный→RC1/2); timeout на прогоны, без рекурсии gates_fast→self_test; тест согласованности ключей карт `GATES`/`CANARIES`/`GATE_AREAS`; mutation-тест дублей ключей JSON (`--cross`) | `python self_test_audit_programm.py [--cross]` |
@@ -54,7 +56,7 @@
 | wiz_check_live.py | живая приёмка экрана проверок | `python wiz_check_live.py` |
 
 **Автономные оффлайн-пробы (гейты `--full`, `kind=hard`):** `audit_tools`, `design_check`, `io_map`, `smoke_rules_logic`, `stop_button_check`, `study_check`, `test_loop_watch_stress`, `test_rules_c1` — подключаются в `run_all_gates.py --full`, не влияют на время `--fast`.
-**Линтеры `--full` (legacy):** `vulture` (`vulture_check.py`) — мёртвый код; `type_complexity` (`type_complexity_check.py`) — mypy-типы + radon F; `ruff_arg001` (`kind=hard` с 25.12.2026) — неиспользуемые аргументы.
+**Линтеры `--full` (legacy):** `vulture` (`vulture_check.py`) — мёртвый код; `type_complexity` (`type_complexity_check.py`) — mypy-типы + radon F; `ruff_arg001` (`kind=hard` с 25.12.2026) — неиспользуемые аргументы; `ast_grep` (`ast_grep_check.py`, B2) — write-вызовы без `apply:true`; `arch_layers` (`arch_layers_check.py`, B2) — чистота слоёв Hexagonal (Эталон V3 §1).
 **Ручные пробы (живой сервер/БД, НЕ в авто-гейтах):** `wiz_check_live.py`, `probe8767.py`, `probe_live_c1.py`, `run_rules_vitrine_c1.py`, `smoke_plm_nav.py` — требуют работающего сервера/локальной модели/БД, запускаются вручную.
 
 ## scan\ — сканеры инженерных данных/сервисов
@@ -139,6 +141,8 @@
 | Витрина/JS-баланс | ui_check, ui_probe |
 | Сломанный --help движка программы | program_smoke (--full) |
 | Запись на Z:/UNC без защиты | z_guard (--fast) |
+| Пишущие вызовы api_call/prog_bridge_call без "apply": true (канон, Эталон V3 §5) | ast_grep (--full, legacy; правило write_without_apply.yml, B2) |
+| Ядро импортирует адаптеры/gui/web (Hexagonal, Эталон V3 §1) | arch_layers (--full, legacy; контракт engine_purity, B2) |
 <!-- GATES_MATRIX:END -->
 
 ### Пункт закона `.clinerules` → машинный гейт («правило ↔ механика»)
