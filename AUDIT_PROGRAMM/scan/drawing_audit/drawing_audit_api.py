@@ -13,6 +13,7 @@
 """
 import json
 import os
+import sys
 import threading
 import time
 import traceback
@@ -69,7 +70,8 @@ class AgentApi:
         try:
             with open(self._journal, 'a', encoding='utf-8') as fh:
                 fh.write(line + '\n')
-        except OSError:
+        except OSError as exc:
+            print('drawing_audit ERROR journal_write: %s' % exc, file=sys.stderr)
             pass
         if self._log_fn:
             try:
@@ -216,7 +218,8 @@ class AgentApi:
             with open(tmp, 'w', encoding='utf-8') as fh:
                 json.dump(res, fh, ensure_ascii=False, indent=2)
             self._replace_retry(tmp, path)
-        except OSError:
+        except OSError as exc:
+            print('drawing_audit ERROR answer_write: %s' % exc, file=sys.stderr)
             pass
         ok = res.get('ok')
         self._log('[API] %-14s -> %s' % (res.get('cmd'),

@@ -34,7 +34,8 @@ def log(line=""):
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with LOG.open("a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
+    except Exception as exc:
+        print('test_android ERROR journal_write: %s' % exc, file=sys.stderr)
         pass
 
 

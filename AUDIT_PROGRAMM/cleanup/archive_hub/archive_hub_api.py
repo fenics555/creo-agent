@@ -8,6 +8,7 @@ Write-команды требуют apply=true. Пути — относител�
 import inspect
 import json
 import os
+import sys
 import threading
 import time
 import uuid
@@ -92,7 +93,8 @@ class AgentApi:
         try:  # noqa: S110
             with open(self._journal, 'a', encoding='utf-8') as f:
                 f.write(line + '\n')
-        except OSError:
+        except OSError as exc:
+            print('archive_hub ERROR journal_write: %s' % exc, file=sys.stderr)
             pass
         if self.log:
             try:

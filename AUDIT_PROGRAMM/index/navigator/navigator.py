@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -72,7 +73,8 @@ def log_line(msg):
         p = LOG_DIR / ("run_%s.txt" % time.strftime("%Y-%m-%d"))
         with open(p, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%H:%M:%S"), msg))
-    except Exception:
+    except Exception as exc:
+        print('navigator ERROR journal_write: %s' % exc, file=sys.stderr)
         pass
 
 
@@ -119,7 +121,8 @@ def _connect(db, ro=True):
         _sum = _os.path.join(_os.path.dirname(db), "summary.sqlite")
         if _os.path.exists(_sum):
             c.execute("ATTACH DATABASE ? AS svod", (_sum,))
-    except Exception:
+    except Exception as exc:
+        print('navigator ERROR svod_attach: %s' % exc, file=sys.stderr)
         pass
     return c
 
@@ -161,7 +164,8 @@ def find(query, limit=300, only_asm=False):
                     res.append({"name": name, "base": base_of(name), "path": path,
                                 "folder": os.path.dirname(path or ""), "ext": (ext or "").lower(),
                                 "kind": kind_of(path or name), "source": src})
-            except Exception:
+            except Exception as exc:
+                print('navigator ERROR index_query: %s' % exc, file=sys.stderr)
                 pass
             finally:
                 c.close()
@@ -335,7 +339,8 @@ def _path_of(c, name):
         r = c.execute("SELECT path FROM svod.models WHERE LOWER(name)=? LIMIT 1", (n.lower(),)).fetchone()
         if r:
             return r[0]
-    except Exception:
+    except Exception as exc:
+        print('navigator ERROR svod_query: %s' % exc, file=sys.stderr)
         pass
     for db, table in ((AG_DB, "models"), (HV_DB, "models_raw")):
         try:
@@ -378,7 +383,8 @@ def pdf_for(path_or_name, _conn=None):
                 r = c.execute("SELECT pdf_path FROM pairs WHERE LOWER(model) LIKE ? LIMIT 1", (like,)).fetchone()
                 if r:
                     return r[0]
-    except Exception:
+    except Exception as exc:
+        print('navigator ERROR pairs_query: %s' % exc, file=sys.stderr)
         return None
     finally:
         if c is not None:

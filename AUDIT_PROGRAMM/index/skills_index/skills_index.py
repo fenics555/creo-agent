@@ -71,7 +71,8 @@ def log(msg):
         with open(LOGDIR / ("index_%s.log" % datetime.now().strftime("%Y-%m-%d")),
                   "a", encoding="utf-8") as f:
             f.write(line + "\n")
-    except Exception:
+    except Exception as exc:
+        print('skills_index ERROR journal_write: %s' % exc, file=sys.stderr)
         pass
     print(line)
 
@@ -172,7 +173,8 @@ def old_manifest():
         m = {p: (s, t) for p, s, t in c.execute("SELECT path,size,mtime FROM manifest")}
         c.close()
         return m
-    except Exception:
+    except Exception as exc:
+        log('skills_index ERROR manifest_query: %s' % exc)
         return {}
 
 
@@ -187,7 +189,8 @@ def old_vecs(paths):
             if rows:
                 res[p] = rows
         c.close()
-    except Exception:
+    except Exception as exc:
+        log('skills_index ERROR chunks_query: %s' % exc)
         pass
     return res
 
