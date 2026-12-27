@@ -1707,6 +1707,35 @@ function loadDiag() {
   });
   loadDiagLog();
   loadSelfDiag();
+  var br = $('bridges-refresh-btn'); if (br) br.onclick = loadBridgesHealth;
+  loadBridgesHealth();
+}
+function renderBridgesHealth(d) {
+  var host = $('bridges-health');
+  if (!host) return;
+  var rows = d.rows || [];
+  var items = (rows[0] && rows[0].items) || [];
+  if (!items.length) { host.innerHTML = '<div class="empty">нет узлов — пропуск (модуль недоступен)</div>'; return; }
+  var html = '';
+  items.forEach(function (it) {
+    var cls = it.status === 'pass' ? 'ok' : (it.status === 'warn' ? 'warn' : 'err');
+    html += '<div class="item"><div class="grow"><div class="name">' + esc(it.node) +
+      ' · порт ' + esc(it.port == null ? '—' : it.port) + '</div><div class="d">' +
+      esc(it.detail || '') + '</div></div><span class="badge ' + cls + '">' + esc(it.status) + '</span></div>';
+  });
+  host.innerHTML = html;
+}
+function loadBridgesHealth() {
+  if (!hasToken()) return;
+  var host = $('bridges-health');
+  if (!host) return;
+  host.innerHTML = '<div class="empty">запрос POST /api/checks/run only=bridges_health …</div>';
+  api('/api/checks/run', { only: 'bridges_health' }, function (d) {
+    if (d.error) { host.innerHTML = '<div class="empty">отказ: ' + esc(d.error) + '</div>'; return; }
+    renderBridgesHealth(d);
+  }, function (e) {
+    host.innerHTML = '<div class="empty">отказ: ' + esc(e.error || 'нет прав') + '</div>';
+  });
 }
 function loadDiagLog() {
   var prog = DIAG_PROG || 'agent';

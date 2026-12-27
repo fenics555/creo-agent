@@ -173,7 +173,9 @@ try:
             ('app.js', _app, 'function renderDonut'), ('app.js', _app, 'function renderSpark'),
             ('app.js', _app, 'function maintRun'), ('app.js', _app, 'function refreshSpark'),
             ('app.js', _app, 'function loadRules'), ('app.js', _app, 'function rulesSave'),
-            ('app.js', _app, 'function newSession'), ('app.js', _app, 'function handover')):
+             ('app.js', _app, 'function newSession'), ('app.js', _app, 'function handover'),
+             ('index.html', _idx, 'id="bridges-health"'),
+             ('app.js', _app, 'function loadBridgesHealth'), ('app.js', _app, 'function renderBridgesHealth')):
         if _what not in _txt:
             print('%s: пропал опорный элемент варианта 2: %s' % (_where, _what))
             bad = True

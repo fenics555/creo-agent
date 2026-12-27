@@ -19,6 +19,7 @@ r"""checks.py — КАРКАС ПРОВЕРОК И ЕДИНЫЙ ПРОГОН (в
 (`hol_check.bat`, `config_audit.bat`) продолжает работать как раньше — это требование плана.
 """
 import ast
+import importlib.util
 import io
 import re
 import shutil
@@ -101,6 +102,76 @@ def _run_services():
     return _res(res["ok"], len(res["services"]) + 1, failed, 0,
                 "служб %d, agent.pid %s" % (len(res["services"]),
                                             "OK" if ap["ok"] else "ПРОВАЛ"), items)
+
+
+_BRIDGE_NODES = 6
+
+
+def _load_audit_bridge():
+    """Загрузка audit_bridge_api по пути файла. Недоступен — (None, причина): прогон не роняем."""
+    src = AGENT.parent / "AUDIT_PROGRAMM" / "audit_bridge" / "audit_bridge_api.py"
+    if not src.is_file():
+        return None, "файл не найден: %s" % src
+    try:
+        spec = importlib.util.spec_from_file_location("audit_bridge_api", str(src))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod, ""
+    except Exception as e:  # noqa: BLE001
+        return None, "импорт по пути файла: %s" % e
+
+
+@check("bridges_health", "Здоровье всех мостов (6 узлов шины)", "check", "house",
+       "warn", app="audit_bridge")
+def _run_bridges_health():
+    """Батч 1a: карточки pass|warn|fail по 6 узлам шины. Класс «Р»: читает и считает, на диск не пишет.
+
+    Порты — не литералы: resolve_channels() (настройки audit_bridge, сверка с каноном
+    services_live); CREOSON дополняется из канонного списка, если его нет в каналах
+    (в settings.json audit_bridge его нет — узел берётся из canon services_live).
+    Статус по Эталону V3: pass — TCP жив; warn — TCP молчит, но объявленный HTTP-health
+    отвечает; fail — мёртв или порт не объявлен. Модуль недоступен — SKIP (warn)."""
+    mod, why = _load_audit_bridge()
+    if mod is None:
+        return _res(True, 1, 0, 1, "SKIP: audit_bridge недоступен — %s" % why,
+                    [{"icon": "⏭", "verdict": "warn", "node": "audit_bridge", "port": None,
+                      "status": "warn", "detail": why}])
+    timeout = min(float(mod.settings().get("timeout_sec") or 3), 3.0)
+    channels = mod.resolve_channels()
+    canon = {str(i.get("name") or ""): i for i in mod._canon_services()}
+    if len(channels) < _BRIDGE_NODES and canon.get("CREOSON"):
+        channels.append({"name": "CREOSON", "port": canon["CREOSON"].get("port"),
+                         "health": "", "http": False,
+                         "source": "scan\\services_live\\settings\\settings.json"})
+    items = []
+    fails = warns = 0
+    for ch in channels[:_BRIDGE_NODES]:
+        node = str(ch.get("name") or "")
+        port = ch.get("port")
+        if port is None:
+            status, detail = "fail", "порт не объявлен (источник: %s)" % ch.get("source")
+        else:
+            alive, pwhy = mod.tcp_probe(port, timeout)
+            if alive:
+                status, detail = "pass", "TCP жив · %s" % ch.get("source")
+            elif ch.get("http") and ch.get("health"):
+                hak, hwhy = mod.http_get(port, ch["health"], timeout)
+                if hak:
+                    status, detail = "warn", "TCP молчит, HTTP-health отвечает: %s" % ch["health"]
+                else:
+                    status, detail = "fail", "TCP: %s · HTTP: %s" % (pwhy, hwhy)
+            else:
+                status, detail = "fail", "TCP: %s" % pwhy
+        if status == "fail":
+            fails += 1
+        elif status == "warn":
+            warns += 1
+        items.append({"icon": "✅" if status == "pass" else ("⚠" if status == "warn" else "❌"),
+                      "verdict": "ok" if status == "pass" else ("error" if status == "fail" else "warn"),
+                      "node": node, "port": port, "status": status, "detail": detail})
+    passed = len(items) - fails - warns
+    return _res(fails == 0, len(items), fails, warns,
+                "узлов %d: pass %d · warn %d · fail %d" % (len(items), passed, warns, fails), items)
 
 
 _SUB_FNS = {"run", "call", "check_output", "check", "Popen"}
