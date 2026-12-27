@@ -508,7 +508,7 @@ def _update_baseline(gates, reason: str) -> int:
     for _k, _v in list(acc.items()):                 # FAIL/❌ не прячем даже в старом фоне
         if isinstance(_v, list):
             acc[_k] = [x for x in _v if not _forbidden(x)]
-    skill = AGENT_DIR / "data" / "skills_check_baseline.txt"
+    skill = TMP_LOG_DIR / "reports" / "skills_check_baseline.txt"
     if skill.is_file():
         raw_skill = skill.read_text(encoding="utf-8")
         if raw_skill.strip():                        # пустой файл не трогаем (не меняем mtime)

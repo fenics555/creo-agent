@@ -2,12 +2,15 @@
 r"""skills_check.py — регрессионный тест шапок скиллов дома.
 
 Назначение: проверка скиллов — шапки `name:`/`description:`, дубли имён, файлы `repo\crash`;
-сверка с эталоном `data\skills_check_baseline.txt` (показывает NEW и закрытые).
+сверка с эталоном `tmp\log\reports\skills_check\skills_check_baseline.txt` (показывает NEW и закрытые).
 Проверяемый контур: repo\crash, repo\SKILLS\SKILL_*, repo\Prog\SKILL_*, эталон.
 Команда запуска: python dev\skills_check.py [корень дома]
   (RC 0 чисто · 1 нарушения или NEW · 2 нечего проверять — было 03.10.2026)
 Изоляция: без аргумента — только чтение боевого; ПЕСОЧНИЦА: проверка целиком по копии
-(напр. PROBA\skills_test), эталон и отчёт создаются внутри песочницы.
+(напр. PROBA\skills_test), эталон и отчёт создаются внутри песочницы; боевое дерево
+`D:\AI\repo` (цель = REPO_DIR) песочницей не считается: эталон и отчёт пишутся в
+`tmp\log\reports\skills_check\` (пакет — подпапка разрешена §1), боевое дерево не создаёт
+и не меняет файлов.
 """
 
 # 03.10.2026: консоль больше не ломает кириллицу (было `\u041e\u0428\u0418\u0411\u041a\u0410`
@@ -19,7 +22,8 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # RC учитывает NEW из delta; резолв ссылок в песочнице — через REPO_BASE;
 # голый `§N` в индексном файле (таблица) не считается битой локальной ссылкой.
 import os
-from _paths import AGENT_DIR, TMP_LOG_DIR, REPO_DIR
+from pathlib import Path
+from _paths import AI_ROOT, REPO_DIR, TMP_LOG_DIR
 import re
 import sys
 import time
@@ -36,14 +40,18 @@ try:                                    # Windows-консоль cp1251: печ�
 except Exception as e:  # noqa: BLE001 — консоль cp1251 не должна ронять вывод
     print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
-if SANDBOX:      # песочница: и проверяем, и пишем (эталон/отчёт) ТОЛЬКО внутри копии
+REPORTS_DIR = str(TMP_LOG_DIR / "reports" / "skills_check")   # пакет в подпапке reports (culture_check §1: в reports прямо — только REPORT_*/DIAG_*)
+LIVE = not SANDBOX or Path(SANDBOX).resolve() == REPO_DIR
+if SANDBOX and not LIVE:   # песочница-копия: и проверяем, и пишем (эталон/отчёт) ТОЛЬКО внутри копии
     BASELINE = os.path.join(SANDBOX, "baseline.txt")
     REPORT = os.path.join(SANDBOX, "skills_check_report.txt")
+else:                      # боевое дерево: эталон и отчёт — tmp\log\reports\ (CULTURE §1), дерево не пачкается
+    BASELINE = os.path.join(REPORTS_DIR, "skills_check_baseline.txt")
+    REPORT = os.path.join(REPORTS_DIR, "skills_check_report.txt")
+if SANDBOX:
     CRASH = os.path.join(SANDBOX, "repo", "crash")
     ROOTS = [os.path.join(SANDBOX, "repo"), os.path.join(SANDBOX, "repo", "SKILLS"), os.path.join(SANDBOX, "repo", "CORE"), os.path.join(SANDBOX, "repo", "Prog")]
 else:
-    BASELINE = str(AGENT_DIR / "data" / "skills_check_baseline.txt")
-    REPORT = str(TMP_LOG_DIR / "skills_check" / "skills_check_report.txt")
     CRASH = str(REPO_DIR / "crash")
     ROOTS = [str(REPO_DIR), str(REPO_DIR / "SKILLS"), str(REPO_DIR / "CORE"), str(REPO_DIR / "Prog")]
 PTR = "\u044d\u0442\u043e\u0442 \u0444\u0430\u0439\u043b \u2014 \u0443\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c"
@@ -151,7 +159,7 @@ if os.path.isdir(CRASH):
 LINKRX = re.compile(r"[A-Za-zА-Яа-я0-9_\\/.<>\-]+SKILL_[A-Za-z0-9_\-]+\.md")
 HEADNUMRX = re.compile(r"^(?:==\s*(\d+)\.|#{1,3}\s*(\d+)\.)", re.M)
 OLDLOGRX = re.compile(r"D:\\AI\\log\\")
-REPO_BASE = os.path.join(SANDBOX, "repo") if SANDBOX else r"D:\AI\repo"
+REPO_BASE = os.path.join(SANDBOX, "repo") if SANDBOX else str(REPO_DIR)
 REPO_CORE_PROG = [REPO_BASE] + [os.path.join(REPO_BASE, d)
                                 for d in ("SKILLS", "CORE", "Prog", "IDE", "AUDIT", "LLM", "crash")]
 SEK_ALL = re.compile(
@@ -176,7 +184,7 @@ def _find_skill(base):
 def _clinerules_sections():
     global _CL_SECTIONS
     if _CL_SECTIONS is None:
-        root = SANDBOX if SANDBOX else r"D:\AI"
+        root = SANDBOX if SANDBOX else str(AI_ROOT)
         _CL_SECTIONS = set()
         for cand in (os.path.join(root, ".clinerules"),
                      os.path.join(root, "repo", ".clinerules")):
@@ -321,7 +329,7 @@ with open(REPORT, "w", encoding="utf-8") as f:
     f.write("\n".join(lines) + "\n")
 
 print("violations=%d notes=%d report=%s" % (len(violations), len(notes), REPORT))
-if SANDBOX:
+if SANDBOX and not LIVE:
     print("ПЕСОЧНИЦА: %s (боевой эталон и отчёт не тронуты)" % SANDBOX)
 for v in violations:
     print("V: " + v)
