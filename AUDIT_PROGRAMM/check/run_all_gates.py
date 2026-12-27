@@ -31,7 +31,7 @@ import sys
 import time
 from pathlib import Path
 
-from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, REPO_DIR, TMP_LOG_DIR, ZONES, classify_path, ensure_agent_on_path
+from _paths import AGENT_DIR, CHECK_DIR, PLM_DIR, REPO_DIR, SKILLS_CHECK_DIR, TMP_LOG_DIR, ZONES, classify_path, ensure_agent_on_path
 
 AUDIT = CHECK_DIR.parent
 DATA = AUDIT / "data"
@@ -508,7 +508,7 @@ def _update_baseline(gates, reason: str) -> int:
     for _k, _v in list(acc.items()):                 # FAIL/❌ не прячем даже в старом фоне
         if isinstance(_v, list):
             acc[_k] = [x for x in _v if not _forbidden(x)]
-    skill = TMP_LOG_DIR / "reports" / "skills_check_baseline.txt"
+    skill = SKILLS_CHECK_DIR / "skills_check_baseline.txt"   # фактический пакет skills_check (было: прямой файл в reports — никогда не существовал)
     if skill.is_file():
         raw_skill = skill.read_text(encoding="utf-8")
         if raw_skill.strip():                        # пустой файл не трогаем (не меняем mtime)

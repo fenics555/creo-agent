@@ -24,6 +24,7 @@ REPO_DIR = AI_ROOT / "repo"
 TMP_DIR = AI_ROOT / "tmp"
 TMP_LOG_DIR = TMP_DIR / "log"
 URN_DIR = TMP_LOG_DIR / "urn"
+SKILLS_CHECK_DIR = TMP_LOG_DIR / "reports" / "skills_check"  # пакет skills_check в reports (culture_check §1); единый источник пути
 PROBA_DIR = AI_ROOT / "PROBA"
 
 

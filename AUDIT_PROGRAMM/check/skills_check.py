@@ -23,7 +23,7 @@ r"""skills_check.py — регрессионный тест шапок скил�
 # голый `§N` в индексном файле (таблица) не считается битой локальной ссылкой.
 import os
 from pathlib import Path
-from _paths import AI_ROOT, REPO_DIR, TMP_LOG_DIR
+from _paths import AI_ROOT, REPO_DIR, SKILLS_CHECK_DIR
 import re
 import sys
 import time
@@ -40,7 +40,7 @@ try:                                    # Windows-консоль cp1251: печ�
 except Exception as e:  # noqa: BLE001 — консоль cp1251 не должна ронять вывод
     print("WARN: stdout reconfigure: %s" % e, file=sys.stderr)
 
-REPORTS_DIR = str(TMP_LOG_DIR / "reports" / "skills_check")   # пакет в подпапке reports (culture_check §1: в reports прямо — только REPORT_*/DIAG_*)
+REPORTS_DIR = str(SKILLS_CHECK_DIR)   # пакет в подпапке reports (путь — единый из _paths; culture_check §1: в reports прямо — только REPORT_*/DIAG_*)
 LIVE = not SANDBOX or Path(SANDBOX).resolve() == REPO_DIR
 if SANDBOX and not LIVE:   # песочница-копия: и проверяем, и пишем (эталон/отчёт) ТОЛЬКО внутри копии
     BASELINE = os.path.join(SANDBOX, "baseline.txt")
