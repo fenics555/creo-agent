@@ -19,8 +19,10 @@ r"""checks.py — КАРКАС ПРОВЕРОК И ЕДИНЫЙ ПРОГОН (в
 (`hol_check.bat`, `config_audit.bat`) продолжает работать как раньше — это требование плана.
 """
 import ast
+import http.client
 import importlib.util
 import io
+import json
 import re
 import shutil
 import sys
@@ -121,6 +123,28 @@ def _load_audit_bridge():
         return None, "импорт по пути файла: %s" % e
 
 
+def _creoson_verdict(mod, port, timeout):
+    """Узел CREOSON: отличить CREOSON от llm_router на одном порту (28.12.2026).
+
+    CREOSON-контракт — POST /creoson command connection; контракт шлюза — GET /api/tags
+    с JSON models. Шлюз отвечает вместо CREOSON — warn с диагностикой; CREOSON отвечает — pass."""
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", int(port), timeout=timeout)
+        conn.request("POST", "/creoson", json.dumps(
+            {"command": "connection", "function": "connection", "data": {}, "sessionId": ""}))
+        body = conn.getresponse().read(2048).decode("utf-8", "replace")
+        conn.close()
+        obj = json.loads(body)
+        if isinstance(obj, dict) and (obj.get("data") or obj.get("status") == "OK"):
+            return "pass", "CREOSON отвечает (POST /creoson), контракт жив"
+    except (OSError, ValueError, http.client.HTTPException):
+        pass
+    hak, hwhy = mod.http_get(port, "/api/tags", timeout)
+    if hak and "models" in hwhy:
+        return "warn", "порт %s занят llm_router, CREOSON не активен (HTTP-ответ — контракт шлюза /api/tags)" % port
+    return "", ""
+
+
 @check("bridges_health", "Здоровье всех мостов (6 узлов шины)", "check", "house",
        "warn", app="audit_bridge")
 def _run_bridges_health():
@@ -154,6 +178,10 @@ def _run_bridges_health():
             alive, pwhy = mod.tcp_probe(port, timeout)
             if alive:
                 status, detail = "pass", "TCP жив · %s" % ch.get("source")
+                if node == "CREOSON":
+                    v, d2 = _creoson_verdict(mod, port, timeout)
+                    if v:
+                        status, detail = v, d2
             elif ch.get("http") and ch.get("health"):
                 hak, hwhy = mod.http_get(port, ch["health"], timeout)
                 if hak:

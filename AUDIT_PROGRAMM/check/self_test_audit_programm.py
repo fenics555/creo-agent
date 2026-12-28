@@ -467,7 +467,7 @@ def cross_checkers():
         fail += 1
         print("  FAIL feff body: rc=%d (ожидался 1 + bad_feff.py:2)" % rc_fb)
     _rc, out_fc = run_out([C / "culture_check.py", "--root", str(SANDBOX / "feff_clean")])
-    if "U+FEFF в теле .py/.md/.json не найден" not in out_fc:
+    if "U+FEFF в теле .py/.md/.json/.html не найден" not in out_fc:
         fail += 1
         print("  FAIL feff clean: ложное срабатывание")
     total += 2
@@ -607,6 +607,7 @@ def main(argv=None) -> int:
          ["--root", str(sb / "bridge_portable_ok")], 0),
         ("bridge portable bad", C / "bridge_check.py",
          ["--root", str(sb / "bridge_portable_bad")], 1),
+        ("smoke creo e2e", C / "smoke_creo_e2e.py", [], 0),
     ]
 
     rows = []

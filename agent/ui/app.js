@@ -1708,8 +1708,10 @@ function loadDiag() {
   loadDiagLog();
   loadSelfDiag();
   var br = $('bridges-refresh-btn'); if (br) br.onclick = loadBridgesHealth;
+  if (!bridgesHealthTimer) bridgesHealthTimer = setInterval(function () { loadBridgesHealth(); }, 45000);
   loadBridgesHealth();
 }
+var bridgesHealthTimer = null;
 function renderBridgesHealth(d) {
   var host = $('bridges-health');
   if (!host) return;
@@ -1726,9 +1728,12 @@ function renderBridgesHealth(d) {
   host.innerHTML = html;
 }
 function loadBridgesHealth() {
-  if (!hasToken()) return;
   var host = $('bridges-health');
   if (!host) return;
+  if (!hasToken()) {
+    host.innerHTML = '<div class="item"><div class="grow"><div class="name">мосты</div><div class="d">нужен вход: без X-Token ручка /api/checks/run не отвечает</div></div><span class="badge warn">Требуется X-Token</span></div>';
+    return;
+  }
   host.innerHTML = '<div class="empty">запрос POST /api/checks/run only=bridges_health …</div>';
   api('/api/checks/run', { only: 'bridges_health' }, function (d) {
     if (d.error) { host.innerHTML = '<div class="empty">отказ: ' + esc(d.error) + '</div>'; return; }
