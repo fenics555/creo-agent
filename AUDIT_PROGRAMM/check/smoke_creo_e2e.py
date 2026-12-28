@@ -3,6 +3,9 @@ r"""smoke_creo_e2e.py — живой smoke CREO и мостов (Вариант 
 
 Шаг 1: POST /api/checks/run {"only": "bridges_health"} на живой Агент 8765; токен — ENV
 QA_LOGIN/QA_PW или data\secrets.json (значения не печатаются: только статус и длина).
+Шаг 1 вызывает POST /login (выдача токена = изменение состояния сервера), поэтому боевой
+прогон требует разрешения владельца; для офлайн-проверки — `--no-net` (шаг 1 -> SKIP).
+`--sandbox <dir>` — путь тестовой детали (по умолчанию agent\TEST\sandbox).
 Шаг 2: тестовая деталь из agent\TEST\sandbox -> temp-песочница урны (PLM_SANDBOX=1, пишет
 только в tmp, на Z: ничего); живой CREOSON на 8080 — чтение параметров по образцу
 TEST_creo_read.py и ProCmdViewRefit через session.RunMacro (в J-Link метода Refit() нет —
@@ -14,6 +17,7 @@ import os
 import shutil
 import sys
 import time
+from pathlib import Path
 
 from _paths import AGENT_DIR, PLM_DIR, URN_DIR, fix_stdio
 
@@ -25,6 +29,14 @@ TIMEOUT = 8
 SB = URN_DIR / "smoke_creo_e2e"
 fails = 0
 nothing = 0
+NO_NET = "--no-net" in sys.argv
+
+
+def arg(name):
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else ""
+
+
+SB_SRC = Path(arg("--sandbox")) if arg("--sandbox") else AGENT_DIR / "TEST" / "sandbox"
 
 
 def out(step, status, evidence):
@@ -61,6 +73,11 @@ def secret(key):
 
 
 def step1():
+    global nothing
+    if NO_NET:
+        nothing += 1
+        out(1, "SKIP", "шаг 1 выключен (--no-net: POST /login не выполняется)")
+        return
     pairs = [(secret("qa_login"), secret("qa_pw"))]
     al, ap = secret("admin_login"), secret("admin_pw")
     if al and ap:
@@ -101,7 +118,7 @@ def step1():
 
 def step2():
     global nothing
-    src = AGENT_DIR / "TEST" / "sandbox"
+    src = SB_SRC
     prt = sorted(src.glob("*.prt.001"))
     if not prt:
         nothing += 1

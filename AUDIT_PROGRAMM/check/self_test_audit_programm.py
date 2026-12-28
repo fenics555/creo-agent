@@ -575,6 +575,8 @@ def main(argv=None) -> int:
     AST = C.parent / "index" / "ast_code_map.py"
     sb = SANDBOX
     missing = sb / "no_such_path"
+    creosb = sb / "creo_sandbox_empty"
+    creosb.mkdir(parents=True, exist_ok=True)
 
     cases = [
         # (имя, путь_чекера, argv, ожидаемый_rc)
@@ -608,6 +610,8 @@ def main(argv=None) -> int:
         ("bridge portable bad", C / "bridge_check.py",
          ["--root", str(sb / "bridge_portable_bad")], 1),
         ("smoke creo e2e", C / "smoke_creo_e2e.py", [], 0),
+        ("smoke creo e2e rc2", C / "smoke_creo_e2e.py",
+         ["--no-net", "--sandbox", str(creosb)], 2),
     ]
 
     rows = []
